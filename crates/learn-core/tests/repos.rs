@@ -168,3 +168,31 @@ fn log_reads_then_list() {
     assert_eq!(reads[0].operation, "list_dir");
     assert!(!reads[0].read_at.is_empty());
 }
+
+#[test]
+fn unreadable_stored_exclusions_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let repo = RepoRepo::add(&store, tmp.path()).unwrap();
+    store
+        .with_conn(|c| {
+            c.execute(
+                "UPDATE repos SET exclusions = 'no es json' WHERE id = ?1",
+                [repo.id.to_string()],
+            )
+        })
+        .unwrap();
+    assert!(matches!(RepoRepo::get(&store, repo.id), Err(Error::Db(_))));
+    assert!(matches!(RepoRepo::list(&store), Err(Error::Db(_))));
+}
+
+#[test]
+fn unreadable_stored_id_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    RepoRepo::add(&store, tmp.path()).unwrap();
+    store
+        .with_conn(|c| c.execute("UPDATE repos SET id = 'no-es-uuid'", []))
+        .unwrap();
+    assert!(matches!(RepoRepo::list(&store), Err(Error::Db(_))));
+}

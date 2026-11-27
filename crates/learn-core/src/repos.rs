@@ -58,13 +58,25 @@ fn now() -> Result<String> {
 fn from_row(r: &Row) -> rusqlite::Result<Repo> {
     let id: String = r.get(0)?;
     let exclusions: String = r.get(4)?;
+    // Un valor guardado ilegible es un error: perder las exclusiones del
+    // usuario en silencio dejaría leer lo que quiso ocultar.
+    let unreadable = |index: usize, msg: String| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, msg.into())
+    };
+    let parsed_id = Uuid::parse_str(&id)
+        .map_err(|e| unreadable(0, format!("id de repositorio ilegible ({id}): {e}")))?;
+    let exclusions = serde_json::from_str(&exclusions).map_err(|e| {
+        unreadable(
+            4,
+            format!("exclusiones ilegibles del repositorio {id}: {e}"),
+        )
+    })?;
     Ok(Repo {
-        // Un id ilegible no debería existir (lo escribimos nosotros): nil.
-        id: Uuid::parse_str(&id).unwrap_or_default(),
+        id: parsed_id,
         path: r.get(1)?,
         name: r.get(2)?,
         permission_granted_at: r.get(3)?,
-        exclusions: serde_json::from_str(&exclusions).unwrap_or_default(),
+        exclusions,
         updated_at: r.get(5)?,
     })
 }
