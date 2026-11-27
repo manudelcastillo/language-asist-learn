@@ -77,18 +77,19 @@ impl AiProvider for OpenAiProvider {
         let body = CompletionBody::new(&req, false);
         let response = self.completions_request(Call::Long, &body).send().await?;
         let completion: CompletionResponse = parse_json(response).await?;
-        let message = completion
+        let choice = completion
             .choices
             .into_iter()
             .next()
-            .ok_or_else(|| AiError::InvalidResponse("la respuesta no trae choices".into()))?
-            .message;
+            .ok_or_else(|| AiError::InvalidResponse("la respuesta no trae choices".into()))?;
+        let message = choice.message;
         if message.refusal.is_some() {
             return Err(AiError::Refusal);
         }
         Ok(ChatResponse {
             text: message.content.unwrap_or_default(),
             usage: completion.usage.map(Usage::from).unwrap_or_default(),
+            truncated: choice.finish_reason.as_deref() == Some(FINISH_REASON_LENGTH),
         })
     }
 

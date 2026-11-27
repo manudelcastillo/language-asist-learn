@@ -964,3 +964,29 @@ async fn tools_max_tokens_stop_is_truncated() {
         assert_eq!(response.truncated, truncated, "{stop_reason}");
     }
 }
+
+#[tokio::test]
+async fn complete_flags_a_cut_off_answer() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "content": [{"type": "text", "text": "{\"a\": "}],
+            "stop_reason": "max_tokens",
+            "usage": {"input_tokens": 5, "output_tokens": 2}
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(text_response("entero"))
+        .mount(&server)
+        .await;
+    let p = provider(&server);
+    let cut = p.complete(request(vec![user("x")])).await.unwrap();
+    assert!(cut.truncated);
+    assert_eq!(cut.usage.output_tokens, 2);
+    let whole = p.complete(request(vec![user("x")])).await.unwrap();
+    assert!(!whole.truncated);
+}

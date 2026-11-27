@@ -73,12 +73,14 @@ impl AiProvider for OllamaProvider {
             return Err(AiError::InvalidResponse(error));
         }
         let usage = reply.usage();
+        let truncated = reply.done_reason.as_deref() == Some(DONE_REASON_LENGTH);
         Ok(ChatResponse {
             text: reply
                 .message
                 .map(|message| message.content)
                 .unwrap_or_default(),
             usage,
+            truncated,
         })
     }
 

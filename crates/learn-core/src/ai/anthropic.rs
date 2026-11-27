@@ -91,6 +91,7 @@ impl AiProvider for AnthropicProvider {
         Ok(ChatResponse {
             text,
             usage: message.usage.into(),
+            truncated: message.stop_reason.as_deref() == Some(STOP_REASON_MAX_TOKENS),
         })
     }
 

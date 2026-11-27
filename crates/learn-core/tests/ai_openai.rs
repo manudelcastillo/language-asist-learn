@@ -902,3 +902,28 @@ async fn arguments_as_json_object_are_accepted() {
 
     assert_eq!(response.tool_calls, vec![tool_call("call_1", "a.rs")]);
 }
+
+#[tokio::test]
+async fn complete_flags_a_cut_off_answer() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "{\"a\": ", "refusal": null}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(text_response("entero"))
+        .mount(&server)
+        .await;
+    let p = provider(&server);
+    let cut = p.complete(request(vec![user("x")])).await.unwrap();
+    assert!(cut.truncated);
+    assert_eq!(cut.usage.output_tokens, 2);
+    let whole = p.complete(request(vec![user("x")])).await.unwrap();
+    assert!(!whole.truncated);
+}

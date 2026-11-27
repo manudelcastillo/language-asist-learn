@@ -82,6 +82,8 @@ impl std::ops::Add for Usage {
 pub struct ChatResponse {
     pub text: String,
     pub usage: Usage,
+    /// La respuesta se cortó por el tope de tokens de salida.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +136,8 @@ pub enum AiError {
     Http { status: u16, body: String },
     #[error("este proveedor no admite llamadas a herramientas")]
     ToolsUnsupported,
+    #[error("la respuesta de la IA se cortó por longitud")]
+    Truncated,
 }
 
 fn retry_after_text(retry_after_secs: Option<u64>) -> String {
@@ -155,6 +159,7 @@ impl AiError {
             AiError::InvalidResponse(_) => "invalidResponse",
             AiError::Http { .. } => "http",
             AiError::ToolsUnsupported => "toolsUnsupported",
+            AiError::Truncated => "truncated",
         }
     }
 }

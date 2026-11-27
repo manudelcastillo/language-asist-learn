@@ -39,13 +39,20 @@ impl From<JsonFailure> for crate::Error {
 }
 
 /// Pide una respuesta JSON y, si no se puede parsear, reintenta una sola vez
-/// pidiendo al modelo que la corrija. El `Usage` suma ambos intentos, también
-/// en el fallo ([`JsonFailure::usage`]).
+/// pidiendo al modelo que la corrija. Una respuesta cortada por longitud no
+/// se reintenta (volvería a cortarse): falla con [`AiError::Truncated`]. El
+/// `Usage` suma los intentos, también en el fallo ([`JsonFailure::usage`]).
 pub async fn complete_json<T: DeserializeOwned>(
     p: &dyn AiProvider,
     req: ChatRequest,
 ) -> Result<(T, Usage), JsonFailure> {
     let first = p.complete(req.clone()).await?;
+    if first.truncated {
+        return Err(JsonFailure {
+            error: AiError::Truncated,
+            usage: first.usage,
+        });
+    }
     let error = match parse_lenient(&first.text) {
         Ok(value) => return Ok((value, first.usage)),
         Err(error) => error,
@@ -66,6 +73,12 @@ pub async fn complete_json<T: DeserializeOwned>(
         usage: spent,
     })?;
     let usage = spent + second.usage;
+    if second.truncated {
+        return Err(JsonFailure {
+            error: AiError::Truncated,
+            usage,
+        });
+    }
     match parse_lenient(&second.text) {
         Ok(value) => Ok((value, usage)),
         Err(error) => Err(JsonFailure {
@@ -124,6 +137,8 @@ mod tests {
     struct ScriptedProvider {
         responses: Mutex<Vec<String>>,
         calls: Mutex<Vec<ChatRequest>>,
+        /// Las respuestas llegan cortadas por longitud.
+        truncated: bool,
     }
 
     impl ScriptedProvider {
@@ -131,6 +146,7 @@ mod tests {
             Self {
                 responses: Mutex::new(responses.iter().rev().map(|s| s.to_string()).collect()),
                 calls: Mutex::new(Vec::new()),
+                truncated: false,
             }
         }
     }
@@ -155,6 +171,7 @@ mod tests {
                 .expect("sin respuestas");
             Ok(ChatResponse {
                 text,
+                truncated: self.truncated,
                 usage: Usage {
                     input_tokens: 10,
                     cached_input_tokens: 0,
@@ -270,5 +287,66 @@ mod tests {
             }
         );
         assert_eq!(provider.calls.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn complete_json_does_not_retry_a_cut_off_answer() {
+        let mut provider = ScriptedProvider::new(&["{\"a\": ", "{\"a\":1}"]);
+        provider.truncated = true;
+        let failure = complete_json::<A>(&provider, request()).await.unwrap_err();
+        assert_eq!(failure.error, AiError::Truncated);
+        assert_eq!(
+            failure.usage,
+            Usage {
+                input_tokens: 10,
+                cached_input_tokens: 0,
+                output_tokens: 5
+            }
+        );
+        assert_eq!(provider.calls.lock().unwrap().len(), 1);
+        let error = crate::Error::from(failure);
+        assert_eq!(error.kind(), "ai.truncated");
+        assert_eq!(
+            error.to_string(),
+            "la respuesta de la IA se cortó por longitud"
+        );
+    }
+
+    #[tokio::test]
+    async fn complete_json_stops_if_the_retry_is_cut_off() {
+        let provider = ScriptedProvider::new(&["nope", "{\"a\": "]);
+        // Solo la segunda llega cortada.
+        struct SecondCut(ScriptedProvider);
+        #[async_trait]
+        impl AiProvider for SecondCut {
+            fn kind(&self) -> ProviderKind {
+                ProviderKind::Anthropic
+            }
+            async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
+                Ok(Vec::new())
+            }
+            async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, AiError> {
+                let first = self.0.calls.lock().unwrap().is_empty();
+                let mut response = self.0.complete(req).await?;
+                response.truncated = !first;
+                Ok(response)
+            }
+            async fn stream(
+                &self,
+                _req: ChatRequest,
+            ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
+                unimplemented!()
+            }
+            async fn complete_with_tools(
+                &self,
+                _req: ToolRequest,
+            ) -> Result<ToolResponse, AiError> {
+                unimplemented!()
+            }
+        }
+        let provider = SecondCut(provider);
+        let failure = complete_json::<A>(&provider, request()).await.unwrap_err();
+        assert_eq!(failure.error, AiError::Truncated);
+        assert_eq!(failure.usage.input_tokens, 20);
     }
 }

@@ -688,3 +688,34 @@ async fn tools_length_done_reason_is_truncated() {
         assert_eq!(response.truncated, truncated, "{done_reason}");
     }
 }
+
+#[tokio::test]
+async fn complete_flags_a_cut_off_answer() {
+    let server = MockServer::start().await;
+    let reply = |reason: &str| {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "model": "llama3",
+            "message": {"role": "assistant", "content": "{\"a\": "},
+            "done": true,
+            "done_reason": reason,
+            "prompt_eval_count": 5,
+            "eval_count": 2
+        }))
+    };
+    Mock::given(method("POST"))
+        .and(path("/api/chat"))
+        .respond_with(reply("length"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/chat"))
+        .respond_with(reply("stop"))
+        .mount(&server)
+        .await;
+    let p = provider(&server);
+    let cut = p.complete(request()).await.unwrap();
+    assert!(cut.truncated);
+    assert_eq!(cut.usage.output_tokens, 2);
+    assert!(!p.complete(request()).await.unwrap().truncated);
+}
