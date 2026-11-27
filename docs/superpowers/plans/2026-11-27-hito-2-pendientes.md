@@ -53,7 +53,6 @@ reales, y una API key real del proveedor que quieras probar.
 - La comprobación de "exploración en curso" no es atómica con el registro de la sección.
 - `find_by_technology` se llama dentro de `with_tx` sin necesidad.
 - El uso de un plan directo que falla al validarse (`complete_json`) no se registra.
-- Un modelo que corta siempre su salida solo se detiene por el tope de tokens de entrada.
 - En la UI de tests, `cancelOperation` del cliente falso termina la operación al instante.
 - `OperationProgress` no vuelve a habilitar "Cancelar" si cancelar falla (las páginas muestran el error).
 - El autoenlace de `www.` sale duplicado en el Markdown.
@@ -62,4 +61,3 @@ reales, y una API key real del proveedor que quieras probar.
 - `RepoPage.tsx` tiene 286 líneas; conviene extraer el formulario de palabra clave.
 - Si el evento de una operación nunca llega, el estado `pending` no se limpia.
 - Si la recarga tras explorar falla, el plan se desbloquea con el plan antiguo en pantalla.
-- Con la máquina cargada, algunos tests de UI (`LearningPage`, `Onboarding`) fallan de vez en cuando: comprueban justo tras un clic síncrono sin esperar a la navegación.
