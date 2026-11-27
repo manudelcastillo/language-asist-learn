@@ -112,6 +112,10 @@ fn now() -> Result<String> {
         .map_err(|e| Error::InvalidInput(e.to_string()))
 }
 
+fn parse_id(id: &str) -> Result<Uuid> {
+    Uuid::parse_str(id).map_err(|e| Error::InvalidInput(format!("id de perfil corrupto: {e}")))
+}
+
 fn validate(input: &LearnerProfileInput) -> Result<()> {
     if input.known_languages.is_empty() {
         return Err(Error::InvalidInput(
@@ -141,8 +145,7 @@ impl ProfileRepo {
         })?;
         row.map(|(id, data, updated_at)| {
             Ok(LearnerProfile {
-                id: Uuid::parse_str(&id)
-                    .map_err(|e| Error::InvalidInput(format!("id de perfil corrupto: {e}")))?,
+                id: parse_id(&id)?,
                 data: serde_json::from_str(&data)
                     .map_err(|e| Error::InvalidInput(format!("perfil corrupto: {e}")))?,
                 updated_at,
@@ -151,15 +154,32 @@ impl ProfileRepo {
         .transpose()
     }
 
-    pub fn save(store: &Store, input: LearnerProfileInput) -> Result<LearnerProfile> {
+    /// Id del perfil más reciente, sin leer sus datos: así un perfil
+    /// guardado corrupto se puede sobrescribir.
+    fn latest_id(store: &Store) -> Result<Option<Uuid>> {
+        let id: Option<String> = store.with_conn(|conn| {
+            match conn.query_row(
+                "SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            ) {
+                Ok(v) => Ok(Some(v)),
+                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+                Err(e) => Err(e),
+            }
+        })?;
+        id.map(|id| parse_id(&id)).transpose()
+    }
+
+    pub fn save(store: &Store, mut input: LearnerProfileInput) -> Result<LearnerProfile> {
         validate(&input)?;
+        for lang in &mut input.known_languages {
+            lang.name = lang.name.trim().to_owned();
+        }
         let json = serde_json::to_string(&input)
             .map_err(|e| Error::InvalidInput(format!("perfil no serializable: {e}")))?;
         let updated_at = now()?;
-        let id = match Self::current(store)? {
-            Some(p) => p.id,
-            None => Uuid::new_v4(),
-        };
+        let id = Self::latest_id(store)?.unwrap_or_else(Uuid::new_v4);
         store.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO profiles(id, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)

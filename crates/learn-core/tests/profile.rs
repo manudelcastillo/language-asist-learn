@@ -103,3 +103,35 @@ fn current_tolerates_unknown_fields() {
     assert_eq!(cur.data.notes, "");
     assert_eq!(cur.data.known_languages[0].level, Level::Expert);
 }
+
+#[test]
+fn save_overwrites_corrupt_stored_profile() {
+    let store = Store::open_in_memory().unwrap();
+    let id = "22222222-2222-4222-8222-222222222222";
+    store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO profiles(id, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+                (id, "{esto no es json", "2026-01-01T00:00:00Z"),
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(matches!(ProfileRepo::current(&store), Err(Error::InvalidInput(_))));
+    let saved = ProfileRepo::save(&store, input()).unwrap();
+    assert_eq!(saved.id.to_string(), id);
+    let cur = ProfileRepo::current(&store).unwrap().unwrap();
+    assert_eq!(cur.id.to_string(), id);
+    assert_eq!(cur.data, input());
+}
+
+#[test]
+fn save_trims_language_names() {
+    let store = Store::open_in_memory().unwrap();
+    let mut i = input();
+    i.known_languages[0].name = "  Rust \t".into();
+    let saved = ProfileRepo::save(&store, i).unwrap();
+    assert_eq!(saved.data.known_languages[0].name, "Rust");
+    let cur = ProfileRepo::current(&store).unwrap().unwrap();
+    assert_eq!(cur.data.known_languages[0].name, "Rust");
+}
