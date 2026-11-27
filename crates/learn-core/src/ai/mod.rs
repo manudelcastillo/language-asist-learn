@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::stream::BoxStream;
+use reqwest::header::RETRY_AFTER;
 use serde::{Deserialize, Serialize};
 
 use crate::settings::ProviderKind;
@@ -172,6 +173,21 @@ pub fn map_status(status: u16, body: String, retry_after: Option<u64>) -> AiErro
             body: truncate_chars(body, MAX_ERROR_BODY_CHARS),
         },
     }
+}
+
+/// Devuelve la respuesta si es 2xx; si no, la convierte con [`map_status`].
+pub(crate) async fn check_status(resp: reqwest::Response) -> Result<reqwest::Response, AiError> {
+    let status = resp.status();
+    if status.is_success() {
+        return Ok(resp);
+    }
+    let retry_after = resp
+        .headers()
+        .get(RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse().ok());
+    let body = resp.text().await.unwrap_or_default();
+    Err(map_status(status.as_u16(), body, retry_after))
 }
 
 fn truncate_chars(mut text: String, max_chars: usize) -> String {

@@ -3,7 +3,6 @@
 use async_trait::async_trait;
 use futures::future;
 use futures::stream::{self, BoxStream, StreamExt};
-use reqwest::header::RETRY_AFTER;
 use reqwest::{Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -11,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::sse::{SseEvent, SseParser};
 use super::{
     AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role, StreamEvent,
-    Usage, map_status,
+    Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -214,21 +213,6 @@ struct ModelsResponse {
 struct WireModel {
     id: String,
     display_name: Option<String>,
-}
-
-/// Devuelve la respuesta si es 2xx; si no, la convierte con [`map_status`].
-async fn check_status(response: Response) -> Result<Response, AiError> {
-    let status = response.status();
-    if status.is_success() {
-        return Ok(response);
-    }
-    let retry_after = response
-        .headers()
-        .get(RETRY_AFTER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.trim().parse().ok());
-    let body = response.text().await.unwrap_or_default();
-    Err(map_status(status.as_u16(), body, retry_after))
 }
 
 async fn parse_json<T: DeserializeOwned>(response: Response) -> Result<T, AiError> {
