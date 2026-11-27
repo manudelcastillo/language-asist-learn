@@ -561,6 +561,75 @@ impl App {
         )
     }
 
+    /// "Ejecutar": corre el comando del ejercicio con los archivos de la
+    /// carpeta del usuario (sin red, 60 s) en una operación `Run` y guarda
+    /// la salida como intento, sin veredicto. Exige un ejercicio preparado
+    /// con comando para ejecutar y entorno listo, y Docker listo; si no, el
+    /// error sale aquí sin crear la operación.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub async fn start_run(&self, exercise_id: Uuid) -> Result<Uuid> {
+        self.start_practice(exercise_id, learn::Practice::Run).await
+    }
+
+    /// "Comprobar": corre los tests ocultos sobre los archivos del usuario
+    /// en una operación `Check` y guarda el intento; pasa si salen con 0
+    /// (el ejercicio queda `Passed`). Exige un ejercicio `tested` preparado
+    /// con entorno listo, y Docker listo. Si la imagen de entorno ya no
+    /// existe, el entorno deja de estar listo y la operación falla pidiendo
+    /// reconstruirlo.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub async fn start_check(&self, exercise_id: Uuid) -> Result<Uuid> {
+        self.start_practice(exercise_id, learn::Practice::Check)
+            .await
+    }
+
+    /// Reconstruye la imagen de entorno del ejercicio con los archivos
+    /// actuales del usuario y los tests ocultos, en una operación `Prepare`.
+    /// Si la instalación falla, se conserva la imagen anterior, la salida
+    /// queda como intento `Run` fallido y la operación termina `Failed`.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub async fn start_rebuild(&self, exercise_id: Uuid) -> Result<Uuid> {
+        self.start_practice(exercise_id, learn::Practice::Rebuild)
+            .await
+    }
+
+    async fn start_practice(&self, exercise_id: Uuid, practice: learn::Practice) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job = learn::prepare_practice(
+            &inner.store,
+            self.runtime().as_ref(),
+            self.paths()?,
+            exercise_id,
+            practice,
+        )
+        .await?;
+        let kind = job.kind();
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(kind, target, move |id, cancel| async move {
+            let inner = &app.inner;
+            learn::run_practice(
+                &inner.store,
+                &inner.operations,
+                app.runtime().as_ref(),
+                id,
+                &cancel,
+                job,
+            )
+            .await
+        })
+    }
+
+    /// Elimina los contenedores de la app que hayan quedado (y sus imágenes
+    /// sin etiqueta) y devuelve cuántos contenedores. Se llama al arrancar;
+    /// sin Docker no hay nada que limpiar: devuelve 0, nunca un error.
+    pub async fn sweep_containers(&self) -> u32 {
+        self.runtime().sweep().await.unwrap_or(0)
+    }
+
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
     /// secciones. Devuelve el id de la operación. Con una regeneración del

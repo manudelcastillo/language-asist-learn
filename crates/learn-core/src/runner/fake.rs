@@ -34,12 +34,16 @@ struct State {
     ensure_image: Queue<()>,
     build_env: Queue<RunOutput>,
     run: Queue<RunOutput>,
+    sweep: Queue<u32>,
     images: BTreeSet<String>,
+    /// Llamadas guionizadas con `BlockUntilCancelled` que vieron la
+    /// cancelación.
+    cancellations: usize,
 }
 
-/// Sin guion: Docker listo, las descargas funcionan y `build_env`/`run`
-/// salen con 0 sin salida. `run` sobre una imagen que no existe da
-/// `ImageNotFound`.
+/// Sin guion: Docker listo, las descargas funcionan, `build_env`/`run`
+/// salen con 0 sin salida y `sweep` no encuentra nada. `run` sobre una
+/// imagen que no existe da `ImageNotFound`.
 pub struct FakeRuntime {
     state: Mutex<State>,
 }
@@ -61,7 +65,9 @@ impl FakeRuntime {
                 ensure_image: VecDeque::new(),
                 build_env: VecDeque::new(),
                 run: VecDeque::new(),
+                sweep: VecDeque::new(),
                 images: BTreeSet::new(),
+                cancellations: 0,
             }),
         }
     }
@@ -86,6 +92,16 @@ impl FakeRuntime {
         self.state().run.push_back(result);
     }
 
+    pub fn push_sweep(&self, result: Scripted<Result<u32, RunnerError>>) {
+        self.state().sweep.push_back(result);
+    }
+
+    /// Cuántas llamadas guionizadas con `BlockUntilCancelled` vieron la
+    /// cancelación.
+    pub fn cancellations_seen(&self) -> usize {
+        self.state().cancellations
+    }
+
     /// Da por existente una imagen.
     pub fn add_image(&self, tag: &str) {
         self.state().images.insert(tag.to_owned());
@@ -103,28 +119,30 @@ impl FakeRuntime {
     fn record(&self, call: FakeCall) {
         self.state().calls.push(call);
     }
+
+    async fn play<T>(
+        &self,
+        script: Option<Scripted<Result<T, RunnerError>>>,
+        default: impl FnOnce() -> T,
+        cancel: &CancellationToken,
+    ) -> Result<T, RunnerError> {
+        match script {
+            None => Ok(default()),
+            Some(Scripted::Return(result)) => result,
+            Some(Scripted::BlockUntilCancelled) => {
+                cancel.cancelled().await;
+                self.state().cancellations += 1;
+                Err(RunnerError::Cancelled)
+            }
+            Some(Scripted::Panic(message)) => panic!("{message}"),
+        }
+    }
 }
 
 fn success() -> RunOutput {
     RunOutput {
         exit_code: Some(0),
         ..RunOutput::default()
-    }
-}
-
-async fn play<T>(
-    script: Option<Scripted<Result<T, RunnerError>>>,
-    default: impl FnOnce() -> T,
-    cancel: &CancellationToken,
-) -> Result<T, RunnerError> {
-    match script {
-        None => Ok(default()),
-        Some(Scripted::Return(result)) => result,
-        Some(Scripted::BlockUntilCancelled) => {
-            cancel.cancelled().await;
-            Err(RunnerError::Cancelled)
-        }
-        Some(Scripted::Panic(message)) => panic!("{message}"),
     }
 }
 
@@ -143,7 +161,7 @@ impl ContainerRuntime for FakeRuntime {
     ) -> Result<(), RunnerError> {
         self.record(FakeCall::EnsureImage(image.to_owned()));
         let script = self.state().ensure_image.pop_front();
-        play(script, || (), cancel).await?;
+        self.play(script, || (), cancel).await?;
         self.add_image(image);
         Ok(())
     }
@@ -156,7 +174,7 @@ impl ContainerRuntime for FakeRuntime {
         let tag = req.tag.clone();
         self.record(FakeCall::BuildEnv(req));
         let script = self.state().build_env.pop_front();
-        let output = play(script, success, cancel).await?;
+        let output = self.play(script, success, cancel).await?;
         if output.exit_code == Some(0) {
             self.add_image(&tag);
         }
@@ -174,7 +192,7 @@ impl ContainerRuntime for FakeRuntime {
             return Err(RunnerError::ImageNotFound(image));
         }
         let script = self.state().run.pop_front();
-        play(script, success, cancel).await
+        self.play(script, success, cancel).await
     }
 
     async fn remove_image(&self, tag: &str) -> Result<(), RunnerError> {
@@ -199,6 +217,7 @@ impl ContainerRuntime for FakeRuntime {
 
     async fn sweep(&self) -> Result<u32, RunnerError> {
         self.record(FakeCall::Sweep);
-        Ok(0)
+        let script = self.state().sweep.pop_front();
+        self.play(script, || 0, &CancellationToken::new()).await
     }
 }

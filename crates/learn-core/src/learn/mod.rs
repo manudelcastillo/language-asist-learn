@@ -5,11 +5,13 @@
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
 //! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
 //! [`section`] (contenido de una sección), [`exercises`] (propuesta de
-//! ejercicios) y [`prepare`] (preparación de un ejercicio).
+//! ejercicios), [`prepare`] (preparación de un ejercicio) y [`practice`]
+//! (ejecutar, comprobar y reconstruir un ejercicio preparado).
 
 mod detect;
 mod exercises;
 mod plan;
+mod practice;
 mod prepare;
 mod section;
 
@@ -35,6 +37,7 @@ pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,
 };
+pub(crate) use practice::{Practice, prepare_practice, run_practice};
 #[cfg(any(test, feature = "test-util"))]
 pub(crate) use prepare::CommitHook;
 pub(crate) use prepare::{prepare_exercise, run_prepare};

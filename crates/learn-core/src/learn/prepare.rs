@@ -40,7 +40,7 @@ const EXERCISE: &str = "exercise";
 /// Correcciones como mucho tras la primera especificación.
 const MAX_REPAIRS: usize = 2;
 /// Tiempo de la instalación de dependencias.
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
+pub(super) const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 /// Bytes finales de la salida de un comando que se devuelven a la IA.
 const REPAIR_OUTPUT_BYTES: usize = 8 * 1024;
 /// Tope de tokens de salida de cada especificación: cabe una con el máximo
