@@ -2,6 +2,7 @@
 
 pub mod anthropic;
 pub mod json;
+pub mod ollama;
 pub mod openai;
 pub mod sse;
 
