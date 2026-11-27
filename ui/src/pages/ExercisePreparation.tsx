@@ -11,8 +11,10 @@ import { useOperation, useOperationDone, useOperationsLoaded } from '../operatio
 interface Props {
   /** Un ejercicio sin preparar (`outlined` o `failed`). */
   exercise: ExerciseDetail
-  /** La preparación ha terminado bien: hay que recargar el ejercicio. */
+  /** La preparación ha terminado bien: hay que recargar el ejercicio (también "Recargar"). */
   onPrepared(): void
+  /** Error de la última recarga del ejercicio. */
+  reloadError: unknown
 }
 
 /**
@@ -21,7 +23,7 @@ interface Props {
  * preparación en curso (también una que ya lo estaba al entrar), su etapa y
  * Cancelar; si falla, el error y "Reintentar".
  */
-export default function ExercisePreparation({ exercise, onPrepared }: Props) {
+export default function ExercisePreparation({ exercise, onPrepared, reloadError }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const loaded = useOperationsLoaded()
@@ -45,7 +47,13 @@ export default function ExercisePreparation({ exercise, onPrepared }: Props) {
     if (starting === null) startingRef.current = false
   }, [starting])
 
-  useOperationDone(operation, () => onPrepared())
+  // La preparación que ha terminado bien en esta visita: se espera a la recarga.
+  const [preparedId, setPreparedId] = useState<string | null>(null)
+  useOperationDone(operation, (done) => {
+    setPreparedId(done.id)
+    onPrepared()
+  })
+  const reloading = operation !== undefined && operation.id === preparedId
 
   function start() {
     if (startingRef.current) return
@@ -76,6 +84,21 @@ export default function ExercisePreparation({ exercise, onPrepared }: Props) {
         <p>{exercise.goal}</p>
         {running ? (
           <PreparationProgress key={operation.id} operation={operation} />
+        ) : reloading ? (
+          reloadError !== null ? (
+            <>
+              <ErrorMessage error={reloadError} />
+              <div className="actions">
+                <button type="button" onClick={onPrepared}>
+                  {t('exercise.reload')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <p role="status" className="hint">
+              {t('exercise.loadingPrepared')}
+            </p>
+          )
         ) : (
           <>
             {!operation && exercise.status === 'failed' && exercise.note && (

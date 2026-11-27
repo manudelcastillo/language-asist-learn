@@ -296,6 +296,149 @@ describe('useExerciseFiles', () => {
     })
   })
 
+  describe('revisión 1', () => {
+    test('una escritura que termina mientras se relee el disco no hace volver atrás el editor', async () => {
+      const { client, exercise, current, file, disk } = await setup()
+      const old = await client.readExerciseFile(exercise.id, 'src/main.py')
+      const held = deferred<FileContent>()
+      const read = vi.spyOn(client, 'readExerciseFile').mockImplementationOnce(() => held.promise)
+      let refreshing: Promise<void> = Promise.resolve()
+      act(() => {
+        refreshing = current().refresh()
+      })
+      await settle()
+      expect(read).toHaveBeenCalledTimes(1)
+      act(() => current().edit('src/main.py', 'v2'))
+      await act(async () => {
+        await current().save('src/main.py')
+      })
+      held.resolve(old)
+      await act(async () => {
+        await refreshing
+      })
+      expect(file('src/main.py')).toMatchObject({ text: 'v2', savedText: 'v2', dirty: false, conflict: null })
+      act(() => current().edit('src/main.py', 'v2+'))
+      await wait(AUTOSAVE_DELAY_MS)
+      expect(await disk('src/main.py')).toBe('v2+')
+    })
+
+    test('si lo leído se descarta, se vuelve a leer y un cambio de fuera de verdad no se pierde', async () => {
+      const { client, exercise, current, file } = await setup()
+      const old = await client.readExerciseFile(exercise.id, 'src/main.py')
+      const held = deferred<FileContent>()
+      vi.spyOn(client, 'readExerciseFile').mockImplementationOnce(() => held.promise)
+      let refreshing: Promise<void> = Promise.resolve()
+      act(() => {
+        refreshing = current().refresh()
+      })
+      await settle()
+      act(() => current().edit('src/main.py', 'v2'))
+      await act(async () => {
+        await current().save('src/main.py')
+      })
+      client.touchFile(exercise.id, 'src/main.py', 'de fuera')
+      held.resolve(old)
+      await act(async () => {
+        await refreshing
+      })
+      expect(file('src/main.py')).toMatchObject({ text: 'de fuera', dirty: false })
+    })
+
+    test('epoch solo sube cuando se recarga desde disco el archivo activo', async () => {
+      const { client, exercise, current } = await setup()
+      const start = current().epoch
+      act(() => current().open('notas.txt'))
+      await settle()
+      act(() => current().open('src/main.py'))
+      expect(current().epoch).toBe(start)
+      client.touchFile(exercise.id, 'notas.txt', 'otra')
+      await act(async () => {
+        await current().refresh()
+      })
+      expect(current().epoch).toBe(start)
+      client.touchFile(exercise.id, 'src/main.py', 'otra')
+      await act(async () => {
+        await current().refresh()
+      })
+      expect(current().epoch).toBe(start + 1)
+      act(() => current().edit('src/main.py', 'mío'))
+      client.touchFile(exercise.id, 'src/main.py', 'otra más')
+      await act(async () => {
+        await current().refresh()
+      })
+      expect(current().epoch).toBe(start + 1)
+      act(() => current().loadFromDisk('src/main.py'))
+      expect(current().epoch).toBe(start + 2)
+    })
+
+    test('mientras se renombra no se escribe en la ruta vieja; después se guarda en la nueva', async () => {
+      const { client, exercise, current, write, disk } = await setup()
+      const held = deferred<void>()
+      const real = FakeClient.prototype.renameExerciseEntry.bind(client)
+      vi.spyOn(client, 'renameExerciseEntry').mockImplementationOnce(async (id, from, to) => {
+        await held.promise
+        return real(id, from, to)
+      })
+      let renaming: Promise<void> = Promise.resolve()
+      act(() => {
+        renaming = current().rename('src', 'lib')
+      })
+      await settle()
+      act(() => current().edit('src/main.py', 'durante'))
+      await wait(AUTOSAVE_DELAY_MS * 2)
+      act(() => {
+        window.dispatchEvent(new Event('blur'))
+      })
+      await settle()
+      expect(write).not.toHaveBeenCalled()
+      held.resolve()
+      await act(async () => {
+        await renaming
+      })
+      await wait(AUTOSAVE_DELAY_MS)
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(write).toHaveBeenCalledWith(exercise.id, 'lib/main.py', 'durante')
+      expect(await disk('lib/main.py')).toBe('durante')
+      expect(current().tree?.some((n) => n.path.startsWith('src'))).toBe(false)
+    })
+
+    test('si el renombrado falla, lo escrito mientras tanto se guarda en la ruta vieja', async () => {
+      const { client, current, disk } = await setup()
+      client.failWith('renameExerciseEntry', new AppError('invalidInput', 'no'))
+      let failed = false
+      act(() => {
+        void current()
+          .rename('src', 'lib')
+          .catch(() => {
+            failed = true
+          })
+        current().edit('src/main.py', 'sigue')
+      })
+      await settle()
+      expect(failed).toBe(true)
+      await wait(AUTOSAVE_DELAY_MS)
+      expect(await disk('src/main.py')).toBe('sigue')
+    })
+
+    test('un archivo borrado en disco sigue sin guardar aunque vuelva a su texto', async () => {
+      const { client, exercise, current, file } = await setup()
+      await client.deleteExerciseEntry(exercise.id, 'src/main.py')
+      await act(async () => {
+        await current().refresh()
+      })
+      act(() => current().edit('src/main.py', 'otro'))
+      act(() => current().edit('src/main.py', 'print(1)\n'))
+      expect(file('src/main.py')).toMatchObject({ status: 'missing', dirty: true })
+      let saved = true
+      await act(async () => {
+        saved = await current().flush()
+        await current().close('src/main.py')
+      })
+      expect(saved).toBe(false)
+      expect(current().files.map((f) => f.path)).toContain('src/main.py')
+    })
+  })
+
   test('un archivo binario o de más de 1 MB queda como no editable', async () => {
     const { client, current, file } = await setup()
     client.failWith(

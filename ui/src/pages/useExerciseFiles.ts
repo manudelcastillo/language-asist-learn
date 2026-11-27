@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
-import type { FileNode } from '../api/types'
+import type { FileContent, FileNode } from '../api/types'
 import { isWithin } from '../components/workspacePaths'
 import {
   canAutosave,
@@ -36,6 +36,8 @@ export interface ExerciseFiles {
   /** Pestañas, en el orden en que se abrieron. */
   files: OpenFile[]
   activePath: string | null
+  /** `key` del editor: crece solo cuando se recarga desde disco el archivo activo. */
+  epoch: number
   /** Abre `path` en una pestaña (o la activa); guarda lo pendiente de la anterior. */
   open(path: string): void
   /** Guarda lo pendiente y cierra; si no se puede guardar, la pestaña se queda. */
@@ -47,6 +49,8 @@ export interface ExerciseFiles {
   save(path: string): Promise<boolean>
   /** Guarda todo lo pendiente (antes de ejecutar o comprobar); `false` si queda algo sin guardar. */
   flush(): Promise<boolean>
+  /** Hay cambios sin guardar o guardados por hacer (al momento, sin esperar al render). */
+  pending(): boolean
   /** Vuelve a pedir el árbol y a leer las pestañas abiertas (cambios hechos fuera). */
   refresh(): Promise<void>
   keepMine(path: string): void
@@ -62,7 +66,7 @@ export interface ExerciseFiles {
   remove(path: string): Promise<void>
 }
 
-type Actions = Omit<ExerciseFiles, 'tree' | 'treeError' | 'files' | 'activePath'>
+type Actions = Omit<ExerciseFiles, 'tree' | 'treeError' | 'files' | 'activePath' | 'epoch'>
 
 /**
  * Archivos de un ejercicio preparado: el árbol y las pestañas abiertas, con
@@ -75,7 +79,7 @@ type Actions = Omit<ExerciseFiles, 'tree' | 'treeError' | 'files' | 'activePath'
 export function useExerciseFiles(exerciseId: string): ExerciseFiles {
   const api = useApi()
   const [tree, setTree] = useState<{ nodes: FileNode[] | null; error: unknown }>({ nodes: null, error: null })
-  const [tabs, setTabs] = useState<Tabs>({ files: [], activePath: null })
+  const [tabs, setTabs] = useState<Tabs>({ files: [], activePath: null, epoch: 0 })
   const context = useRef({ api, exerciseId })
   useEffect(() => {
     context.current = { api, exerciseId }
@@ -89,17 +93,30 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
       setTabs(tabsRef.current)
     }
     const get = (path: string) => tabsRef.current.files.find((f) => f.path === path)
+    /** Cambia una pestaña; si es la activa y se sustituye su contenido desde disco, sube `epoch`. */
     const update = (path: string, change: (file: OpenFile) => OpenFile) =>
-      commit((t) => ({ ...t, files: t.files.map((f) => (f.path === path ? change(f) : f)) }))
+      commit((t) => {
+        let replaced = false
+        const files = t.files.map((f) => {
+          if (f.path !== path) return f
+          const next = change(f)
+          replaced = f.status !== 'loading' && next.revision !== f.revision
+          return next
+        })
+        const epoch = replaced && path === t.activePath ? t.epoch + 1 : t.epoch
+        return { ...t, files, epoch }
+      })
+    // Rutas que se están renombrando: ni se guardan solas ni se escriben (irían a la ruta vieja).
+    const renaming = new Set<string>()
     const autosave = (path: string) => {
       const file = get(path)
-      if (file && canAutosave(file)) saves.schedule(path)
+      if (file && canAutosave(file) && !renaming.has(path)) saves.schedule(path)
     }
 
     const saves = new SaveQueue(async (path, force) => {
       const file = get(path)
       if (!file) return true
-      if (!force && !canAutosave(file)) return !file.dirty
+      if (renaming.has(path) || (!force && !canAutosave(file))) return !file.dirty
       const { api, exerciseId } = context.current
       const text = file.text
       try {
@@ -136,20 +153,27 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
       }
     }
 
-    /** Vuelve a leer una pestaña para ver si ha cambiado en disco. */
-    async function recheck(path: string) {
+    /**
+     * Vuelve a leer una pestaña para ver si ha cambiado en disco. Si mientras
+     * se leía ha empezado una escritura, lo leído puede ser anterior a ella:
+     * se descarta y se lee otra vez (una sola), para no perder un cambio de
+     * fuera de verdad.
+     */
+    async function recheck(path: string, retried = false): Promise<void> {
       await saves.settled(path)
       const file = get(path)
       if (!file || file.status === 'loading') return
       const { api, exerciseId } = context.current
+      const generation = saves.generation(path)
+      const stale = () => saves.generation(path) !== generation || saves.writing(path)
+      let content: FileContent
       try {
-        const content = await api.readExerciseFile(exerciseId, path)
-        // Un guardado empezado mientras tanto ya ha decidido lo que hay en disco.
-        if (saves.writing(path)) return
-        update(path, (f) =>
-          f.status === 'binary' || f.status === 'error' ? replacedFromDisk(f, content) : withDiskVersion(f, content),
-        )
+        content = await api.readExerciseFile(exerciseId, path)
       } catch (error) {
+        if (stale()) {
+          if (!retried) await recheck(path, true)
+          return
+        }
         const kind = AppError.from(error).kind
         if (kind === 'notFound') {
           update(path, (f) => (f.status === 'ready' || f.status === 'missing' ? missing(f) : f))
@@ -157,7 +181,15 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
           update(path, (f) => (f.dirty ? f : unreadable(f, 'binary', error)))
         }
         // Otro error (pasajero): se queda como estaba.
+        return
       }
+      if (stale()) {
+        if (!retried) await recheck(path, true)
+        return
+      }
+      update(path, (f) =>
+        f.status === 'binary' || f.status === 'error' ? replacedFromDisk(f, content) : withDiskVersion(f, content),
+      )
     }
 
     function open(path: string) {
@@ -167,7 +199,7 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
         commit((t) => ({ ...t, activePath: path }))
         return
       }
-      commit((t) => ({ files: [...t.files, loadingFile(path)], activePath: path }))
+      commit((t) => ({ ...t, files: [...t.files, loadingFile(path)], activePath: path }))
       void load(path)
     }
 
@@ -185,6 +217,7 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
     const actions: Actions = {
       open,
       save: (path) => saves.save(path),
+      pending: () => tabsRef.current.files.some((f) => f.dirty || saves.busy(f.path)),
       async flush() {
         const paths = tabsRef.current.files.filter((f) => f.dirty || saves.busy(f.path)).map((f) => f.path)
         await Promise.all(paths.map((path) => saves.save(path)))
@@ -240,12 +273,24 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
         await reloadTree()
       },
       async rename(from, to) {
-        const moved = tabsRef.current.files.filter((f) => isWithin(f.path, from))
+        const moved = tabsRef.current.files.filter((f) => isWithin(f.path, from)).map((f) => f.path)
         // Lo pendiente se guarda donde estaba: si el renombrado falla, ya está en disco.
-        await Promise.all(moved.map((f) => (f.dirty ? saves.save(f.path) : saves.settled(f.path))))
+        await Promise.all(moved.map((path) => (get(path)?.dirty ? saves.save(path) : saves.settled(path))))
+        // Mientras se renombra, nada se escribe en las rutas viejas (volvería a crearlas).
+        moved.forEach((path) => {
+          saves.cancel(path)
+          renaming.add(path)
+        })
+        await Promise.all(moved.map((path) => saves.settled(path)))
         const { api, exerciseId } = context.current
-        await api.renameExerciseEntry(exerciseId, from, to)
-        moved.forEach((f) => saves.cancel(f.path))
+        try {
+          await api.renameExerciseEntry(exerciseId, from, to)
+        } catch (error) {
+          moved.forEach((path) => renaming.delete(path))
+          moved.forEach(autosave)
+          throw error
+        }
+        moved.forEach((path) => renaming.delete(path))
         commit((t) => movedTabs(t, from, to))
         tabsRef.current.files.filter((f) => isWithin(f.path, to)).forEach((f) => autosave(f.path))
         await reloadTree()

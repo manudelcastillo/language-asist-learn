@@ -1732,6 +1732,11 @@ textarea.code-editor--fallback {
   min-height: 0;
 }
 
+/* Oculto (atributo `hidden`) mientras el archivo activo no se puede editar */
+.file-editor__editor {
+  height: 100%;
+}
+
 .file-editor__note {
   margin: 0;
   padding: var(--space-4);

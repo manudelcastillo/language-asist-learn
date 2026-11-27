@@ -471,6 +471,14 @@
       "missing": "“{{name}}” no longer exists on disk. What you see isn't saved yet.",
       "saveAgain": "Save again",
       "closeFile": "Close"
+    },
+    "reload": "Reload",
+    "loadingPrepared": "Exercise prepared. Loading…",
+    "leave": {
+      "title": "Unsaved changes",
+      "message": "These files couldn't be saved: {{files}}. If you leave now, those changes are lost.",
+      "leave": "Leave without saving",
+      "stay": "Stay"
     }
   }
 }

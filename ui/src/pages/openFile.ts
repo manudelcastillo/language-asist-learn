@@ -33,11 +33,7 @@ export interface OpenFile {
   /** Hay cambios en el editor que no están en disco. */
   dirty: boolean
   status: FileStatus
-  /**
-   * Cambia cada vez que el contenido se sustituye desde disco: el editor se
-   * monta de nuevo (va en su `key`), porque un `value` igual a algo que él
-   * mismo emitió lo tomaría por un eco.
-   */
+  /** Cambia cada vez que el contenido se sustituye desde disco (ver `Tabs.epoch`). */
   revision: number
   /**
    * El archivo cambió en disco mientras tenía cambios sin guardar: hay que
@@ -92,7 +88,8 @@ export function unreadable(file: OpenFile, status: 'binary' | 'error', error: un
 }
 
 export function edited(file: OpenFile, text: string): OpenFile {
-  return { ...file, text, dirty: text !== file.savedText }
+  // Un archivo que ya no está en disco sigue sin guardar aunque vuelva a su texto.
+  return { ...file, text, dirty: file.status === 'missing' || text !== file.savedText }
 }
 
 /** `text` ya está en disco con `modifiedAt` (el editor pudo cambiar mientras tanto). */
@@ -157,23 +154,31 @@ export function canAutosave(file: OpenFile): boolean {
 export interface Tabs {
   files: OpenFile[]
   activePath: string | null
+  /**
+   * Crece solo cuando el contenido del archivo activo se sustituye desde
+   * disco: el editor se monta de nuevo (va en su `key`), porque un `value`
+   * igual a algo que él mismo emitió lo tomaría por un eco. Cambiar de
+   * pestaña o cargar un archivo no lo cambia: el editor conserva sus modelos.
+   */
+  epoch: number
 }
 
 /** Sin las que cumplen `removed`; si se cierra la activa, la vecina pasa a serlo. */
 export function withoutTabs(tabs: Tabs, removed: (file: OpenFile) => boolean): Tabs {
   const files = tabs.files.filter((f) => !removed(f))
   if (tabs.activePath === null || files.some((f) => f.path === tabs.activePath)) {
-    return { files, activePath: tabs.activePath }
+    return { ...tabs, files }
   }
   const index = tabs.files.findIndex((f) => f.path === tabs.activePath)
   const neighbour = tabs.files.slice(index + 1).find((f) => !removed(f)) ?? files.at(-1)
-  return { files, activePath: neighbour?.path ?? null }
+  return { ...tabs, files, activePath: neighbour?.path ?? null }
 }
 
 /** Las pestañas de `from` (un archivo o lo que hay dentro de esa carpeta) pasan a `to`. */
 export function movedTabs(tabs: Tabs, from: string, to: string): Tabs {
   const target = (path: string) => (isWithin(path, from) ? to + path.slice(from.length) : path)
   return {
+    ...tabs,
     files: tabs.files.map((f) => ({ ...f, path: target(f.path) })),
     activePath: tabs.activePath === null ? null : target(tabs.activePath),
   }

@@ -471,6 +471,14 @@
       "missing": "«{{name}}» ya no existe en disco. Lo que ves aún no está guardado.",
       "saveAgain": "Guardar de nuevo",
       "closeFile": "Cerrar"
+    },
+    "reload": "Recargar",
+    "loadingPrepared": "Ejercicio preparado. Cargando…",
+    "leave": {
+      "title": "Cambios sin guardar",
+      "message": "No se han podido guardar estos archivos: {{files}}. Si sales ahora, se pierden esos cambios.",
+      "leave": "Salir sin guardar",
+      "stay": "Quedarme"
     }
   }
 }

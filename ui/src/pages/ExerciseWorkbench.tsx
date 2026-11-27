@@ -4,6 +4,7 @@ import EditorTabs from '../components/EditorTabs'
 import ExercisePanel from '../components/ExercisePanel'
 import FileEditor from '../components/FileEditor'
 import FileTree from '../components/FileTree'
+import LeaveGuard from '../components/LeaveGuard'
 import { useExerciseFiles } from './useExerciseFiles'
 
 /**
@@ -36,6 +37,7 @@ export default function ExerciseWorkbench({ exercise }: { exercise: ExerciseDeta
         onDelete={files.remove}
       />
       <div className="exercise-editor">
+        <LeaveGuard files={files} />
         <EditorTabs
           files={files.files}
           activePath={files.activePath}
@@ -52,9 +54,8 @@ export default function ExerciseWorkbench({ exercise }: { exercise: ExerciseDeta
         >
           <FileEditor
             file={active}
-            onEdit={(text) => {
-              if (active) files.edit(active.path, text)
-            }}
+            epoch={files.epoch}
+            onEdit={files.edit}
             onSave={onActive(files.save)}
             onKeepMine={onActive(files.keepMine)}
             onLoadFromDisk={onActive(files.loadFromDisk)}

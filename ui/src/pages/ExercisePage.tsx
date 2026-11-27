@@ -109,13 +109,13 @@ function LoadedExercise({
           <DifficultyChip difficulty={exercise.difficulty} />
           <ExerciseStatusChip exercise={exercise} />
         </div>
-        {reloadError !== null && <ErrorMessage error={reloadError} />}
+        {prepared && reloadError !== null && <ErrorMessage error={reloadError} />}
       </header>
       {prepared ? (
         <ExerciseWorkbench exercise={exercise} />
       ) : (
         <div className="exercise-page__prep" data-scroll-root>
-          <ExercisePreparation exercise={exercise} onPrepared={reload} />
+          <ExercisePreparation exercise={exercise} onPrepared={reload} reloadError={reloadError} />
         </div>
       )}
     </div>

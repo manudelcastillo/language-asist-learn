@@ -9,6 +9,8 @@ export class SaveQueue {
   /** Último guardado pedido de cada ruta (en curso o en cola tras otro). */
   private readonly chains = new Map<string, Promise<boolean>>()
   private readonly queued = new Set<string>()
+  /** Escrituras empezadas por ruta (ver `generation`). */
+  private readonly started = new Map<string, number>()
   private readonly write: (path: string, force: boolean) => Promise<boolean>
   private readonly delayMs: number
 
@@ -47,6 +49,7 @@ export class SaveQueue {
     this.queued.add(path)
     const next = (pending ?? Promise.resolve(true)).then(() => {
       this.queued.delete(path)
+      this.started.set(path, this.generation(path) + 1)
       return this.write(path, force)
     })
     this.chains.set(path, next)
@@ -69,5 +72,14 @@ export class SaveQueue {
   /** Hay una escritura de `path` en curso o en cola (sin contar el temporizador). */
   writing(path: string): boolean {
     return this.chains.has(path)
+  }
+
+  /**
+   * Crece cada vez que empieza una escritura de `path`. Quien lee el disco la
+   * anota antes de leer: si ha cambiado al llegar la respuesta, lo leído
+   * puede ser anterior a lo que se acaba de guardar y no vale.
+   */
+  generation(path: string): number {
+    return this.started.get(path) ?? 0
   }
 }

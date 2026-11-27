@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, type ExerciseSeed } from '../api/fakeClient'
@@ -32,19 +32,23 @@ function setup(seed: ExerciseSeed = {}) {
 }
 
 async function renderPage(client: FakeClient, exerciseId: string) {
+  // Router de datos, como en la app: la página bloquea la salida con cambios sin guardar.
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <p>página de inicio</p> },
+      { path: '/learnings/:learningId', element: <p>página del plan</p> },
+      { path: '/exercises/:exerciseId', element: <ExercisePage /> },
+    ],
+    { initialEntries: [`/exercises/${exerciseId}`] },
+  )
   await renderWithApp(
     <StrictMode>
-      <MemoryRouter initialEntries={[`/exercises/${exerciseId}`]}>
-        <Routes>
-          <Route path="/" element={<p>página de inicio</p>} />
-          <Route path="/learnings/:learningId" element={<p>página del plan</p>} />
-          <Route path="/exercises/:exerciseId" element={<ExercisePage />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </StrictMode>,
     client,
   )
   await screen.findByRole('heading', { level: 1 })
+  return router
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
@@ -130,6 +134,21 @@ describe('ExercisePage: sin preparar', () => {
     await act(async () => client.completeOperation(id, { prepare: { files: { 'app.py': 'x = 1\n' } } }))
     expect(await screen.findByRole('navigation', { name: 'Archivos' })).toBeTruthy()
     expect(await screen.findByRole('textbox', { name: 'app.py' })).toBeTruthy()
+  })
+
+  test('al terminar no vuelve a ofrecer "Preparar ejercicio"; si la recarga falla, "Recargar"', async () => {
+    const { client, exercise } = setup({ status: 'outlined' })
+    await renderPage(client, exercise.id)
+    await act(async () => user.click(await screen.findByRole('button', { name: 'Preparar ejercicio' })))
+    const id = await preparationId(client, exercise.id)
+    client.failWith('getExercise', new AppError('io', 'disco no disponible'))
+    await act(async () => client.completeOperation(id))
+    expect(screen.queryByRole('button', { name: 'Preparar ejercicio' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('disco no disponible')
+    client.clearFailure('getExercise')
+    await act(async () => user.click(button('Recargar')))
+    expect(await screen.findByRole('navigation', { name: 'Archivos' })).toBeTruthy()
   })
 
   test('si falla muestra el error y "Reintentar" vuelve a preparar', async () => {
@@ -311,6 +330,31 @@ describe('ExercisePage: preparado', () => {
     await act(async () => user.click(within(nav).getByRole('button', { name: 'util.py' })))
     expect(screen.getByText(/no se puede editar aquí/)).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'src/util.py' })).toBeNull()
+  })
+
+  test('salir con cambios pendientes los guarda antes de irse', async () => {
+    const { client, exercise } = await ready()
+    fireEvent.change(editor('src/main.py'), { target: { value: 'antes de salir' } })
+    await act(async () => user.click(screen.getByRole('link', { name: /Volver al plan/ })))
+    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect((await client.readExerciseFile(exercise.id, 'src/main.py')).text).toBe('antes de salir')
+  })
+
+  test('salir con cambios que no se pueden guardar pregunta: "Quedarme" o "Salir sin guardar"', async () => {
+    const { client } = await ready()
+    client.failWith('writeExerciseFile', new AppError('io', 'disco lleno'))
+    fireEvent.change(editor('src/main.py'), { target: { value: 'no se guarda' } })
+    const back = () => screen.getByRole('link', { name: /Volver al plan/ })
+    await act(async () => user.click(back()))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cambios sin guardar' })
+    expect(dialog.textContent).toContain('src/main.py')
+    await act(async () => user.click(within(dialog).getByRole('button', { name: 'Quedarme' })))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(editor('src/main.py').value).toBe('no se guarda')
+    await act(async () => user.click(back()))
+    const again = await screen.findByRole('alertdialog', { name: 'Cambios sin guardar' })
+    await act(async () => user.click(within(again).getByRole('button', { name: 'Salir sin guardar' })))
+    expect(await screen.findByText('página del plan')).toBeTruthy()
   })
 
   test('crear un archivo desde el árbol lo abre', async () => {
