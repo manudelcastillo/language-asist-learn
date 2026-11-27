@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use learn_core::Error;
 use learn_core::exercise_fs::{
-    BACKUP_PREFIX, ExerciseFiles, FileSpec, FsError, MAX_EDIT_BYTES, NodeKind, RunFile,
-    SOLUTION_DIR, create_unique_dir, exercise_dir, slug,
+    BACKUP_PREFIX, ExerciseFiles, FileSpec, FsError, MAX_EDIT_BYTES, MAX_RUN_BYTES, MAX_RUN_FILES,
+    NodeKind, RunFile, SOLUTION_DIR, create_unique_dir, exercise_dir, slug,
 };
 use tempfile::TempDir;
 
@@ -41,7 +41,7 @@ fn fixture() -> Fixture {
     fs::create_dir_all(&outside).unwrap();
     put(&outside, "secreto.txt", "SECRETO");
     let workspace = workspace.canonicalize().unwrap();
-    let files = ExerciseFiles::new(workspace.clone(), internal.clone());
+    let files = ExerciseFiles::new(workspace.clone(), internal.clone()).unwrap();
     Fixture {
         _tmp: tmp,
         workspace,
@@ -861,4 +861,186 @@ fn remove_internal_leaves_workspace() {
     assert!(f.workspace.join("README.md").exists());
     // Sin nada que borrar, no falla.
     f.files.remove_internal().unwrap();
+}
+
+// ------------------------------------------------------- ronda de arreglos 1
+
+#[test]
+fn init_rejects_reserved_root_names_and_duplicates() {
+    let reserved = [
+        "_solucion/main.js",
+        "_solucion",
+        "_copia-x/main.js",
+        "_copia-",
+    ];
+    for bad in reserved {
+        for list in 0..3 {
+            let f = fixture();
+            let mut lists = [vec![spec("ok.txt", "x")], vec![], vec![]];
+            lists[list].push(spec(bad, "x"));
+            let err = f
+                .files
+                .init("# E\n", &lists[0], &lists[1], &lists[2])
+                .unwrap_err();
+            assert!(
+                matches!(err, Error::InvalidInput(_)),
+                "{bad} {list}: {err:?}"
+            );
+            assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 0);
+            assert_eq!(fs::read_dir(&f.internal).unwrap().count(), 0);
+        }
+    }
+    // Más abajo no son reservados.
+    let f = fixture();
+    f.files
+        .init("# E\n", &[spec("src/_solucion/a.js", "a")], &[], &[])
+        .unwrap();
+
+    for list in 0..3 {
+        let f = fixture();
+        let mut lists = [vec![], vec![], vec![]];
+        lists[list].push(spec("a.js", "1"));
+        lists[list].push(spec("a.js", "2"));
+        let err = f
+            .files
+            .init("# E\n", &lists[0], &lists[1], &lists[2])
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{list}: {err:?}");
+        assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 0);
+    }
+}
+
+/// Ninguna ruta es prefijo de carpeta de otra.
+fn assert_no_prefix_clash(files: &[RunFile]) {
+    for a in files {
+        for b in files {
+            assert!(
+                !b.path.starts_with(&format!("{}/", a.path)),
+                "{} y {}",
+                a.path,
+                b.path
+            );
+        }
+    }
+}
+
+#[test]
+fn check_files_drops_user_dir_at_test_file_path() {
+    let f = initialised();
+    put(&f.workspace, "test/main.test.js/x", "trampa");
+    put(&f.workspace, "test/main.test.js/y/z", "trampa");
+    let check = f.files.check_files().unwrap();
+    assert_no_prefix_clash(&check.files);
+    assert_eq!(bytes_of(&check.files, "test/main.test.js"), b"test();\n");
+    assert_eq!(
+        check.shadowed,
+        vec![
+            "test/main.test.js/x".to_owned(),
+            "test/main.test.js/y/z".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn check_files_drops_user_file_at_test_ancestor() {
+    let f = initialised();
+    put(&f.workspace, "test", "soy un archivo");
+    put(&f.workspace, "test2", "otro");
+    let check = f.files.check_files().unwrap();
+    assert_no_prefix_clash(&check.files);
+    assert_eq!(bytes_of(&check.files, "test/main.test.js"), b"test();\n");
+    assert!(paths(&check.files).contains(&"test2"));
+    assert_eq!(check.shadowed, vec!["test".to_owned()]);
+    // En disco no se toca.
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("test")).unwrap(),
+        "soy un archivo"
+    );
+}
+
+#[test]
+fn verify_files_later_layer_wins_on_clashes() {
+    let f = fixture();
+    f.files
+        .init(
+            "# E\n",
+            &[spec("lib", "archivo de partida"), spec("a/b.js", "b")],
+            &[spec("a", "test que tapa la carpeta a")],
+            &[spec("lib/x.js", "solución")],
+        )
+        .unwrap();
+    let without = f.files.verify_files(false).unwrap();
+    assert_no_prefix_clash(&without);
+    assert_eq!(paths(&without), vec!["a", "lib"]);
+    let with = f.files.verify_files(true).unwrap();
+    assert_no_prefix_clash(&with);
+    assert_eq!(paths(&with), vec!["a", "lib/x.js"]);
+}
+
+#[test]
+fn new_rejects_symlinked_or_missing_workspace_and_nested_internal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path().join("ws");
+    let internal = tmp.path().join("int");
+    fs::create_dir_all(&ws).unwrap();
+    fs::create_dir_all(&internal).unwrap();
+    assert!(ExerciseFiles::new(ws.clone(), internal.clone()).is_ok());
+
+    assert!(ExerciseFiles::new(tmp.path().join("nada"), internal.clone()).is_err());
+    put(tmp.path(), "archivo", "x");
+    assert!(ExerciseFiles::new(tmp.path().join("archivo"), internal.clone()).is_err());
+
+    assert!(ExerciseFiles::new(ws.clone(), ws.clone()).is_err());
+    fs::create_dir_all(ws.join("dentro")).unwrap();
+    assert!(ExerciseFiles::new(ws.clone(), ws.join("dentro")).is_err());
+    assert!(ExerciseFiles::new(ws.clone(), tmp.path().to_path_buf()).is_err());
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&ws, tmp.path().join("alias")).unwrap();
+        assert!(ExerciseFiles::new(tmp.path().join("alias"), internal.clone()).is_err());
+    }
+}
+
+#[test]
+fn run_limits_are_errors_not_truncation() {
+    assert_eq!(MAX_RUN_FILES, 5_000);
+    assert_eq!(MAX_RUN_BYTES, 50 * 1024 * 1024);
+
+    let f = initialised();
+    let files = f.files.with_run_limits(3, 1024);
+    // README.md, package.json, src/main.js: justo en el límite.
+    assert_eq!(files.run_files().unwrap().len(), 3);
+    put(&f.workspace, "extra.txt", "x");
+    let err = files.run_files().unwrap_err();
+    assert!(
+        matches!(&err, Error::InvalidInput(m) if m.contains('3')),
+        "{err:?}"
+    );
+    // Con el test oculto encima también pasa del límite.
+    fs::remove_file(f.workspace.join("extra.txt")).unwrap();
+    assert!(files.check_files().is_err());
+    assert!(files.verify_files(true).is_ok());
+
+    let files = f.files.with_run_limits(100, 40);
+    put(&f.workspace, "grande.txt", "a".repeat(41));
+    let err = files.run_files().unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+}
+
+#[test]
+fn leftover_temp_files_are_hidden() {
+    let f = fixture();
+    put(&f.workspace, "a.txt", "a");
+    put(&f.workspace, ".lal-0123abcd.tmp", "a medias");
+    put(&f.workspace, "src/.lal-ffff.tmp", "a medias");
+    let tree: Vec<String> = f
+        .files
+        .tree()
+        .unwrap()
+        .into_iter()
+        .map(|n| n.path)
+        .collect();
+    assert_eq!(tree, vec!["src", "a.txt"]);
+    assert_eq!(paths(&f.files.run_files().unwrap()), vec!["a.txt"]);
 }

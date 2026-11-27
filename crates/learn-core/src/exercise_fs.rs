@@ -49,7 +49,57 @@ pub const BACKUP_PREFIX: &str = "_copia-";
 /// Tope de nodos de [`ExerciseFiles::tree`].
 pub const MAX_TREE_NODES: usize = 2_000;
 
+/// Tope de archivos que se copian a un contenedor.
+pub const MAX_RUN_FILES: usize = 5_000;
+/// Tope de bytes, en total, que se copian a un contenedor.
+pub const MAX_RUN_BYTES: u64 = 50 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy)]
+struct RunLimits {
+    files: usize,
+    bytes: u64,
+}
+
+impl RunLimits {
+    const DEFAULT: RunLimits = RunLimits {
+        files: MAX_RUN_FILES,
+        bytes: MAX_RUN_BYTES,
+    };
+
+    /// Pasarse es un error, no un recorte: el contenedor vería un ejercicio
+    /// a medias.
+    fn check(&self, files: usize, bytes: u64) -> Result<()> {
+        const ADVICE: &str = "quita de la carpeta del ejercicio la salida de compilación y las \
+                              carpetas de dependencias (p. ej. node_modules o target)";
+        if files > self.files {
+            return Err(Error::InvalidInput(format!(
+                "hay más de {} archivos para copiar al contenedor; {ADVICE}",
+                self.files
+            )));
+        }
+        if bytes > self.bytes {
+            let limit = if self.bytes >= 1024 * 1024 {
+                format!("{} MB", self.bytes / (1024 * 1024))
+            } else {
+                format!("{} bytes", self.bytes)
+            };
+            return Err(Error::InvalidInput(format!(
+                "los archivos para copiar al contenedor pasan de {limit}; {ADVICE}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn check_all(&self, files: &FileMap) -> Result<()> {
+        let bytes = files.values().map(|b| b.len() as u64).sum();
+        self.check(files.len(), bytes)
+    }
+}
+
 const MAX_COMPONENT_BYTES: usize = 255;
+/// Nombre de los temporales de escritura: `.lal-<uuid>.tmp`.
+const TEMP_PREFIX: &str = ".lal-";
+const TEMP_SUFFIX: &str = ".tmp";
 const SLUG_MAX_CHARS: usize = 60;
 const SLUG_EMPTY: &str = "ejercicio";
 const NO_SECTION_DIR: &str = "00-sin-seccion";
@@ -374,7 +424,10 @@ fn replace_file(path: &Path, bytes: &[u8], permissions: Option<Permissions>) -> 
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::other("ruta sin carpeta"))?;
-    let tmp = dir.join(format!(".lal-{}.tmp", Uuid::new_v4().simple()));
+    let tmp = dir.join(format!(
+        "{TEMP_PREFIX}{}{TEMP_SUFFIX}",
+        Uuid::new_v4().simple()
+    ));
     let result = (|| {
         let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         file.write_all(bytes)?;
@@ -458,6 +511,13 @@ fn sorted_children(dir: &Path) -> io::Result<Vec<Child>> {
     Ok(children)
 }
 
+/// Un temporal de [`replace_file`] que quedó por un corte a medias.
+fn is_leftover_temp(child: &Child) -> bool {
+    !child.file_type.is_dir()
+        && child.name.starts_with(TEMP_PREFIX)
+        && child.name.ends_with(TEMP_SUFFIX)
+}
+
 /// `_solucion/` o `_copia-*/`: carpetas que crea la app en la raíz.
 fn is_app_dir(name: &OsStr, file_type: &FileType) -> bool {
     file_type.is_dir()
@@ -470,6 +530,9 @@ fn tree_level(dir: &Path, rel: &str, out: &mut Vec<FileNode>) -> io::Result<()> 
     for child in sorted_children(dir)? {
         if out.len() >= MAX_TREE_NODES {
             break;
+        }
+        if is_leftover_temp(&child) {
+            continue;
         }
         let path = join(rel, &child.name);
         if child.file_type.is_dir() {
@@ -496,46 +559,93 @@ fn tree_level(dir: &Path, rel: &str, out: &mut Vec<FileNode>) -> io::Result<()> 
     Ok(())
 }
 
-/// Los archivos normales bajo `dir` (sin seguir enlaces, sin entrar en
-/// `.git`, sin los de más de [`MAX_EDIT_BYTES`]). Con `skip_app_dirs`, en la
-/// raíz se saltan `_solucion/` y `_copia-*/`.
-fn collect_files(
-    dir: &Path,
-    rel: &str,
+/// Archivos por ruta, en orden de ruta.
+type FileMap = BTreeMap<String, Vec<u8>>;
+
+/// Junta los archivos normales de un árbol (sin seguir enlaces, sin entrar
+/// en `.git`, sin temporales ni archivos de más de [`MAX_EDIT_BYTES`]). Con
+/// `skip_app_dirs`, en la raíz se saltan `_solucion/` y `_copia-*/`. Para en
+/// cuanto se pasa de los topes, sin leer el resto.
+struct Collector {
     skip_app_dirs: bool,
-    out: &mut BTreeMap<String, Vec<u8>>,
-) -> Result<()> {
-    let children = sorted_children(dir).map_err(|e| at_path(rel, io_error(e)))?;
-    for child in children {
-        let path = join(rel, &child.name);
-        if child.file_type.is_dir() {
-            let skipped = child.name == GIT_DIR
-                || (skip_app_dirs
-                    && rel.is_empty()
-                    && is_app_dir(OsStr::new(&child.name), &child.file_type));
-            if !skipped {
-                collect_files(&child.path, &path, skip_app_dirs, out)?;
-            }
-        } else if child.file_type.is_file() {
-            let meta =
-                fs::symlink_metadata(&child.path).map_err(|e| at_path(&path, io_error(e)))?;
-            if meta.len() > MAX_EDIT_BYTES as u64 {
+    limits: RunLimits,
+    out: FileMap,
+    bytes: u64,
+}
+
+impl Collector {
+    fn collect(&mut self, dir: &Path, rel: &str) -> Result<()> {
+        let children = sorted_children(dir).map_err(|e| at_path(rel, io_error(e)))?;
+        for child in children {
+            if is_leftover_temp(&child) {
                 continue;
             }
-            if let Some(bytes) =
-                read_capped(&child.path).map_err(|e| at_path(&path, io_error(e)))?
-            {
-                out.insert(path, bytes);
+            let path = join(rel, &child.name);
+            if child.file_type.is_dir() {
+                let skipped = child.name == GIT_DIR
+                    || (self.skip_app_dirs
+                        && rel.is_empty()
+                        && is_app_dir(OsStr::new(&child.name), &child.file_type));
+                if !skipped {
+                    self.collect(&child.path, &path)?;
+                }
+            } else if child.file_type.is_file() {
+                let meta =
+                    fs::symlink_metadata(&child.path).map_err(|e| at_path(&path, io_error(e)))?;
+                if meta.len() > MAX_EDIT_BYTES as u64 {
+                    continue;
+                }
+                if let Some(bytes) =
+                    read_capped(&child.path).map_err(|e| at_path(&path, io_error(e)))?
+                {
+                    self.bytes += bytes.len() as u64;
+                    self.out.insert(path, bytes);
+                    self.limits.check(self.out.len(), self.bytes)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn files_under(dir: &Path, skip_app_dirs: bool, limits: RunLimits) -> Result<FileMap> {
+    let mut collector = Collector {
+        skip_app_dirs,
+        limits,
+        out: BTreeMap::new(),
+        bytes: 0,
+    };
+    collector.collect(dir, "")?;
+    Ok(collector.out)
+}
+
+/// Pone `top` encima de `base`: de `base` se quita toda ruta igual a una de
+/// `top`, que quede debajo de una de `top` o que sea una carpeta de una de
+/// `top`, para que ninguna ruta del resultado sea carpeta de otra. Devuelve
+/// las rutas de `base` quitadas.
+fn overlay(base: &mut FileMap, top: FileMap) -> BTreeSet<String> {
+    let mut dropped = BTreeSet::new();
+    for path in top.keys() {
+        let prefix = format!("{path}/");
+        let below: Vec<String> = base
+            .range(prefix.clone()..)
+            .take_while(|(k, _)| k.starts_with(&prefix))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let ancestors = path.match_indices('/').map(|(i, _)| &path[..i]);
+        for gone in below
+            .iter()
+            .map(String::as_str)
+            .chain(ancestors)
+            .chain([path.as_str()])
+        {
+            if base.remove(gone).is_some() {
+                dropped.insert(gone.to_owned());
             }
         }
     }
-    Ok(())
-}
-
-fn files_under(dir: &Path, skip_app_dirs: bool) -> Result<BTreeMap<String, Vec<u8>>> {
-    let mut out = BTreeMap::new();
-    collect_files(dir, "", skip_app_dirs, &mut out)?;
-    Ok(out)
+    base.extend(top);
+    dropped
 }
 
 fn into_run_files(files: BTreeMap<String, Vec<u8>>) -> Vec<RunFile> {
@@ -546,17 +656,23 @@ fn into_run_files(files: BTreeMap<String, Vec<u8>>) -> Vec<RunFile> {
 }
 
 /// Valida las rutas de una lista de archivos que van a la misma carpeta:
-/// todas pasan el rechazo léxico y ninguna es a la vez archivo y carpeta
-/// de otra.
+/// todas pasan el rechazo léxico, ninguna empieza por un nombre reservado de
+/// la app (`_solucion`, `_copia-*`), no hay repetidas y ninguna es a la vez
+/// archivo y carpeta de otra.
 fn validate_layout<'a>(paths: impl Iterator<Item = &'a str>) -> Result<()> {
     let mut files = BTreeSet::new();
     let mut dirs = BTreeSet::new();
     for path in paths {
         let parts = parse(path).map_err(|e| at_path(path, e))?;
+        if parts[0] == SOLUTION_DIR || parts[0].starts_with(BACKUP_PREFIX) {
+            return Err(at_path(path, FsError::InvalidPath));
+        }
         for depth in 1..parts.len() {
             dirs.insert(parts[..depth].join("/"));
         }
-        files.insert(path);
+        if !files.insert(path) {
+            return Err(Error::InvalidInput(format!("«{path}» está repetido")));
+        }
     }
     if let Some(clash) = files.iter().find(|f| dirs.contains(**f)) {
         return Err(Error::InvalidInput(format!(
@@ -573,15 +689,53 @@ fn validate_layout<'a>(paths: impl Iterator<Item = &'a str>) -> Result<()> {
 pub struct ExerciseFiles {
     workspace: PathBuf,
     internal: PathBuf,
+    limits: RunLimits,
 }
 
 impl ExerciseFiles {
-    /// Ambas carpetas deben existir; `workspace` se canonicaliza si se puede.
-    pub fn new(workspace: PathBuf, internal: PathBuf) -> ExerciseFiles {
-        let workspace = workspace.canonicalize().unwrap_or(workspace);
-        ExerciseFiles {
+    /// Ambas carpetas deben existir. `workspace` debe ser una carpeta de
+    /// verdad (no un enlace), y ninguna de las dos puede estar dentro de la
+    /// otra.
+    pub fn new(workspace: PathBuf, internal: PathBuf) -> Result<ExerciseFiles> {
+        let not_a_dir =
+            |p: &Path| Error::InvalidInput(format!("no es una carpeta: {}", p.display()));
+        match fs::symlink_metadata(&workspace) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Err(not_a_dir(&workspace)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Err(Error::NotFound(format!(
+                    "la carpeta del ejercicio no existe: {}",
+                    workspace.display()
+                )));
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let workspace = workspace.canonicalize()?;
+        let internal = internal.canonicalize()?;
+        if !internal.is_dir() {
+            return Err(not_a_dir(&internal));
+        }
+        if internal.starts_with(&workspace) || workspace.starts_with(&internal) {
+            return Err(Error::InvalidInput(format!(
+                "la carpeta interna ({}) y la del ejercicio ({}) no pueden estar una dentro de otra",
+                internal.display(),
+                workspace.display()
+            )));
+        }
+        Ok(ExerciseFiles {
             workspace,
             internal,
+            limits: RunLimits::DEFAULT,
+        })
+    }
+
+    /// Los mismos archivos con otros topes para ejecutar (solo para tests).
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn with_run_limits(&self, files: usize, bytes: u64) -> ExerciseFiles {
+        ExerciseFiles {
+            workspace: self.workspace.clone(),
+            internal: self.internal.clone(),
+            limits: RunLimits { files, bytes },
         }
     }
 
@@ -631,7 +785,8 @@ impl ExerciseFiles {
 
     /// El árbol de la carpeta de trabajo, en orden de recorrido (carpetas
     /// antes que archivos en cada nivel, luego por nombre), sin entrar en
-    /// enlaces y con como mucho [`MAX_TREE_NODES`] nodos.
+    /// enlaces, sin temporales de escritura y con como mucho
+    /// [`MAX_TREE_NODES`] nodos.
     pub fn tree(&self) -> Result<Vec<FileNode>> {
         let mut out = Vec::new();
         tree_level(&self.workspace, "", &mut out)?;
@@ -701,53 +856,58 @@ impl ExerciseFiles {
         }
     }
 
-    /// Los archivos de la carpeta de trabajo que van a un contenedor, por
-    /// ruta.
-    pub fn run_files(&self) -> Result<Vec<RunFile>> {
-        Ok(into_run_files(files_under(&self.workspace, true)?))
+    /// Los archivos de una carpeta interna (`starter`, `tests`, `solution`).
+    fn internal_files(&self, dir: &str) -> Result<FileMap> {
+        files_under(&self.internal.join(dir), false, self.limits)
     }
 
-    /// [`Self::run_files`] con los tests ocultos encima: si el usuario tiene
-    /// un archivo en la ruta de un test, manda el test (en disco no se toca).
+    /// Los archivos de la carpeta de trabajo que van a un contenedor, por
+    /// ruta. Pasar de [`MAX_RUN_FILES`] o [`MAX_RUN_BYTES`] es un error.
+    pub fn run_files(&self) -> Result<Vec<RunFile>> {
+        Ok(into_run_files(files_under(
+            &self.workspace,
+            true,
+            self.limits,
+        )?))
+    }
+
+    /// [`Self::run_files`] con los tests ocultos encima. Mandan los tests:
+    /// se quita toda ruta del usuario que coincida con un test, quede debajo
+    /// de uno o sea una carpeta de uno, y esas rutas van en `shadowed` (en
+    /// disco no se toca nada).
     pub fn check_files(&self) -> Result<CheckFiles> {
-        let mut files = files_under(&self.workspace, true)?;
-        let tests = files_under(&self.internal.join(TESTS_DIR), false)?;
-        let shadowed = tests
-            .keys()
-            .filter(|path| files.contains_key(*path))
-            .cloned()
-            .collect();
-        files.extend(tests);
+        let mut files = files_under(&self.workspace, true, self.limits)?;
+        let shadowed = overlay(&mut files, self.internal_files(TESTS_DIR)?);
+        self.limits.check_all(&files)?;
         Ok(CheckFiles {
             files: into_run_files(files),
-            shadowed,
+            shadowed: shadowed.into_iter().collect(),
         })
     }
 
     /// Los archivos para verificar el ejercicio generado: el código de
-    /// partida, la solución encima si `with_solution`, y los tests.
+    /// partida, la solución encima si `with_solution`, y los tests encima de
+    /// todo (con la misma regla de choques que [`Self::check_files`]).
     pub fn verify_files(&self, with_solution: bool) -> Result<Vec<RunFile>> {
-        let mut files = files_under(&self.internal.join(STARTER_DIR), false)?;
+        let mut files = self.internal_files(STARTER_DIR)?;
         if with_solution {
-            files.extend(files_under(
-                &self.internal.join(SOLUTION_INTERNAL_DIR),
-                false,
-            )?);
+            overlay(&mut files, self.internal_files(SOLUTION_INTERNAL_DIR)?);
         }
-        files.extend(files_under(&self.internal.join(TESTS_DIR), false)?);
+        overlay(&mut files, self.internal_files(TESTS_DIR)?);
+        self.limits.check_all(&files)?;
         Ok(into_run_files(files))
     }
 
     /// "Restablecer archivos": mueve todo lo de la carpeta de trabajo salvo
     /// `_solucion/` y las copias anteriores a una copia nueva
-    /// `_copia-AAAAMMDD-HHMMSS/` y vuelve a poner el código de partida y el
+    /// `_copia-AAAAMMDD-HHMMSS/` (UTC) y vuelve a poner el código de partida y el
     /// `README.md`. Devuelve el nombre de la copia. Si algo falla después de
     /// mover, el trabajo del usuario sigue entero en la copia.
     pub fn reset(&self) -> Result<String> {
         // Lo que se restaura se lee antes de mover nada: si falta, la
         // carpeta de trabajo no se toca.
         let statement = fs::read(self.internal.join(STATEMENT_FILE))?;
-        let starter = files_under(&self.internal.join(STARTER_DIR), false)?;
+        let starter = self.internal_files(STARTER_DIR)?;
 
         let backup_name = self.create_backup_dir()?;
         let backup = self.workspace.join(&backup_name);
@@ -773,10 +933,11 @@ impl ExerciseFiles {
         Ok(backup_name)
     }
 
-    /// Crea `_copia-<fecha local>` (o `-2`, `-3`… si ya existe) y devuelve
-    /// su nombre. Sin zona horaria local conocida, la fecha es UTC.
+    /// Crea `_copia-<fecha y hora UTC>` (o `-2`, `-3`… si ya existe) y
+    /// devuelve su nombre. Es UTC a propósito: `time` no da la hora local en
+    /// un proceso con varios hilos, como la app.
     fn create_backup_dir(&self) -> Result<String> {
-        let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
+        let now = OffsetDateTime::now_utc();
         let base = format!(
             "{BACKUP_PREFIX}{:04}{:02}{:02}-{:02}{:02}{:02}",
             now.year(),
@@ -805,7 +966,7 @@ impl ExerciseFiles {
     /// una vez anterior. No toca nada más; si `_solucion` existe y no es una
     /// carpeta (un archivo o un enlace del usuario), se rechaza.
     pub fn reveal_solution(&self) -> Result<()> {
-        let files = files_under(&self.internal.join(SOLUTION_INTERNAL_DIR), false)?;
+        let files = self.internal_files(SOLUTION_INTERNAL_DIR)?;
         let target = self.workspace.join(SOLUTION_DIR);
         match leaf_meta(&target).map_err(|e| at_path(SOLUTION_DIR, e))? {
             Some(meta) if meta.is_dir() => fs::remove_dir_all(&target)?,
