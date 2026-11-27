@@ -78,3 +78,11 @@ reales, una carpeta de ejercicios de prueba (Ajustes), una API key real y Docker
 - La respuesta parpadea entre el fin de la operación y la recarga.
 - Pueden abrirse dos avisos de IA a la vez.
 - Al reconstruir el entorno, el chip dice "Preparando…".
+- Al cerrar, la app puede tardar hasta 5 s en salir si hay operaciones en curso; si se vuelve a abrir en ese intervalo, el segundo arranque no hace nada.
+- El test de la interfaz "al volver con una propuesta en curso…" depende del reloj real y puede fallar con la máquina cargada.
+- Si "Restablecer archivos" recrea una carpeta borrada y luego falla al restaurar, la carpeta queda vacía.
+- El aviso de "carpeta no encontrada" también sale si lo que ya no existe es el propio ejercicio.
+- Un ejercicio preparado antes de esta ronda con código bajo `build/` o `dist/` dejaría de copiar esos archivos al contenedor.
+- La orden de tests con `-- --ignored` incluye el test del llavero, que escribe y borra una entrada de prueba en el llavero del sistema; para evitarlo, añadir `--skip keyring_roundtrip`.
+- Sin bus de sesión D-Bus, la instancia única no funciona y un segundo arranque barrería los contenedores del primero.
+- En Windows y macOS habría que revisar las variantes de `.git` que esos sistemas tratan como iguales (espacios o puntos finales).
