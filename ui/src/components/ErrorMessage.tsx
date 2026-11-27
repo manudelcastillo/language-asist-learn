@@ -18,6 +18,8 @@ const SELF_EXPLANATORY: ReadonlySet<string> = new Set<ErrorKind>([
   'ai.timeout',
   'ai.rateLimited',
   'notFound',
+  'cancelled',
+  'ai.toolsUnsupported',
 ])
 
 /**

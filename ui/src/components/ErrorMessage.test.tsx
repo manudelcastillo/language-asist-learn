@@ -44,6 +44,7 @@ describe('ErrorMessage', () => {
     'db',
     'io',
     'invalidInput',
+    'internal',
     'otro.desconocido',
   ])('%s muestra el detalle del core', (kind) => {
     render(<ErrorMessage error={new AppError(kind, 'DETALLE-CORE')} />)
@@ -58,6 +59,8 @@ describe('ErrorMessage', () => {
     'ai.timeout',
     'ai.rateLimited',
     'notFound',
+    'cancelled',
+    'ai.toolsUnsupported',
   ])('%s oculta el detalle (el título basta)', (kind) => {
     render(<ErrorMessage error={new AppError(kind, 'DETALLE-CORE')} />)
     const alert = screen.getByRole('alert')

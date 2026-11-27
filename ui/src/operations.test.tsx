@@ -1,0 +1,195 @@
+import { act, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { ApiProvider } from './api/ApiContext'
+import { FakeClient, makeOperation } from './api/fakeClient'
+import type { Operation } from './api/types'
+import {
+  OperationsProvider,
+  useOperation,
+  useOperations,
+  useSectionStream,
+  type OperationMatch,
+} from './operations'
+
+const SECTION = '22222222-2222-4222-8222-222222222222'
+
+function Probe({ match, sectionId = SECTION }: { match: OperationMatch; sectionId?: string }) {
+  const operation = useOperation(match)
+  const stream = useSectionStream(sectionId)
+  const all = useOperations()
+  return (
+    <>
+      <p data-testid="operation">
+        {operation ? `${operation.id}:${operation.status}` : 'ninguna'}
+      </p>
+      <p data-testid="stream">{stream}</p>
+      <p data-testid="count">{all.length}</p>
+    </>
+  )
+}
+
+function renderProbe(client: FakeClient, match: OperationMatch) {
+  return render(
+    <ApiProvider client={client}>
+      <OperationsProvider>
+        <Probe match={match} />
+      </OperationsProvider>
+    </ApiProvider>,
+  )
+}
+
+const text = (id: string) => screen.getByTestId(id).textContent
+
+function emitOperation(client: FakeClient, op: Operation) {
+  act(() => client.emit({ type: 'operation', ...op }))
+}
+
+function emitDelta(client: FakeClient, operationId: string, delta: string) {
+  act(() => client.emit({ type: 'sectionDelta', operationId, sectionId: SECTION, delta }))
+}
+
+describe('operaciones', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test('un evento operation actualiza useOperation', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'detect', repoId: 'r1' })
+    expect(text('operation')).toBe('ninguna')
+
+    const op = makeOperation({ kind: 'detect', repoId: 'r1' })
+    emitOperation(client, op)
+    expect(text('operation')).toBe(`${op.id}:running`)
+
+    emitOperation(client, { ...op, status: 'done' })
+    expect(text('operation')).toBe(`${op.id}:done`)
+  })
+
+  test('useOperation filtra por tipo e ids y devuelve la más reciente', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'explore', technologyId: 't1' })
+    const older = makeOperation({ kind: 'explore', technologyId: 't1', status: 'running' })
+    const otherTech = makeOperation({ kind: 'explore', technologyId: 't2' })
+    const otherKind = makeOperation({ kind: 'detect', technologyId: 't1' })
+    const newer = makeOperation({ kind: 'explore', technologyId: 't1' })
+
+    emitOperation(client, older)
+    emitOperation(client, otherTech)
+    emitOperation(client, otherKind)
+    expect(text('operation')).toBe(`${older.id}:running`)
+
+    emitOperation(client, { ...older, status: 'failed' })
+    emitOperation(client, newer)
+    expect(text('operation')).toBe(`${newer.id}:running`)
+    // Un evento posterior de la antigua no la vuelve la más reciente.
+    emitOperation(client, { ...older, status: 'failed' })
+    expect(text('operation')).toBe(`${newer.id}:running`)
+    expect(text('count')).toBe('4')
+  })
+
+  test('los eventos de una operación terminada se ignoran', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'detect' })
+    const op = makeOperation({ kind: 'detect' })
+    emitOperation(client, { ...op, status: 'cancelled' })
+    emitOperation(client, { ...op, status: 'running' })
+    expect(text('operation')).toBe(`${op.id}:cancelled`)
+  })
+
+  test('tres sectionDelta se concatenan y el done de la sección limpia el texto', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'section', sectionId: SECTION })
+    const op = makeOperation({ kind: 'section', sectionId: SECTION })
+    emitOperation(client, op)
+
+    emitDelta(client, op.id, '# Tí')
+    emitDelta(client, op.id, 'tulo\n\n')
+    emitDelta(client, op.id, 'Texto')
+    expect(text('stream')).toBe('# Título\n\nTexto')
+
+    emitOperation(client, { ...op, status: 'done' })
+    expect(text('stream')).toBe('')
+    // Un fragmento tardío de la operación terminada no reaparece.
+    emitDelta(client, op.id, 'tarde')
+    expect(text('stream')).toBe('')
+  })
+
+  test.each(['failed', 'cancelled'] as const)(
+    'una sección %s no deja el texto parcial',
+    (status) => {
+      const client = new FakeClient()
+      renderProbe(client, { kind: 'section' })
+      const op = makeOperation({ kind: 'section', sectionId: SECTION })
+      emitOperation(client, op)
+      emitDelta(client, op.id, 'parcial')
+      emitOperation(client, { ...op, status })
+      expect(text('stream')).toBe('')
+    },
+  )
+
+  test('un fragmento que llega antes que la operación se acumula', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'section' })
+    const op = makeOperation({ kind: 'section', sectionId: SECTION })
+    emitDelta(client, op.id, 'antes ')
+    emitOperation(client, op)
+    emitDelta(client, op.id, 'después')
+    expect(text('stream')).toBe('antes después')
+  })
+
+  test('carga listOperations al montar y la combina con los eventos de entretanto', async () => {
+    const client = new FakeClient()
+    const listed = makeOperation({ kind: 'detect', repoId: 'r1' })
+    const finishedMeanwhile = makeOperation({ kind: 'detect', repoId: 'r1', status: 'running' })
+    const startedMeanwhile = makeOperation({ kind: 'detect', repoId: 'r1' })
+    let resolveList: (ops: Operation[]) => void = () => {}
+    vi.spyOn(client, 'listOperations').mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    renderProbe(client, { kind: 'detect', repoId: 'r1' })
+
+    emitOperation(client, { ...finishedMeanwhile, status: 'done' })
+    emitOperation(client, startedMeanwhile)
+    await act(async () => resolveList([listed, finishedMeanwhile]))
+
+    expect(text('count')).toBe('3')
+    // Lo recibido por evento gana a la foto de la lista, y lo que no estaba
+    // en ella empezó después.
+    expect(text('operation')).toBe(`${startedMeanwhile.id}:running`)
+    emitOperation(client, { ...startedMeanwhile, status: 'cancelled' })
+    expect(text('operation')).toBe(`${startedMeanwhile.id}:cancelled`)
+  })
+
+  test('las operaciones en curso al montar salen de listOperations', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ permissionGrantedAt: '2026-01-01T00:00:00Z' })
+    const id = await client.startDetection(repo.id)
+    renderProbe(client, { kind: 'detect', repoId: repo.id })
+    expect(await screen.findByText(`${id}:running`)).toBeTruthy()
+  })
+
+  test('al desmontar se cancela la suscripción', () => {
+    const client = new FakeClient()
+    const unsubscribe = vi.fn()
+    const subscribe = client.subscribe.bind(client)
+    vi.spyOn(client, 'subscribe').mockImplementation((listener) => {
+      const stop = subscribe(listener)
+      return () => {
+        unsubscribe()
+        stop()
+      }
+    })
+    const { unmount } = renderProbe(client, { kind: 'detect' })
+    expect(client.subscribe).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  test('los hooks fuera del provider fallan con un mensaje claro', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => render(<Probe match={{ kind: 'detect' }} />)).toThrow(/OperationsProvider/)
+  })
+})

@@ -1,15 +1,87 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen, type Event } from '@tauri-apps/api/event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { AppError } from './client'
-import { makeProfileInput, makeSettings } from './fakeClient'
+import { AppError, type ApiClient } from './client'
+import { makeOperation, makeProfileInput, makeSettings } from './fakeClient'
 import { TauriClient } from './tauriClient'
+import type { AppEvent } from './types'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
 
 const invokeMock = vi.mocked(invoke)
+const listenMock = vi.mocked(listen)
+
+const ID = '11111111-1111-4111-8111-111111111111'
+
+/** Cada método nuevo, con su comando y los argumentos que espera Rust. */
+const COMMAND_CASES: [string, (client: ApiClient) => Promise<unknown>, string, unknown][] = [
+  ['addRepo', (c) => c.addRepo('/r'), 'add_repo', { path: '/r' }],
+  ['listRepos', (c) => c.listRepos(), 'list_repos', undefined],
+  ['getRepo', (c) => c.getRepo(ID), 'get_repo', { id: ID }],
+  ['removeRepo', (c) => c.removeRepo(ID), 'remove_repo', { id: ID }],
+  ['grantRepoPermission', (c) => c.grantRepoPermission(ID), 'grant_repo_permission', { id: ID }],
+  [
+    'revokeRepoPermission',
+    (c) => c.revokeRepoPermission(ID),
+    'revoke_repo_permission',
+    { id: ID },
+  ],
+  [
+    'setRepoExclusions',
+    (c) => c.setRepoExclusions(ID, ['dist/']),
+    'set_repo_exclusions',
+    { id: ID, exclusions: ['dist/'] },
+  ],
+  ['repoReads', (c) => c.repoReads(ID), 'repo_reads', { id: ID }],
+  ['defaultExclusions', (c) => c.defaultExclusions(), 'default_exclusions', undefined],
+  ['listTechnologies', (c) => c.listTechnologies(ID), 'list_technologies', { repoId: ID }],
+  ['addKeyword', (c) => c.addKeyword(ID, 'tokio'), 'add_keyword', { repoId: ID, name: 'tokio' }],
+  [
+    'setTechnologyStatus',
+    (c) => c.setTechnologyStatus(ID, 'discarded'),
+    'set_technology_status',
+    { id: ID, status: 'discarded' },
+  ],
+  ['startDetection', (c) => c.startDetection(ID), 'start_detection', { repoId: ID }],
+  [
+    'startLearning',
+    (c) => c.startLearning({ keyword: 'Rust' }),
+    'start_learning',
+    { req: { keyword: 'Rust' } },
+  ],
+  ['listLearnings', (c) => c.listLearnings(), 'list_learnings', undefined],
+  ['getLearning', (c) => c.getLearning(ID), 'get_learning', { id: ID }],
+  ['deleteLearning', (c) => c.deleteLearning(ID), 'delete_learning', { id: ID }],
+  [
+    'setSectionDone',
+    (c) => c.setSectionDone(ID, true),
+    'set_section_done',
+    { sectionId: ID, done: true },
+  ],
+  [
+    'moveSection',
+    (c) => c.moveSection(ID, 'down'),
+    'move_section',
+    { sectionId: ID, direction: 'down' },
+  ],
+  ['removeSection', (c) => c.removeSection(ID), 'remove_section', { sectionId: ID }],
+  ['regeneratePlan', (c) => c.regeneratePlan(ID), 'regenerate_plan', { learningId: ID }],
+  [
+    'reexploreLearning',
+    (c) => c.reexploreLearning(ID),
+    'reexplore_learning',
+    { learningId: ID },
+  ],
+  ['startSection', (c) => c.startSection(ID), 'start_section', { sectionId: ID }],
+  ['listOperations', (c) => c.listOperations(), 'list_operations', undefined],
+  ['cancelOperation', (c) => c.cancelOperation(ID), 'cancel_operation', { id: ID }],
+  ['pickFolder', (c) => c.pickFolder(), 'pick_folder', undefined],
+]
 
 describe('TauriClient', () => {
   beforeEach(() => {
+    listenMock.mockReset()
     invokeMock.mockReset()
     invokeMock.mockResolvedValue(undefined)
   })
@@ -40,6 +112,54 @@ describe('TauriClient', () => {
       ['list_models', { ai: settings.ai, apiKey: null }],
       ['test_connection', { ai: settings.ai, apiKey: 'sk-form' }],
     ])
+  })
+
+  test.each(COMMAND_CASES)('%s invoca su comando', async (_name, run, command, args) => {
+    await run(new TauriClient())
+    expect(invokeMock.mock.calls).toEqual([[command, args]])
+  })
+
+  test('startLearning con tecnología la manda como technologyId', async () => {
+    await new TauriClient().startLearning({ technologyId: ID })
+    expect(invokeMock).toHaveBeenCalledWith('start_learning', { req: { technologyId: ID } })
+  })
+
+  test('subscribe escucha app-event y su retorno deja de escuchar', async () => {
+    const unlisten = vi.fn()
+    listenMock.mockResolvedValue(unlisten)
+    const received: AppEvent[] = []
+    const unsubscribe = new TauriClient().subscribe((event) => received.push(event))
+
+    expect(listenMock).toHaveBeenCalledWith('app-event', expect.any(Function))
+    const handler = listenMock.mock.calls[0][1] as (event: Event<AppEvent>) => void
+    const payload: AppEvent = { type: 'operation', ...makeOperation() }
+    handler({ event: 'app-event', id: 1, payload })
+    expect(received).toEqual([payload])
+
+    unsubscribe()
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1))
+    handler({ event: 'app-event', id: 2, payload })
+    expect(received).toEqual([payload])
+  })
+
+  test('cancelar antes de que listen resuelva también deja de escuchar', async () => {
+    const unlisten = vi.fn()
+    let resolveListen: (fn: () => void) => void = () => {}
+    listenMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveListen = resolve
+      }),
+    )
+    const received: AppEvent[] = []
+    const unsubscribe = new TauriClient().subscribe((event) => received.push(event))
+    const handler = listenMock.mock.calls[0][1] as (event: Event<AppEvent>) => void
+
+    unsubscribe()
+    handler({ event: 'app-event', id: 1, payload: { type: 'operation', ...makeOperation() } })
+    resolveListen(unlisten)
+
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1))
+    expect(received).toEqual([])
   })
 
   test('devuelve el resultado del comando', async () => {

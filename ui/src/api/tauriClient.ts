@@ -1,16 +1,31 @@
 import { invoke, type InvokeArgs } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { AppError, type ApiClient } from './client'
 import type {
   AiSettings,
+  AppEvent,
   AppSettings,
   ConnectionReport,
+  Direction,
+  FileRead,
   LearnerProfile,
   LearnerProfileInput,
+  Learning,
+  LearningDetail,
   ModelInfo,
+  Operation,
   ProviderKind,
+  Repo,
+  StartedLearning,
+  StartLearning,
+  TechStatus,
+  Technology,
 } from './types'
 
-// Único sitio de la UI que llama a `invoke`.
+/** Nombre del evento con el que el core avisa de operaciones y fragmentos. */
+const APP_EVENT = 'app-event'
+
+// Único sitio de la UI que llama a `invoke` y `listen`.
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {
   try {
     return await invoke<T>(command, args)
@@ -55,5 +70,132 @@ export class TauriClient implements ApiClient {
 
   testConnection(ai: AiSettings, apiKey?: string): Promise<ConnectionReport> {
     return call('test_connection', { ai, apiKey: apiKey ?? null })
+  }
+
+  addRepo(path: string): Promise<Repo> {
+    return call('add_repo', { path })
+  }
+
+  listRepos(): Promise<Repo[]> {
+    return call('list_repos')
+  }
+
+  getRepo(id: string): Promise<Repo> {
+    return call('get_repo', { id })
+  }
+
+  removeRepo(id: string): Promise<void> {
+    return call('remove_repo', { id })
+  }
+
+  grantRepoPermission(id: string): Promise<Repo> {
+    return call('grant_repo_permission', { id })
+  }
+
+  revokeRepoPermission(id: string): Promise<Repo> {
+    return call('revoke_repo_permission', { id })
+  }
+
+  setRepoExclusions(id: string, exclusions: string[]): Promise<Repo> {
+    return call('set_repo_exclusions', { id, exclusions })
+  }
+
+  repoReads(id: string): Promise<FileRead[]> {
+    return call('repo_reads', { id })
+  }
+
+  defaultExclusions(): Promise<string[]> {
+    return call('default_exclusions')
+  }
+
+  pickFolder(): Promise<string | null> {
+    return call('pick_folder')
+  }
+
+  listTechnologies(repoId: string): Promise<Technology[]> {
+    return call('list_technologies', { repoId })
+  }
+
+  addKeyword(repoId: string, name: string): Promise<Technology> {
+    return call('add_keyword', { repoId, name })
+  }
+
+  setTechnologyStatus(id: string, status: TechStatus): Promise<Technology> {
+    return call('set_technology_status', { id, status })
+  }
+
+  startDetection(repoId: string): Promise<string> {
+    return call('start_detection', { repoId })
+  }
+
+  startLearning(req: StartLearning): Promise<StartedLearning> {
+    return call('start_learning', { req })
+  }
+
+  listLearnings(): Promise<Learning[]> {
+    return call('list_learnings')
+  }
+
+  getLearning(id: string): Promise<LearningDetail> {
+    return call('get_learning', { id })
+  }
+
+  deleteLearning(id: string): Promise<void> {
+    return call('delete_learning', { id })
+  }
+
+  setSectionDone(sectionId: string, done: boolean): Promise<LearningDetail> {
+    return call('set_section_done', { sectionId, done })
+  }
+
+  moveSection(sectionId: string, direction: Direction): Promise<LearningDetail> {
+    return call('move_section', { sectionId, direction })
+  }
+
+  removeSection(sectionId: string): Promise<LearningDetail> {
+    return call('remove_section', { sectionId })
+  }
+
+  regeneratePlan(learningId: string): Promise<LearningDetail> {
+    return call('regenerate_plan', { learningId })
+  }
+
+  reexploreLearning(learningId: string): Promise<string> {
+    return call('reexplore_learning', { learningId })
+  }
+
+  startSection(sectionId: string): Promise<string> {
+    return call('start_section', { sectionId })
+  }
+
+  listOperations(): Promise<Operation[]> {
+    return call('list_operations')
+  }
+
+  cancelOperation(id: string): Promise<void> {
+    return call('cancel_operation', { id })
+  }
+
+  /**
+   * `listen` registra la escucha de forma asíncrona: si se cancela antes de
+   * que termine, se deja de escuchar en cuanto resuelve, y nada de lo que
+   * llegue entre medias se entrega.
+   */
+  subscribe(listener: (event: AppEvent) => void): () => void {
+    let active = true
+    const registered = listen<AppEvent>(APP_EVENT, (event) => {
+      if (active) listener(event.payload)
+    })
+    registered.catch((error: unknown) => {
+      console.error(`no se pudo escuchar ${APP_EVENT}`, error)
+    })
+    return () => {
+      if (!active) return
+      active = false
+      registered.then(
+        (unlisten) => unlisten(),
+        () => {}, // Sin escucha registrada no hay nada que quitar.
+      )
+    }
   }
 }

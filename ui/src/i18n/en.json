@@ -105,6 +105,16 @@
       "title": "AI"
     }
   },
+  "operation": {
+    "running": {
+      "detect": "Detecting technologies…",
+      "explore": "Exploring the repository…",
+      "section": "Generating the section…"
+    },
+    "progress": "{{steps}}/{{maxSteps}} steps · {{kb}} KB read",
+    "cancel": "Cancel",
+    "cancelled": "Cancelled"
+  },
   "errors": {
     "generic": "Something went wrong",
     "db": "Local database error",
@@ -113,6 +123,8 @@
     "invalidInput": "The data is not valid",
     "secretStoreUnavailable": "The system keyring is not available. Install gnome-keyring or KWallet, unlock it and try again.",
     "missingApiKey": "The provider's API key is missing. Add it in Settings.",
+    "cancelled": "The operation was cancelled",
+    "internal": "Internal application error",
     "ai": {
       "auth": "Invalid API key",
       "rateLimited": "The AI provider is rate limiting requests. Wait a moment and try again.",
@@ -120,7 +132,8 @@
       "timeout": "The AI provider took too long to respond",
       "refusal": "The model refused to respond",
       "invalidResponse": "Unexpected response from the AI provider",
-      "http": "The AI provider returned an error"
+      "http": "The AI provider returned an error",
+      "toolsUnsupported": "The chosen model does not support tools, which are needed to explore a repository. Pick another model in Settings or continue with keywords only."
     }
   },
   "toast": {

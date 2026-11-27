@@ -18,6 +18,16 @@
   --color-success: #067647;
   --color-warning: #b54708;
 
+  /* Bloques de código y resaltado de sintaxis (clases .hljs-*). */
+  --color-code-bg: #f3f4f6;
+  --color-syntax-keyword: #cf222e;
+  --color-syntax-string: #0a3069;
+  --color-syntax-number: #0550ae;
+  --color-syntax-title: #8250df;
+  --color-syntax-type: #953800;
+  --color-syntax-comment: #6e7781;
+  --color-syntax-tag: #116329;
+
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, monospace;
 
@@ -51,6 +61,15 @@
     --color-error-border: #5c2420;
     --color-success: #47cd89;
     --color-warning: #fdb022;
+
+    --color-code-bg: #121418;
+    --color-syntax-keyword: #ff7b72;
+    --color-syntax-string: #a5d6ff;
+    --color-syntax-number: #79c0ff;
+    --color-syntax-title: #d2a8ff;
+    --color-syntax-type: #ffa657;
+    --color-syntax-comment: #8b949e;
+    --color-syntax-tag: #7ee787;
   }
 }
 
@@ -399,4 +418,258 @@ details[open] > summary {
 
 .onboarding__later {
   margin-top: var(--space-5);
+}
+
+/* --- Progreso de operaciones --- */
+
+.operation-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.operation-progress__label {
+  margin: 0;
+  font-weight: 500;
+}
+
+/* Barra indeterminada: un tramo que recorre la pista. */
+.operation-progress__bar {
+  position: relative;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-border);
+}
+
+.operation-progress__bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  animation: operation-progress-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes operation-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operation-progress__bar::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* Lo último que ha hecho la IA, tal cual (`read_file src/main.rs`). */
+.operation-progress__activity {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.operation-progress__counts,
+.operation-progress__cancelled {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.operation-progress .actions {
+  margin-top: var(--space-1);
+}
+
+/* --- Markdown generado --- */
+
+.markdown {
+  overflow-wrap: break-word;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-6) 0 var(--space-3);
+  line-height: 1.25;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown h1 {
+  font-size: 1.5rem;
+}
+
+.markdown h2 {
+  font-size: 1.25rem;
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-size: 1.05rem;
+}
+
+.markdown :is(p, ul, ol, pre, .markdown__table, blockquote) {
+  margin: 0 0 var(--space-4);
+}
+
+.markdown :is(ul, ol) {
+  padding-left: var(--space-6);
+}
+
+.markdown li + li {
+  margin-top: var(--space-1);
+}
+
+.markdown li > :is(ul, ol) {
+  margin: var(--space-1) 0 0;
+}
+
+.markdown :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--color-code-bg);
+  font-size: 0.9em;
+}
+
+/* Los bloques largos se desplazan en horizontal en lugar de ensanchar la página. */
+.markdown pre {
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.markdown pre code {
+  white-space: pre;
+}
+
+/* La tabla va en un contenedor que se desplaza: así conserva su semántica de tabla. */
+.markdown__table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown table {
+  border-collapse: collapse;
+}
+
+.markdown :is(th, td) {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--color-code-bg);
+  font-weight: 600;
+}
+
+.markdown blockquote {
+  padding: 0 var(--space-4);
+  border-left: 3px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.markdown hr {
+  margin: var(--space-6) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Enlaces e imágenes no navegan ni cargan: solo texto. */
+.markdown__link {
+  overflow-wrap: anywhere;
+}
+
+.markdown__image {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* Resaltado de sintaxis (clases de highlight.js), con los colores de arriba. */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-variable.language_ {
+  color: var(--color-syntax-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string {
+  color: var(--color-syntax-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-symbol,
+.hljs-operator,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--color-syntax-number);
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--color-syntax-title);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-meta {
+  color: var(--color-syntax-type);
+}
+
+.hljs-comment,
+.hljs-code,
+.hljs-formula,
+.hljs-quote {
+  color: var(--color-syntax-comment);
+  font-style: italic;
+}
+
+.hljs-name,
+.hljs-tag,
+.hljs-selector-pseudo,
+.hljs-bullet,
+.hljs-addition {
+  color: var(--color-syntax-tag);
+}
+
+.hljs-deletion {
+  color: var(--color-error);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
 }

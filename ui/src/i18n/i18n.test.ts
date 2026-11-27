@@ -25,6 +25,12 @@ describe('i18n', () => {
     }
   })
 
+  test('ERROR_KINDS incluye los kinds del hito 2', () => {
+    expect(ERROR_KINDS).toEqual(
+      expect.arrayContaining(['cancelled', 'internal', 'ai.toolsUnsupported']),
+    )
+  })
+
   test('las claves con punto como ai.auth resuelven', () => {
     expect(i18n.getFixedT('es')('errors.ai.auth')).toBe('API key no válida')
     expect(i18n.getFixedT('en')('errors.ai.auth')).toBe('Invalid API key')
@@ -36,6 +42,17 @@ describe('i18n', () => {
       expect(text).toContain('gnome-keyring')
       expect(text).toContain('KWallet')
     }
+  })
+
+  test('ai.toolsUnsupported explica que el modelo no admite herramientas y qué hacer', () => {
+    const es = i18n.getFixedT('es')('errors.ai.toolsUnsupported')
+    expect(es).toContain('herramientas')
+    expect(es).toContain('Ajustes')
+    expect(es).toContain('palabras clave')
+    const en = i18n.getFixedT('en')('errors.ai.toolsUnsupported')
+    expect(en).toContain('tools')
+    expect(en).toContain('Settings')
+    expect(en).toContain('keywords')
   })
 
   test('cambiar de idioma actualiza el lang del documento', async () => {

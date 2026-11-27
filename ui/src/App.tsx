@@ -7,6 +7,7 @@ import type { AppSettings, LearnerProfile } from './api/types'
 import { AppStateProvider, type AppState } from './appState'
 import ErrorMessage from './components/ErrorMessage'
 import Layout from './components/Layout'
+import { OperationsProvider } from './operations'
 import Home from './pages/Home'
 import Onboarding from './pages/Onboarding'
 import Settings from './pages/Settings'
@@ -93,7 +94,9 @@ function LoadedApp({
 
   return (
     <AppStateProvider value={appState}>
-      <RouterProvider router={router} />
+      <OperationsProvider>
+        <RouterProvider router={router} />
+      </OperationsProvider>
       <Toaster
         position="bottom-right"
         theme="system"

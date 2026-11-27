@@ -105,6 +105,16 @@
       "title": "IA"
     }
   },
+  "operation": {
+    "running": {
+      "detect": "Detectando tecnologías…",
+      "explore": "Explorando el repositorio…",
+      "section": "Generando la sección…"
+    },
+    "progress": "{{steps}}/{{maxSteps}} pasos · {{kb}} KB leídos",
+    "cancel": "Cancelar",
+    "cancelled": "Cancelada"
+  },
   "errors": {
     "generic": "Algo ha fallado",
     "db": "Error en la base de datos local",
@@ -113,6 +123,8 @@
     "invalidInput": "Los datos no son válidos",
     "secretStoreUnavailable": "No se puede usar el llavero del sistema. Instala gnome-keyring o KWallet, desbloquéalo y vuelve a intentarlo.",
     "missingApiKey": "Falta la API key del proveedor. Añádela en Ajustes.",
+    "cancelled": "La operación se ha cancelado",
+    "internal": "Error interno de la aplicación",
     "ai": {
       "auth": "API key no válida",
       "rateLimited": "El proveedor de IA ha limitado las peticiones. Espera un poco y vuelve a intentarlo.",
@@ -120,7 +132,8 @@
       "timeout": "El proveedor de IA ha tardado demasiado en responder",
       "refusal": "El modelo se ha negado a responder",
       "invalidResponse": "Respuesta inesperada del proveedor de IA",
-      "http": "El proveedor de IA ha devuelto un error"
+      "http": "El proveedor de IA ha devuelto un error",
+      "toolsUnsupported": "El modelo elegido no admite herramientas, que hacen falta para explorar un repositorio. Elige otro modelo en Ajustes o continúa solo con palabras clave."
     }
   },
   "toast": {
