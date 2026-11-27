@@ -27,6 +27,8 @@ export type { FileStatus, OpenFile } from './openFile'
 
 /** Tras el último cambio de un archivo, se guarda pasado este tiempo. */
 export const AUTOSAVE_DELAY_MS = 800
+/** Lo más que se espera a los guardados pendientes al cerrar la ventana. */
+export const CLOSE_SAVE_WAIT_MS = 2000
 
 export interface ExerciseFiles {
   /** `null` hasta la primera carga. */
@@ -340,6 +342,21 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
       void actions.flush()
     }
   }, [actions, start])
+
+  // Al cerrar la ventana se guarda lo pendiente antes de dejarla cerrar, con
+  // una espera acotada: un guardado colgado no impide cerrar.
+  useEffect(
+    () =>
+      api.onWindowClose(async () => {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const timeout = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, CLOSE_SAVE_WAIT_MS)
+        })
+        await Promise.race([actions.flush().catch(() => false), timeout])
+        clearTimeout(timer)
+      }),
+    [api, actions],
+  )
 
   // Al volver a la ventana se mira qué ha cambiado fuera; al dejarla, se guarda.
   useEffect(() => {

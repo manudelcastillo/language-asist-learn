@@ -176,6 +176,12 @@ export interface ApiClient {
    * `useTextStream`.
    */
   subscribe(listener: (event: AppEvent) => void): () => void
+  /**
+   * Cuando el usuario cierra la ventana, espera a `handler` antes de dejar
+   * que se cierre (el handler acota su propia espera). Devuelve la función
+   * que deja de escuchar.
+   */
+  onWindowClose(handler: () => Promise<void>): () => void
 }
 
 /** Kind de los rechazos que no traen la forma `{kind, message}` del core. */

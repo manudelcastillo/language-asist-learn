@@ -8,6 +8,10 @@ import type { AppEvent } from './types'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
+const onCloseRequestedMock = vi.fn()
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ onCloseRequested: onCloseRequestedMock }),
+}))
 
 const invokeMock = vi.mocked(invoke)
 const listenMock = vi.mocked(listen)
@@ -223,6 +227,28 @@ describe('TauriClient', () => {
 
     await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1))
     expect(received).toEqual([])
+  })
+
+  test('onWindowClose espera al handler antes de dejar cerrar y su retorno deja de escuchar', async () => {
+    const unlisten = vi.fn()
+    onCloseRequestedMock.mockResolvedValue(unlisten)
+    let finish: () => void = () => {}
+    const handler = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    const stop = new TauriClient().onWindowClose(handler)
+    expect(onCloseRequestedMock).toHaveBeenCalledTimes(1)
+    const tauriHandler = onCloseRequestedMock.mock.calls[0][0] as (event: unknown) => Promise<void>
+    let done = false
+    void tauriHandler({}).then(() => (done = true))
+    await Promise.resolve()
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(done).toBe(false)
+    finish()
+    await vi.waitFor(() => expect(done).toBe(true))
+
+    stop()
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1))
+    await tauriHandler({})
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 
   test('devuelve el resultado del comando', async () => {

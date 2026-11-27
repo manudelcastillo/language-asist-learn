@@ -1,5 +1,6 @@
 import { invoke, type InvokeArgs } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AppError, type ApiClient } from './client'
 import type {
   AiSettings,
@@ -282,6 +283,30 @@ export class TauriClient implements ApiClient {
     })
     registered.catch((error: unknown) => {
       console.error(`no se pudo escuchar ${APP_EVENT}`, error)
+    })
+    return () => {
+      if (!active) return
+      active = false
+      registered.then(
+        (unlisten) => unlisten(),
+        () => {}, // Sin escucha registrada no hay nada que quitar.
+      )
+    }
+  }
+
+  /**
+   * `onCloseRequested` de Tauri espera al handler y luego destruye la
+   * ventana (necesita `core:window:allow-destroy`). `beforeunload` no sirve:
+   * el webview no lo lanza al cerrar la ventana nativa y no espera a nada
+   * asíncrono.
+   */
+  onWindowClose(handler: () => Promise<void>): () => void {
+    let active = true
+    const registered = getCurrentWindow().onCloseRequested(async () => {
+      if (active) await handler()
+    })
+    registered.catch((error: unknown) => {
+      console.error('no se pudo escuchar el cierre de la ventana', error)
     })
     return () => {
       if (!active) return

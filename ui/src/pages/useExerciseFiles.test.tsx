@@ -5,7 +5,7 @@ import { ApiProvider } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import { FakeClient, type FileMap } from '../api/fakeClient'
 import type { FileContent } from '../api/types'
-import { AUTOSAVE_DELAY_MS, useExerciseFiles, type ExerciseFiles } from './useExerciseFiles'
+import { AUTOSAVE_DELAY_MS, CLOSE_SAVE_WAIT_MS, useExerciseFiles, type ExerciseFiles } from './useExerciseFiles'
 
 /** Deja correr las promesas pendientes (las del cliente falso) sin avanzar el reloj. */
 async function settle() {
@@ -60,6 +60,41 @@ describe('useExerciseFiles', () => {
     expect(current().tree?.map((n) => n.path)).toEqual(['src', 'src/main.py', 'README.md', 'zeta.py'])
     expect(current().activePath).toBe('src/main.py')
     expect(file('src/main.py')).toMatchObject({ status: 'ready', text: 'print(1)\n', dirty: false })
+  })
+
+  test('al cerrar la ventana guarda lo pendiente antes de dejarla cerrar', async () => {
+    const { client, current, write, disk } = await setup()
+    act(() => current().edit('src/main.py', 'print(9)\n'))
+    let closed = false
+    await act(async () => {
+      void client.requestWindowClose().then(() => (closed = true))
+    })
+    await settle()
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(await disk('src/main.py')).toBe('print(9)\n')
+    expect(closed).toBe(true)
+  })
+
+  test('al cerrar la ventana no espera más de lo acotado a un guardado colgado', async () => {
+    const { client, current, write } = await setup()
+    const hung = deferred<FileContent>()
+    write.mockReturnValue(hung.promise)
+    act(() => current().edit('src/main.py', 'print(9)\n'))
+    let closed = false
+    await act(async () => {
+      void client.requestWindowClose().then(() => (closed = true))
+    })
+    await settle()
+    expect(closed).toBe(false)
+    await wait(CLOSE_SAVE_WAIT_MS)
+    expect(closed).toBe(true)
+  })
+
+  test('al desmontar deja de escuchar el cierre de la ventana', async () => {
+    const { client, hook } = await setup()
+    expect(client.windowCloseHandlers()).toBe(1)
+    hook.unmount()
+    expect(client.windowCloseHandlers()).toBe(0)
   })
 
   test('sin archivos de partida no abre nada', async () => {

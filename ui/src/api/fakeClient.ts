@@ -337,6 +337,7 @@ export class FakeClient implements ApiClient {
   /** En orden de inicio. */
   private readonly operations: Operation[] = []
   private readonly listeners = new Set<(event: AppEvent) => void>()
+  private readonly closeHandlers = new Set<() => Promise<void>>()
 
   constructor(options: FakeClientOptions = {}) {
     this.settings = makeSettings(options.settings)
@@ -1115,6 +1116,23 @@ export class FakeClient implements ApiClient {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  onWindowClose(handler: () => Promise<void>): () => void {
+    this.closeHandlers.add(handler)
+    return () => {
+      this.closeHandlers.delete(handler)
+    }
+  }
+
+  /** Solo tests: como cerrar la ventana; resuelve cuando se cerraría. */
+  async requestWindowClose(): Promise<void> {
+    await Promise.all([...this.closeHandlers].map((handler) => handler()))
+  }
+
+  /** Solo tests: cuántos handlers de cierre hay registrados. */
+  windowCloseHandlers(): number {
+    return this.closeHandlers.size
   }
 
   // --- Internos ---
