@@ -1289,3 +1289,29 @@ a.button--primary:hover {
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Filtros en forma de pastillas: <button aria-pressed> dentro de .filter-chips */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter-chips > button {
+  height: 2rem;
+  padding-inline: var(--space-3);
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+
+.filter-chips > button[aria-pressed='true'] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.filter-chips__count {
+  margin-left: var(--space-1);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}

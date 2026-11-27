@@ -228,7 +228,10 @@
       "pagination": "Páginas de tecnologías",
       "previous": "Anterior",
       "next": "Siguiente",
-      "pageOf": "Página {{page}} de {{pages}}"
+      "pageOf": "Página {{page}} de {{pages}}",
+      "filterByKind": "Filtrar por tipo",
+      "allKinds": "Todas",
+      "noneOfKind": "No hay tecnologías de ese tipo."
     },
     "reads": {
       "title": "Archivos leídos ({{count}})",

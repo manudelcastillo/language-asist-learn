@@ -207,6 +207,39 @@ describe('TechnologyList', () => {
       expect(within(group('Tecnologías')).getByText('Árbol B')).toBeTruthy()
     })
 
+    test('filtra por tipo, solo ofrece los tipos que hay y se combina con el buscador', async () => {
+      await renderList()
+      const chips = within(screen.getByRole('group', { name: 'Filtrar por tipo' }))
+      const chip = (name: RegExp) => chips.getByRole('button', { name }) as HTMLButtonElement
+      // SEEDS tiene framework, herramienta y lenguaje; no hay conceptos ni propios del repo.
+      expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Todas 5',
+        'Lenguaje 2',
+        'Framework 1',
+        'Herramienta 2',
+      ])
+      expect(chip(/^Todas/).getAttribute('aria-pressed')).toBe('true')
+
+      user.click(chip(/^Framework/))
+      expect(chip(/^Framework/).getAttribute('aria-pressed')).toBe('true')
+      expect(within(group('Tecnologías')).getByText('React')).toBeTruthy()
+      expect(within(group('Tecnologías')).queryByText('Docker')).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Dudas' })).toBeNull()
+
+      user.click(chip(/^Herramienta/))
+      expect(within(group('Tecnologías')).getByText('Docker')).toBeTruthy()
+      expect(within(group('Dudas')).getByText('Kafka')).toBeTruthy()
+
+      // Los contadores siguen al buscador.
+      search('kaf')
+      expect(chip(/^Herramienta/).textContent).toBe('Herramienta 1')
+      expect(chip(/^Framework/).textContent).toBe('Framework 0')
+
+      // Pulsar de nuevo el tipo elegido quita el filtro.
+      user.click(chip(/^Herramienta/))
+      expect(chip(/^Todas/).getAttribute('aria-pressed')).toBe('true')
+    })
+
     test('sin coincidencias lo dice', async () => {
       await renderList({}, MANY)
       search('zzz')

@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/ApiContext'
-import type { Technology, TechStatus } from '../api/types'
+import type { TechKind, Technology, TechStatus } from '../api/types'
 import { useOperation, useOperationDone } from '../operations'
 import ErrorMessage from './ErrorMessage'
 import OperationProgress from './OperationProgress'
@@ -24,6 +24,9 @@ export const PAGE_SIZE = 10
 /** Letras mínimas para que el buscador filtre. */
 export const MIN_QUERY_LENGTH = 3
 
+/** Tipos de tecnología, en el orden en que se ofrecen como filtro. */
+const KINDS: TechKind[] = ['language', 'framework', 'tool', 'concept', 'internal']
+
 /** Minúsculas y sin acentos, para comparar nombres. */
 const normalize = (text: string) =>
   text
@@ -34,8 +37,8 @@ const normalize = (text: string) =>
 /**
  * Tecnologías del repo en tres grupos: las que se pueden aprender (confianza
  * alta o confirmadas), las dudas sin decidir y, plegadas, las descartadas.
- * Un buscador filtra por nombre a partir de 3 letras, y las que se pueden
- * aprender van en páginas de 10.
+ * Un buscador filtra por nombre a partir de 3 letras, unos botones filtran
+ * por tipo, y las que se pueden aprender van en páginas de 10.
  */
 export default function TechnologyList({ technologies, plans, onChange }: Props) {
   const { t } = useTranslation()
@@ -44,6 +47,7 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
   const [error, setError] = useState<unknown>(null)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [kind, setKind] = useState<TechKind | null>(null)
   const searchId = useId()
   const hintId = useId()
 
@@ -66,9 +70,17 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
 
   const needle = normalize(query.trim())
   const filtering = needle.length >= MIN_QUERY_LENGTH
-  const visible = filtering
+  const matching = filtering
     ? technologies.filter((tech) => normalize(tech.name).includes(needle))
     : technologies
+  // Solo se ofrecen los tipos que hay; si el elegido desaparece, deja de filtrar.
+  const kinds = KINDS.filter((k) => technologies.some((tech) => tech.kind === k))
+  const activeKind = kind !== null && kinds.includes(kind) ? kind : null
+  const visible = activeKind ? matching.filter((tech) => tech.kind === activeKind) : matching
+  const choose = (next: TechKind | null) => {
+    setKind(next)
+    setPage(1)
+  }
 
   const discarded = visible.filter((tech) => tech.status === 'discarded')
   const doubts = visible.filter(
@@ -102,10 +114,32 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
             : t('repo.tech.searchHint', { min: MIN_QUERY_LENGTH })}
         </span>
       </div>
+      {kinds.length > 1 && (
+        <div className="filter-chips" role="group" aria-label={t('repo.tech.filterByKind')}>
+          <button type="button" aria-pressed={activeKind === null} onClick={() => choose(null)}>
+            {t('repo.tech.allKinds')} <span className="filter-chips__count">{matching.length}</span>
+          </button>
+          {kinds.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={activeKind === k}
+              onClick={() => choose(activeKind === k ? null : k)}
+            >
+              {t(`repo.tech.kinds.${k}`)}{' '}
+              <span className="filter-chips__count">
+                {matching.filter((tech) => tech.kind === k).length}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       {error !== null && <ErrorMessage error={error} />}
-      {filtering && visible.length === 0 && (
+      {(filtering || activeKind !== null) && visible.length === 0 && (
         <p className="hint" role="status">
-          {t('repo.tech.noMatches', { query: query.trim() })}
+          {filtering
+            ? t('repo.tech.noMatches', { query: query.trim() })
+            : t('repo.tech.noneOfKind')}
         </p>
       )}
       {learnable.length > 0 && (
