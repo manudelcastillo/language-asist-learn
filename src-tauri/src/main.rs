@@ -49,9 +49,15 @@ fn main() {
     let app = open_app(sink.clone()).unwrap_or_else(|err| fail_startup(&err));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(app)
+        .plugin(tauri_plugin_opener::init())
+        .manage(app.clone())
         .setup(move |tauri_app| {
             sink.set_handle(tauri_app.handle().clone());
+            // Limpia los contenedores que quedaron de una sesión anterior sin
+            // bloquear el arranque; el resultado no importa.
+            tauri::async_runtime::spawn(async move {
+                app.sweep_containers().await;
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -90,6 +96,28 @@ fn main() {
             commands::list_operations,
             commands::cancel_operation,
             commands::pick_folder,
+            commands::docker_status,
+            commands::propose_exercises,
+            commands::start_exercise,
+            commands::get_exercise,
+            commands::exercise_tree,
+            commands::read_exercise_file,
+            commands::write_exercise_file,
+            commands::create_exercise_dir,
+            commands::rename_exercise_entry,
+            commands::delete_exercise_entry,
+            commands::start_run,
+            commands::start_check,
+            commands::start_rebuild,
+            commands::start_hint,
+            commands::start_review,
+            commands::mark_exercise_passed,
+            commands::reveal_solution,
+            commands::reset_exercise,
+            commands::delete_exercise,
+            commands::env_images_usage,
+            commands::remove_env_images,
+            commands::open_exercise_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar la aplicación Tauri");

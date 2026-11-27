@@ -1,14 +1,16 @@
 //! Comandos de Tauri: cada uno delega en la fachada `learn_core::App`.
 
+use learn_core::exercises::{Exercise, ExerciseDetail, ExerciseStatus};
 use learn_core::learnings::{Direction, Learning, LearningDetail, StartLearning, StartedLearning};
 use learn_core::ops::Operation;
 use learn_core::profile::{LearnerProfile, LearnerProfileInput};
 use learn_core::repos::{DEFAULT_EXCLUSIONS, FileRead, Repo};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind};
 use learn_core::technologies::{TechStatus, Technology};
-use learn_core::{App, ConnectionReport, Error};
+use learn_core::{App, ConnectionReport, DockerReport, Error, FileContent, FileNode, ImagesUsage};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
 /// Nombres de los comandos expuestos a la UI. Debe coincidir con la lista de
@@ -50,6 +52,28 @@ pub const COMMANDS: &[&str] = &[
     "list_operations",
     "cancel_operation",
     "pick_folder",
+    "docker_status",
+    "propose_exercises",
+    "start_exercise",
+    "get_exercise",
+    "exercise_tree",
+    "read_exercise_file",
+    "write_exercise_file",
+    "create_exercise_dir",
+    "rename_exercise_entry",
+    "delete_exercise_entry",
+    "start_run",
+    "start_check",
+    "start_rebuild",
+    "start_hint",
+    "start_review",
+    "mark_exercise_passed",
+    "reveal_solution",
+    "reset_exercise",
+    "delete_exercise",
+    "env_images_usage",
+    "remove_env_images",
+    "open_exercise_folder",
 ];
 
 #[tauri::command]
@@ -287,6 +311,175 @@ pub async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+pub async fn docker_status(app: State<'_, App>) -> Result<DockerReport, Error> {
+    Ok(app.docker_status().await)
+}
+
+#[tauri::command]
+pub async fn propose_exercises(
+    app: State<'_, App>,
+    section_id: Uuid,
+) -> Result<Vec<Exercise>, Error> {
+    app.propose_exercises(section_id).await
+}
+
+#[tauri::command]
+pub async fn start_exercise(app: State<'_, App>, exercise_id: Uuid) -> Result<Uuid, Error> {
+    app.start_exercise(exercise_id).await
+}
+
+#[tauri::command]
+pub async fn get_exercise(app: State<'_, App>, id: Uuid) -> Result<ExerciseDetail, Error> {
+    app.exercise(id)
+}
+
+#[tauri::command]
+pub async fn exercise_tree(app: State<'_, App>, id: Uuid) -> Result<Vec<FileNode>, Error> {
+    app.exercise_tree(id)
+}
+
+#[tauri::command]
+pub async fn read_exercise_file(
+    app: State<'_, App>,
+    id: Uuid,
+    path: String,
+) -> Result<FileContent, Error> {
+    app.read_exercise_file(id, path)
+}
+
+#[tauri::command]
+pub async fn write_exercise_file(
+    app: State<'_, App>,
+    id: Uuid,
+    path: String,
+    text: String,
+) -> Result<FileContent, Error> {
+    app.write_exercise_file(id, path, text)
+}
+
+#[tauri::command]
+pub async fn create_exercise_dir(app: State<'_, App>, id: Uuid, path: String) -> Result<(), Error> {
+    app.create_exercise_dir(id, path)
+}
+
+#[tauri::command]
+pub async fn rename_exercise_entry(
+    app: State<'_, App>,
+    id: Uuid,
+    from: String,
+    to: String,
+) -> Result<(), Error> {
+    app.rename_exercise_entry(id, from, to)
+}
+
+#[tauri::command]
+pub async fn delete_exercise_entry(
+    app: State<'_, App>,
+    id: Uuid,
+    path: String,
+) -> Result<(), Error> {
+    app.delete_exercise_entry(id, path)
+}
+
+#[tauri::command]
+pub async fn start_run(app: State<'_, App>, exercise_id: Uuid) -> Result<Uuid, Error> {
+    app.start_run(exercise_id).await
+}
+
+#[tauri::command]
+pub async fn start_check(app: State<'_, App>, exercise_id: Uuid) -> Result<Uuid, Error> {
+    app.start_check(exercise_id).await
+}
+
+#[tauri::command]
+pub async fn start_rebuild(app: State<'_, App>, exercise_id: Uuid) -> Result<Uuid, Error> {
+    app.start_rebuild(exercise_id).await
+}
+
+#[tauri::command]
+pub async fn start_hint(
+    app: State<'_, App>,
+    exercise_id: Uuid,
+    message: String,
+) -> Result<Uuid, Error> {
+    app.start_hint(exercise_id, message)
+}
+
+#[tauri::command]
+pub async fn start_review(app: State<'_, App>, exercise_id: Uuid) -> Result<Uuid, Error> {
+    app.start_review(exercise_id)
+}
+
+#[tauri::command]
+pub async fn mark_exercise_passed(
+    app: State<'_, App>,
+    exercise_id: Uuid,
+) -> Result<Exercise, Error> {
+    app.mark_exercise_passed(exercise_id)
+}
+
+#[tauri::command]
+pub async fn reveal_solution(app: State<'_, App>, exercise_id: Uuid) -> Result<Exercise, Error> {
+    app.reveal_solution(exercise_id)
+}
+
+#[tauri::command]
+pub async fn reset_exercise(app: State<'_, App>, exercise_id: Uuid) -> Result<String, Error> {
+    app.reset_exercise(exercise_id)
+}
+
+#[tauri::command]
+pub async fn delete_exercise(app: State<'_, App>, exercise_id: Uuid) -> Result<(), Error> {
+    app.delete_exercise(exercise_id).await
+}
+
+#[tauri::command]
+pub async fn env_images_usage(app: State<'_, App>) -> Result<ImagesUsage, Error> {
+    Ok(app.env_images_usage().await)
+}
+
+#[tauri::command]
+pub async fn remove_env_images(app: State<'_, App>) -> Result<u32, Error> {
+    app.remove_env_images().await
+}
+
+/// La carpeta de trabajo de un ejercicio preparado, tal como la guarda su
+/// fila. `InvalidInput` si no está preparado; `NotFound` (con la ruta) si el
+/// usuario la movió o la borró: nunca se vuelve a crear.
+fn workspace_to_open(exercise: &Exercise) -> Result<std::path::PathBuf, Error> {
+    let prepared = matches!(
+        exercise.status,
+        ExerciseStatus::Ready | ExerciseStatus::Passed
+    );
+    let workspace = exercise
+        .workspace_path
+        .as_deref()
+        .filter(|_| prepared)
+        .ok_or_else(|| Error::InvalidInput("El ejercicio aún no está preparado.".into()))?;
+    let path = std::path::PathBuf::from(workspace);
+    if !path.is_dir() {
+        return Err(Error::NotFound(workspace.to_owned()));
+    }
+    Ok(path)
+}
+
+/// Abre la carpeta de trabajo en el gestor de archivos del sistema. La ruta
+/// sale siempre de la fila del ejercicio; la webview no tiene permiso para
+/// abrir nada por sí misma.
+#[tauri::command]
+pub async fn open_exercise_folder(
+    app: State<'_, App>,
+    handle: tauri::AppHandle,
+    exercise_id: Uuid,
+) -> Result<(), Error> {
+    let path = workspace_to_open(&app.exercise(exercise_id)?.exercise)?;
+    handle
+        .opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| Error::Io(e.to_string()))
+}
+
 /// Mensaje del diálogo bloqueante cuando no se puede abrir el almacén local.
 pub fn startup_error_message(err: &Error) -> String {
     format!(
@@ -340,8 +533,81 @@ mod tests {
                 "list_operations",
                 "cancel_operation",
                 "pick_folder",
+                "docker_status",
+                "propose_exercises",
+                "start_exercise",
+                "get_exercise",
+                "exercise_tree",
+                "read_exercise_file",
+                "write_exercise_file",
+                "create_exercise_dir",
+                "rename_exercise_entry",
+                "delete_exercise_entry",
+                "start_run",
+                "start_check",
+                "start_rebuild",
+                "start_hint",
+                "start_review",
+                "mark_exercise_passed",
+                "reveal_solution",
+                "reset_exercise",
+                "delete_exercise",
+                "env_images_usage",
+                "remove_env_images",
+                "open_exercise_folder",
             ]
         );
+    }
+
+    fn exercise_row(status: ExerciseStatus, workspace: Option<String>) -> Exercise {
+        use learn_core::exercises::Difficulty;
+        Exercise {
+            id: Uuid::new_v4(),
+            learning_id: Uuid::new_v4(),
+            section_id: None,
+            position: 1,
+            title: "t".into(),
+            goal: "g".into(),
+            difficulty: Difficulty::Easy,
+            status,
+            kind: None,
+            note: None,
+            statement: None,
+            can_run: false,
+            workspace_path: workspace,
+            env_ready: false,
+            solution_revealed: false,
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn open_folder_rejects_unprepared_exercises() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = Some(dir.path().to_string_lossy().into_owned());
+        for status in [ExerciseStatus::Outlined, ExerciseStatus::Failed] {
+            let err = workspace_to_open(&exercise_row(status, path.clone())).unwrap_err();
+            assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+        }
+        let err = workspace_to_open(&exercise_row(ExerciseStatus::Ready, None)).unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    }
+
+    #[test]
+    fn open_folder_needs_the_folder_to_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("movida");
+        let row = exercise_row(
+            ExerciseStatus::Ready,
+            Some(missing.to_string_lossy().into_owned()),
+        );
+        assert!(matches!(workspace_to_open(&row), Err(Error::NotFound(p)) if p.contains("movida")));
+
+        let row = exercise_row(
+            ExerciseStatus::Passed,
+            Some(dir.path().to_string_lossy().into_owned()),
+        );
+        assert_eq!(workspace_to_open(&row).unwrap(), dir.path());
     }
 
     #[test]
