@@ -130,8 +130,8 @@
       "env": {
         "title": "Entornos",
         "loading": "—",
-        "usage_one": "{{count}} entorno · {{size}}",
-        "usage_other": "{{count}} entornos · {{size}}",
+        "usage_one": "{{count}} entorno · espacio propio de los entornos: {{size}}",
+        "usage_other": "{{count}} entornos · espacio propio de los entornos: {{size}}",
         "remove": "Borrar entornos",
         "removeConfirm": "Se borran las imágenes de Docker de los entornos de los ejercicios. Se reconstruyen cuando abras un ejercicio otra vez.",
         "removed_one": "{{count}} entorno borrado",

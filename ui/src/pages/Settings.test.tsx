@@ -193,7 +193,7 @@ describe('Settings', () => {
           <App />
         </ApiProvider>,
       )
-      expect(await within(await screen.findByRole('region', { name: 'Ejercicios' })).findByText('2 entornos · 1,0 GB')).toBeTruthy()
+      expect(await within(await screen.findByRole('region', { name: 'Ejercicios' })).findByText('2 entornos · espacio propio de los entornos: 1,0 GB')).toBeTruthy()
 
       fireEvent.click(within(section()).getByRole('button', { name: 'Borrar entornos' }))
       const group = within(section()).getByRole('group', { name: 'Borrar entornos' })
@@ -202,7 +202,7 @@ describe('Settings', () => {
 
       await waitFor(() => expect(removeEnvImages).toHaveBeenCalledTimes(1))
       await screen.findByText('2 entornos borrados')
-      expect(await within(section()).findByText('0 entornos · 0,0 KB')).toBeTruthy()
+      expect(await within(section()).findByText('0 entornos · espacio propio de los entornos: 0,0 KB')).toBeTruthy()
     })
 
     test('si borrar entornos falla, el error sale en la sección', async () => {

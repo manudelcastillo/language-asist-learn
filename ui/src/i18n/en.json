@@ -130,8 +130,8 @@
       "env": {
         "title": "Environments",
         "loading": "—",
-        "usage_one": "{{count}} environment · {{size}}",
-        "usage_other": "{{count}} environments · {{size}}",
+        "usage_one": "{{count}} environment · space of the environments themselves: {{size}}",
+        "usage_other": "{{count}} environments · space of the environments themselves: {{size}}",
         "remove": "Delete environments",
         "removeConfirm": "The Docker images of the exercise environments are deleted. They are rebuilt when you open an exercise again.",
         "removed_one": "{{count}} environment deleted",

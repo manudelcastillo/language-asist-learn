@@ -332,6 +332,7 @@ export type DockerReport = DockerStatus & { commands: string[] }
 /** `runner::ImagesUsage`: imágenes de entorno de los ejercicios. */
 export interface ImagesUsage {
   count: number
+  /** Espacio propio de los entornos: sin las capas de las imágenes base, que comparten. */
   bytes: number
 }
 

@@ -598,6 +598,10 @@ async fn build_env_commits_image_and_run_uses_it() {
         .find(|i| i.tag == tag)
         .expect("imagen listada");
     assert!(image.size_bytes > 0);
+    // Lo propio es la capa de la instalación, no la base de alpine.
+    assert!(image.own_bytes > 0, "{image:?}");
+    assert!(image.own_bytes < image.size_bytes, "{image:?}");
+    assert!(image.own_bytes < 1024 * 1024, "{image:?}");
 
     // Rehacerla sustituye la anterior sin dejarla colgando.
     let old_id = inspect.id.unwrap();

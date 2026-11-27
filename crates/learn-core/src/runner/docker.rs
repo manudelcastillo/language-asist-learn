@@ -374,6 +374,16 @@ fn is_not_found(e: &BollardError) -> bool {
     )
 }
 
+/// Lo propio de una imagen: su tamaño menos lo compartido con otras. Sin el
+/// dato de lo compartido (`-1`), todo su tamaño.
+fn own_size(size: i64, shared: i64) -> u64 {
+    let size = u64::try_from(size).unwrap_or(0);
+    match u64::try_from(shared) {
+        Ok(shared) => size.saturating_sub(shared),
+        Err(_) => size,
+    }
+}
+
 /// Un fallo de descarga que dice que la etiqueta (el manifiesto) no existe:
 /// un 404 del daemon o, si llega dentro del flujo de la descarga, un error
 /// con «manifest unknown» o «manifest for … not found». Otros fallos (red,
@@ -838,8 +848,11 @@ impl ContainerRuntime for DockerRuntime {
 
     async fn env_images(&self) -> Result<Vec<EnvImage>, RunnerError> {
         let docker = self.client().await?;
+        // Con `shared_size`, Docker calcula lo que cada imagen comparte con
+        // otras (la base); lo propio es el resto.
         let options = ListImagesOptionsBuilder::new()
             .filters(&label_filter())
+            .shared_size(true)
             .build();
         let mut images: Vec<EnvImage> = docker
             .list_images(Some(options))
@@ -847,10 +860,14 @@ impl ContainerRuntime for DockerRuntime {
             .into_iter()
             .flat_map(|summary| {
                 let size_bytes = u64::try_from(summary.size).unwrap_or(0);
+                let own_bytes = own_size(summary.size, summary.shared_size);
                 summary.repo_tags.into_iter().filter_map(move |tag| {
                     let tag = tag.strip_suffix(":latest").unwrap_or(&tag).to_owned();
-                    tag.starts_with(ENV_IMAGE_PREFIX)
-                        .then_some(EnvImage { tag, size_bytes })
+                    tag.starts_with(ENV_IMAGE_PREFIX).then_some(EnvImage {
+                        tag,
+                        size_bytes,
+                        own_bytes,
+                    })
                 })
             })
             .collect();
@@ -950,6 +967,14 @@ mod tests {
             path: path.into(),
             bytes: bytes.to_vec(),
         }
+    }
+
+    #[test]
+    fn own_size_subtracts_shared_layers() {
+        assert_eq!(own_size(1_000, 900), 100);
+        assert_eq!(own_size(1_000, -1), 1_000);
+        assert_eq!(own_size(1_000, 2_000), 0);
+        assert_eq!(own_size(-5, 0), 0);
     }
 
     #[test]

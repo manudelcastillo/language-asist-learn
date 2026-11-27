@@ -697,6 +697,14 @@ async fn env_images_usage_sums() {
     let usage = h.t.app.env_images_usage().await;
     assert_eq!((usage.count, usage.bytes), (2, 3_500));
 
+    // Diez entornos de Node: comparten la imagen base y solo cuenta lo suyo.
+    for i in 0..10 {
+        h.t.runtime
+            .add_image_with_own(&format!("lal-exercise-node{i}"), 1_200_000_000, 50_000_000);
+    }
+    let usage = h.t.app.env_images_usage().await;
+    assert_eq!((usage.count, usage.bytes), (12, 3_500 + 500_000_000));
+
     h.t.runtime.set_status(DockerStatus::PermissionDenied);
     let usage = h.t.app.env_images_usage().await;
     assert_eq!((usage.count, usage.bytes), (0, 0));

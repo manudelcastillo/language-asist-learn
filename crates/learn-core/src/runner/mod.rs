@@ -58,11 +58,13 @@ pub struct DockerReport {
     pub commands: Vec<String>,
 }
 
-/// Cuántas imágenes de entorno de ejercicios hay y cuánto ocupan.
+/// Cuántas imágenes de entorno de ejercicios hay y su espacio propio.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImagesUsage {
     pub count: u32,
+    /// Suma de [`EnvImage::own_bytes`]: sin las imágenes base compartidas
+    /// (diez ejercicios de Node no cuentan diez veces la imagen de Node).
     pub bytes: u64,
 }
 
@@ -178,7 +180,11 @@ pub struct PullProgress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvImage {
     pub tag: String,
+    /// Tamaño total, con las capas de la imagen base.
     pub size_bytes: u64,
+    /// Lo que solo es suyo (sin las capas que comparte con otras imágenes,
+    /// p. ej. la base): lo que se libera al borrarla.
+    pub own_bytes: u64,
 }
 
 #[async_trait]
@@ -383,7 +389,8 @@ mod tests {
             images,
             vec![EnvImage {
                 tag: "lal-exercise-1".into(),
-                size_bytes: 0
+                size_bytes: 0,
+                own_bytes: 0
             }]
         );
         fake.remove_image("lal-exercise-1").await.unwrap();

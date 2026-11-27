@@ -264,7 +264,7 @@ pub(crate) async fn env_images_usage(runtime: &dyn ContainerRuntime) -> ImagesUs
     };
     ImagesUsage {
         count: u32::try_from(images.len()).unwrap_or(u32::MAX),
-        bytes: images.iter().map(|i| i.size_bytes).sum(),
+        bytes: images.iter().map(|i| i.own_bytes).sum(),
     }
 }
 

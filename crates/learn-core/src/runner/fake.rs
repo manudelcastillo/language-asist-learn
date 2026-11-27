@@ -39,8 +39,8 @@ struct State {
     run: Queue<RunOutput>,
     remove_image: Queue<()>,
     sweep: Queue<u32>,
-    /// Imágenes existentes y su tamaño.
-    images: BTreeMap<String, u64>,
+    /// Imágenes existentes, su tamaño y lo suyo propio.
+    images: BTreeMap<String, (u64, u64)>,
     /// Si lo hay, la siguiente llamada a `status` espera a que se avise.
     status_gate: Option<std::sync::Arc<tokio::sync::Notify>>,
     /// Llamadas guionizadas con `BlockUntilCancelled` que vieron la
@@ -126,9 +126,17 @@ impl FakeRuntime {
         self.add_image_sized(tag, 0);
     }
 
-    /// Da por existente una imagen de `size_bytes`.
+    /// Da por existente una imagen de `size_bytes`, toda suya.
     pub fn add_image_sized(&self, tag: &str, size_bytes: u64) {
-        self.state().images.insert(tag.to_owned(), size_bytes);
+        self.add_image_with_own(tag, size_bytes, size_bytes);
+    }
+
+    /// Da por existente una imagen de `size_bytes` de la que solo
+    /// `own_bytes` es suya (el resto, capas compartidas con su base).
+    pub fn add_image_with_own(&self, tag: &str, size_bytes: u64, own_bytes: u64) {
+        self.state()
+            .images
+            .insert(tag.to_owned(), (size_bytes, own_bytes));
     }
 
     pub fn has_image(&self, tag: &str) -> bool {
@@ -252,9 +260,10 @@ impl ContainerRuntime for FakeRuntime {
             .images
             .iter()
             .filter(|(tag, _)| tag.starts_with(ENV_IMAGE_PREFIX))
-            .map(|(tag, size_bytes)| EnvImage {
+            .map(|(tag, (size_bytes, own_bytes))| EnvImage {
                 tag: tag.clone(),
                 size_bytes: *size_bytes,
+                own_bytes: *own_bytes,
             })
             .collect())
     }
