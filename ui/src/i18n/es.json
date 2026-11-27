@@ -7,7 +7,59 @@
     "settings": "Ajustes"
   },
   "onboarding": {
-    "title": "Cuéntanos sobre ti"
+    "title": "Cuéntanos sobre ti",
+    "profileIntro": "Lo usaremos para adaptar las explicaciones a lo que ya sabes.",
+    "aiTitle": "Configura la IA",
+    "aiIntro": "Elige el proveedor de IA que generará el contenido. Puedes cambiarlo cuando quieras en Ajustes.",
+    "step": "Paso {{current}} de {{total}}",
+    "later": "Configurar más tarde"
+  },
+  "profile": {
+    "languages": "Lenguajes que conoces",
+    "languageName": "Lenguaje {{n}}",
+    "languageLevel": "Nivel del lenguaje {{n}}",
+    "removeLanguage": "Quitar lenguaje {{n}}",
+    "remove": "Quitar",
+    "addLanguage": "Añadir lenguaje",
+    "levels": {
+      "beginner": "Principiante",
+      "intermediate": "Intermedio",
+      "advanced": "Avanzado",
+      "expert": "Experto"
+    },
+    "years": "Años de experiencia programando",
+    "projectKinds": "¿Qué tipo de proyectos haces?",
+    "learningPreferences": "¿Cómo prefieres aprender?",
+    "notes": "Notas",
+    "optional": "Opcional",
+    "save": "Guardar perfil",
+    "errors": {
+      "noLanguages": "Indica al menos un lenguaje conocido.",
+      "emptyName": "El nombre del lenguaje no puede estar vacío.",
+      "years": "Los años de experiencia deben ser un número entero entre 0 y 255."
+    }
+  },
+  "aiSetup": {
+    "provider": "Proveedor",
+    "providers": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI o compatible",
+      "ollama": "Ollama (local)"
+    },
+    "apiKey": "API key",
+    "apiKeySaved": "Hay una API key guardada. Escribe otra solo si quieres sustituirla.",
+    "apiKeyMissing": "No hay ninguna API key guardada para este proveedor.",
+    "baseUrl": "URL base",
+    "advanced": "Avanzado",
+    "model": "Modelo",
+    "chooseModel": "Elige un modelo",
+    "loadModels": "Cargar modelos",
+    "noModels": "El proveedor no ha devuelto ningún modelo.",
+    "testConnection": "Probar conexión",
+    "testOk": "✓ Conexión correcta. Modelos disponibles: {{count}}.",
+    "testModelMissing": "⚠ Conexión correcta, pero el modelo {{model}} no aparece en la lista del proveedor.",
+    "testNoModel": "⚠ Conexión correcta, pero no has elegido ningún modelo.",
+    "save": "Guardar configuración de IA"
   },
   "home": {
     "title": "Inicio"

@@ -7,7 +7,59 @@
     "settings": "Settings"
   },
   "onboarding": {
-    "title": "Tell us about yourself"
+    "title": "Tell us about yourself",
+    "profileIntro": "We use it to tailor explanations to what you already know.",
+    "aiTitle": "Set up the AI",
+    "aiIntro": "Choose the AI provider that will generate the content. You can change it any time in Settings.",
+    "step": "Step {{current}} of {{total}}",
+    "later": "Set up later"
+  },
+  "profile": {
+    "languages": "Languages you know",
+    "languageName": "Language {{n}}",
+    "languageLevel": "Level of language {{n}}",
+    "removeLanguage": "Remove language {{n}}",
+    "remove": "Remove",
+    "addLanguage": "Add language",
+    "levels": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced",
+      "expert": "Expert"
+    },
+    "years": "Years of programming experience",
+    "projectKinds": "What kind of projects do you work on?",
+    "learningPreferences": "How do you prefer to learn?",
+    "notes": "Notes",
+    "optional": "Optional",
+    "save": "Save profile",
+    "errors": {
+      "noLanguages": "Add at least one language you know.",
+      "emptyName": "The language name cannot be empty.",
+      "years": "Years of experience must be a whole number between 0 and 255."
+    }
+  },
+  "aiSetup": {
+    "provider": "Provider",
+    "providers": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI or compatible",
+      "ollama": "Ollama (local)"
+    },
+    "apiKey": "API key",
+    "apiKeySaved": "An API key is saved. Type another one only if you want to replace it.",
+    "apiKeyMissing": "No API key is saved for this provider.",
+    "baseUrl": "Base URL",
+    "advanced": "Advanced",
+    "model": "Model",
+    "chooseModel": "Choose a model",
+    "loadModels": "Load models",
+    "noModels": "The provider returned no models.",
+    "testConnection": "Test connection",
+    "testOk": "✓ Connection works. Available models: {{count}}.",
+    "testModelMissing": "⚠ Connection works, but the model {{model}} is not in the provider's list.",
+    "testNoModel": "⚠ Connection works, but you have not chosen a model.",
+    "save": "Save AI settings"
   },
   "home": {
     "title": "Home"

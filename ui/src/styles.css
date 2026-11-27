@@ -16,6 +16,7 @@
   --color-error-bg: #fef3f2;
   --color-error-border: #fecdca;
   --color-success: #067647;
+  --color-warning: #b54708;
 
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, monospace;
@@ -46,6 +47,7 @@
     --color-error-bg: #2d1715;
     --color-error-border: #5c2420;
     --color-success: #47cd89;
+    --color-warning: #fdb022;
   }
 }
 
@@ -284,4 +286,32 @@ button:disabled {
 
 .success-message {
   color: var(--color-success);
+}
+
+.warning-message {
+  color: var(--color-warning);
+}
+
+/* --- Onboarding y ajustes --- */
+
+/* Fila de lenguaje del perfil: nombre, nivel y botón de quitar */
+.language-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.language-row .field:first-child {
+  flex: 1 1 12rem;
+}
+
+summary {
+  cursor: pointer;
+  margin-bottom: var(--space-2);
+}
+
+.onboarding__later {
+  margin-top: var(--space-4);
 }
