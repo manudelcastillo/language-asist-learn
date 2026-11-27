@@ -1,0 +1,238 @@
+//! Tipos comunes a todos los proveedores de IA y el contrato [`AiProvider`].
+
+pub mod json;
+pub mod sse;
+
+use std::error::Error as _;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::stream::BoxStream;
+use serde::{Deserialize, Serialize};
+
+use crate::settings::ProviderKind;
+
+/// Longitud máxima (en caracteres) del cuerpo de error HTTP que se conserva.
+const MAX_ERROR_BODY_CHARS: usize = 500;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub role: Role,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatRequest {
+    pub model: String,
+    pub system: Option<String>,
+    pub messages: Vec<ChatMessage>,
+    pub max_tokens: Option<u32>,
+    pub json_schema: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+impl std::ops::Add for Usage {
+    type Output = Usage;
+
+    fn add(self, other: Usage) -> Usage {
+        Usage {
+            input_tokens: self.input_tokens + other.input_tokens,
+            output_tokens: self.output_tokens + other.output_tokens,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatResponse {
+    pub text: String,
+    pub usage: Usage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamEvent {
+    TextDelta(String),
+    Done(Usage),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub id: String,
+    pub display_name: Option<String>,
+}
+
+/// Contrato común de los proveedores de IA (Anthropic, OpenAI, Ollama).
+#[async_trait]
+pub trait AiProvider: Send + Sync {
+    fn kind(&self) -> ProviderKind;
+
+    async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError>;
+
+    async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, AiError>;
+
+    async fn stream(
+        &self,
+        req: ChatRequest,
+    ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AiError {
+    #[error("la API key no es válida o no tiene permisos")]
+    Auth,
+    #[error("límite de peticiones alcanzado{}", retry_after_text(*retry_after_secs))]
+    RateLimited { retry_after_secs: Option<u64> },
+    #[error("error de red: {0}")]
+    Network(String),
+    #[error("la petición tardó demasiado")]
+    Timeout,
+    #[error("el modelo se negó a responder")]
+    Refusal,
+    #[error("respuesta no válida: {0}")]
+    InvalidResponse(String),
+    #[error("error HTTP {status}: {body}")]
+    Http { status: u16, body: String },
+}
+
+fn retry_after_text(retry_after_secs: Option<u64>) -> String {
+    match retry_after_secs {
+        Some(secs) => format!("; reintenta en {secs} s"),
+        None => String::new(),
+    }
+}
+
+impl AiError {
+    /// Sufijo estable del tipo de error (camelCase); `Error::kind` le antepone `ai.`.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            AiError::Auth => "auth",
+            AiError::RateLimited { .. } => "rateLimited",
+            AiError::Network(_) => "network",
+            AiError::Timeout => "timeout",
+            AiError::Refusal => "refusal",
+            AiError::InvalidResponse(_) => "invalidResponse",
+            AiError::Http { .. } => "http",
+        }
+    }
+}
+
+impl From<reqwest::Error> for AiError {
+    fn from(err: reqwest::Error) -> Self {
+        if err.is_timeout() {
+            return AiError::Timeout;
+        }
+        let url = err.url().map(|url| url.to_string());
+        let is_decode = err.is_decode();
+        let err = err.without_url();
+        // El Display de reqwest es genérico ("error sending request"); la causa
+        // útil (p. ej. "Connection refused") está en la cadena de `source`.
+        let mut message = err.to_string();
+        let mut source = err.source();
+        while let Some(cause) = source {
+            message.push_str(": ");
+            message.push_str(&cause.to_string());
+            source = cause.source();
+        }
+        if let Some(url) = url {
+            message.push_str(&format!(" ({url})"));
+        }
+        if is_decode {
+            AiError::InvalidResponse(message)
+        } else {
+            AiError::Network(message)
+        }
+    }
+}
+
+/// Mapea un estado HTTP no exitoso al error correspondiente.
+pub fn map_status(status: u16, body: String, retry_after: Option<u64>) -> AiError {
+    match status {
+        401 | 403 => AiError::Auth,
+        429 => AiError::RateLimited {
+            retry_after_secs: retry_after,
+        },
+        _ => AiError::Http {
+            status,
+            body: truncate_chars(body, MAX_ERROR_BODY_CHARS),
+        },
+    }
+}
+
+fn truncate_chars(mut text: String, max_chars: usize) -> String {
+    if let Some((byte_index, _)) = text.char_indices().nth(max_chars) {
+        text.truncate(byte_index);
+    }
+    text
+}
+
+/// Cliente HTTP compartido por todos los proveedores.
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(120))
+        .user_agent(concat!("language-asist-learn/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .expect("configuración estática del cliente HTTP válida")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn map_status_401_is_auth() {
+        assert!(matches!(map_status(401, "no".into(), None), AiError::Auth));
+        assert!(matches!(map_status(403, "no".into(), None), AiError::Auth));
+    }
+
+    #[test]
+    fn map_status_429_is_rate_limited() {
+        assert!(matches!(
+            map_status(429, String::new(), Some(7)),
+            AiError::RateLimited {
+                retry_after_secs: Some(7)
+            }
+        ));
+    }
+
+    #[test]
+    fn map_status_other_is_http_with_truncated_body() {
+        let body = "é".repeat(600);
+        match map_status(500, body, None) {
+            AiError::Http { status, body } => {
+                assert_eq!(status, 500);
+                assert_eq!(body.chars().count(), 500);
+            }
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn reqwest_connect_error_is_network_with_url() {
+        // Puerto 9 (discard) en loopback: nadie escucha, la conexión se rechaza.
+        let err = http_client()
+            .get("http://127.0.0.1:9/v1/models")
+            .send()
+            .await
+            .unwrap_err();
+        match AiError::from(err) {
+            AiError::Network(msg) => assert!(msg.contains("127.0.0.1:9"), "{msg}"),
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+}

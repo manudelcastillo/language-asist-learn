@@ -1,3 +1,4 @@
+use crate::ai::AiError;
 use crate::settings::ProviderKind;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
@@ -15,6 +16,8 @@ pub enum Error {
     SecretStoreUnavailable(String),
     #[error("falta la API key de {}", provider.id())]
     MissingApiKey { provider: ProviderKind },
+    #[error(transparent)]
+    Ai(#[from] AiError),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -47,6 +50,7 @@ impl Error {
             Error::InvalidInput(_) => "invalidInput",
             Error::SecretStoreUnavailable(_) => "secretStoreUnavailable",
             Error::MissingApiKey { .. } => "missingApiKey",
+            Error::Ai(ai) => return format!("ai.{}", ai.kind()),
         };
         kind.to_owned()
     }
@@ -70,5 +74,38 @@ mod tests {
     fn error_serializes_kind_and_message() {
         let value = serde_json::to_value(Error::NotFound("perfil".into())).unwrap();
         assert_eq!(value, json!({"kind": "notFound", "message": "no encontrado: perfil"}));
+    }
+
+    #[test]
+    fn error_kind_for_ai_auth() {
+        let value = serde_json::to_value(Error::from(AiError::Auth)).unwrap();
+        assert_eq!(value["kind"], "ai.auth");
+    }
+
+    #[test]
+    fn error_kind_for_every_ai_variant() {
+        let cases = [
+            (AiError::Auth, "ai.auth"),
+            (
+                AiError::RateLimited {
+                    retry_after_secs: None,
+                },
+                "ai.rateLimited",
+            ),
+            (AiError::Network("x".into()), "ai.network"),
+            (AiError::Timeout, "ai.timeout"),
+            (AiError::Refusal, "ai.refusal"),
+            (AiError::InvalidResponse("x".into()), "ai.invalidResponse"),
+            (
+                AiError::Http {
+                    status: 500,
+                    body: String::new(),
+                },
+                "ai.http",
+            ),
+        ];
+        for (ai, kind) in cases {
+            assert_eq!(serde_json::to_value(Error::from(ai)).unwrap()["kind"], kind);
+        }
     }
 }

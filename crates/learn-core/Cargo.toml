@@ -7,8 +7,11 @@ edition.workspace = true
 name = "learn_core"
 
 [dependencies]
+async-trait = "0.1.92"
 directories = "6.0.0"
+futures = "0.3.34"
 keyring = { version = "3.6.3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "stream"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
 serde = { version = "1", features = ["derive"] }
@@ -25,3 +28,4 @@ test-util = []
 learn-core = { path = ".", features = ["test-util"] }
 serde_json = "1"
 tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
