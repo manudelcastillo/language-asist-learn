@@ -6,6 +6,7 @@ pub mod json;
 pub mod ollama;
 pub mod openai;
 pub mod sse;
+pub mod tools;
 
 use std::error::Error as _;
 use std::time::Duration;
@@ -16,6 +17,8 @@ use reqwest::header::RETRY_AFTER;
 use serde::{Deserialize, Serialize};
 
 use crate::settings::ProviderKind;
+
+pub use tools::{AgentMessage, ToolCall, ToolRequest, ToolResponse, ToolResult, ToolSpec};
 
 /// Longitud máxima (en caracteres) del cuerpo de error HTTP que se conserva.
 const MAX_ERROR_BODY_CHARS: usize = 500;
@@ -47,8 +50,20 @@ pub struct ChatRequest {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
+    /// Tokens de entrada a precio normal (incluye los que se escriben en caché).
     pub input_tokens: u64,
+    /// Tokens de entrada leídos de la caché de prompts.
+    #[serde(default)]
+    pub cached_input_tokens: u64,
     pub output_tokens: u64,
+}
+
+impl Usage {
+    /// Entrada equivalente para los topes: la normal más una décima parte de
+    /// la leída de caché.
+    pub fn equivalent_input(&self) -> u64 {
+        self.input_tokens + self.cached_input_tokens / 10
+    }
 }
 
 impl std::ops::Add for Usage {
@@ -57,6 +72,7 @@ impl std::ops::Add for Usage {
     fn add(self, other: Usage) -> Usage {
         Usage {
             input_tokens: self.input_tokens + other.input_tokens,
+            cached_input_tokens: self.cached_input_tokens + other.cached_input_tokens,
             output_tokens: self.output_tokens + other.output_tokens,
         }
     }
@@ -94,6 +110,10 @@ pub trait AiProvider: Send + Sync {
         &self,
         req: ChatRequest,
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError>;
+
+    /// Un turno con herramientas: el modelo responde con texto, con llamadas a
+    /// herramientas o con ambos. Sin streaming.
+    async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -112,6 +132,8 @@ pub enum AiError {
     InvalidResponse(String),
     #[error("error HTTP {status}: {body}")]
     Http { status: u16, body: String },
+    #[error("este proveedor no admite llamadas a herramientas")]
+    ToolsUnsupported,
 }
 
 fn retry_after_text(retry_after_secs: Option<u64>) -> String {
@@ -132,6 +154,7 @@ impl AiError {
             AiError::Refusal => "refusal",
             AiError::InvalidResponse(_) => "invalidResponse",
             AiError::Http { .. } => "http",
+            AiError::ToolsUnsupported => "toolsUnsupported",
         }
     }
 }

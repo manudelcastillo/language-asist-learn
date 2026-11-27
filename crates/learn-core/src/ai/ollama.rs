@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role, StreamEvent,
-    Usage, check_status,
+    ToolRequest, ToolResponse, Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -90,6 +90,11 @@ impl AiProvider for OllamaProvider {
         let response = check_status(self.chat_request(&body).send().await?).await?;
         Ok(stream_events(response))
     }
+
+    /// Pendiente: las llamadas a herramientas llegan en un task posterior.
+    async fn complete_with_tools(&self, _req: ToolRequest) -> Result<ToolResponse, AiError> {
+        Err(AiError::ToolsUnsupported)
+    }
 }
 
 // --- Petición ---
@@ -157,6 +162,7 @@ impl ChatLine {
     fn usage(&self) -> Usage {
         Usage {
             input_tokens: self.prompt_eval_count.unwrap_or(0),
+            cached_input_tokens: 0,
             output_tokens: self.eval_count.unwrap_or(0),
         }
     }

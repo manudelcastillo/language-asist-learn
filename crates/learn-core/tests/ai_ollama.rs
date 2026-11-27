@@ -57,6 +57,7 @@ async fn complete_parses_message() {
         response.usage,
         Usage {
             input_tokens: 5,
+            cached_input_tokens: 0,
             output_tokens: 2
         }
     );
@@ -213,6 +214,7 @@ async fn stream_deltas_then_done() {
             delta("la"),
             Ok(StreamEvent::Done(Usage {
                 input_tokens: 4,
+                cached_input_tokens: 0,
                 output_tokens: 3
             })),
         ]
@@ -330,6 +332,7 @@ async fn stream_ndjson_split_lines() {
             delta("á"),
             Ok(StreamEvent::Done(Usage {
                 input_tokens: 0,
+                cached_input_tokens: 0,
                 output_tokens: 2
             })),
         ]

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::sse::{SseEvent, SseParser};
 use super::{
     AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role, StreamEvent,
-    Usage, check_status,
+    ToolRequest, ToolResponse, Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -104,6 +104,11 @@ impl AiProvider for OpenAiProvider {
         // puede durar más que REQUEST_TIMEOUT.
         let response = check_status(self.completions_request(&body).send().await?).await?;
         Ok(stream_events(response))
+    }
+
+    /// Pendiente: las llamadas a herramientas llegan en un task posterior.
+    async fn complete_with_tools(&self, _req: ToolRequest) -> Result<ToolResponse, AiError> {
+        Err(AiError::ToolsUnsupported)
     }
 }
 
@@ -213,6 +218,7 @@ impl From<WireUsage> for Usage {
     fn from(usage: WireUsage) -> Self {
         Usage {
             input_tokens: usage.prompt_tokens,
+            cached_input_tokens: 0,
             output_tokens: usage.completion_tokens,
         }
     }

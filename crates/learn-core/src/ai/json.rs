@@ -65,7 +65,9 @@ fn strip_code_fences(text: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::{ChatMessage, ChatResponse, ModelInfo, Role, StreamEvent};
+    use crate::ai::{
+        ChatMessage, ChatResponse, ModelInfo, Role, StreamEvent, ToolRequest, ToolResponse,
+    };
     use crate::settings::ProviderKind;
     use async_trait::async_trait;
     use futures::stream::BoxStream;
@@ -115,6 +117,7 @@ mod tests {
                 text,
                 usage: Usage {
                     input_tokens: 10,
+                    cached_input_tokens: 0,
                     output_tokens: 5,
                 },
             })
@@ -124,6 +127,10 @@ mod tests {
             &self,
             _req: ChatRequest,
         ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
+            unimplemented!("no se usa en estos tests")
+        }
+
+        async fn complete_with_tools(&self, _req: ToolRequest) -> Result<ToolResponse, AiError> {
             unimplemented!("no se usa en estos tests")
         }
     }
@@ -185,6 +192,7 @@ mod tests {
             usage,
             Usage {
                 input_tokens: 20,
+                cached_input_tokens: 0,
                 output_tokens: 10
             }
         );

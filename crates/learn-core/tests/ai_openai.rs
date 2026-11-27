@@ -62,6 +62,7 @@ async fn complete_bearer_and_text() {
         response.usage,
         Usage {
             input_tokens: 5,
+            cached_input_tokens: 0,
             output_tokens: 2
         }
     );
@@ -161,6 +162,7 @@ async fn complete_with_partial_usage_fills_missing_with_zero() {
         response.usage,
         Usage {
             input_tokens: 5,
+            cached_input_tokens: 0,
             output_tokens: 0
         }
     );
@@ -189,6 +191,7 @@ data: [DONE]\n\n";
         events.last().unwrap().as_ref().unwrap(),
         &StreamEvent::Done(Usage {
             input_tokens: 0,
+            cached_input_tokens: 0,
             output_tokens: 2
         })
     );
@@ -331,6 +334,7 @@ data: [DONE]
             Ok(StreamEvent::TextDelta("la".into())),
             Ok(StreamEvent::Done(Usage {
                 input_tokens: 5,
+                cached_input_tokens: 0,
                 output_tokens: 2
             })),
         ]

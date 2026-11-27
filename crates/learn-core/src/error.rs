@@ -106,9 +106,16 @@ mod tests {
                 },
                 "ai.http",
             ),
+            (AiError::ToolsUnsupported, "ai.toolsUnsupported"),
         ];
         for (ai, kind) in cases {
             assert_eq!(serde_json::to_value(Error::from(ai)).unwrap()["kind"], kind);
         }
+    }
+
+    #[test]
+    fn error_kind_tools_unsupported() {
+        let value = serde_json::to_value(Error::from(AiError::ToolsUnsupported)).unwrap();
+        assert_eq!(value["kind"], "ai.toolsUnsupported");
     }
 }

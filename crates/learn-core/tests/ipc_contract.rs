@@ -2,7 +2,7 @@
 //! `ui/src/api/types.ts`. Si este test falla, hay que cambiar también la UI.
 
 use learn_core::ConnectionReport;
-use learn_core::ai::ModelInfo;
+use learn_core::ai::{ModelInfo, Usage};
 use learn_core::profile::{KnownLanguage, LearnerProfile, LearnerProfileInput, Level};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind, UiLanguage};
 use serde_json::json;
@@ -121,5 +121,28 @@ fn connection_report_and_model_info_keys_match_ui_types() {
             {"id": "m-1", "displayName": "Modelo 1"},
             {"id": "m-2", "displayName": null}
         ])
+    );
+}
+
+#[test]
+fn usage_keys_match_ui_types() {
+    let usage = Usage {
+        input_tokens: 1,
+        cached_input_tokens: 2,
+        output_tokens: 3,
+    };
+    assert_eq!(
+        serde_json::to_value(usage).unwrap(),
+        json!({"inputTokens": 1, "cachedInputTokens": 2, "outputTokens": 3})
+    );
+    // Los usos guardados antes de existir la caché siguen leyéndose.
+    let old: Usage = serde_json::from_value(json!({"inputTokens": 4, "outputTokens": 5})).unwrap();
+    assert_eq!(
+        old,
+        Usage {
+            input_tokens: 4,
+            cached_input_tokens: 0,
+            output_tokens: 5,
+        }
     );
 }

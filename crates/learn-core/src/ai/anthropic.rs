@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role, StreamEvent,
-    Usage, check_status,
+    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role,
+    StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -44,7 +44,7 @@ impl AnthropicProvider {
             .header("anthropic-version", API_VERSION)
     }
 
-    fn messages_request(&self, body: &MessagesBody<'_>) -> RequestBuilder {
+    fn messages_request(&self, body: &impl Serialize) -> RequestBuilder {
         self.request(Method::POST, "/v1/messages").json(body)
     }
 }
@@ -88,15 +88,12 @@ impl AiProvider for AnthropicProvider {
             .into_iter()
             .filter_map(|block| match block {
                 ContentBlock::Text { text } => Some(text),
-                ContentBlock::Other => None,
+                ContentBlock::ToolUse { .. } | ContentBlock::Other => None,
             })
             .collect();
         Ok(ChatResponse {
             text,
-            usage: Usage {
-                input_tokens: message.usage.input_tokens,
-                output_tokens: message.usage.output_tokens,
-            },
+            usage: message.usage.into(),
         })
     }
 
@@ -109,6 +106,40 @@ impl AiProvider for AnthropicProvider {
         // puede durar más que REQUEST_TIMEOUT.
         let response = check_status(self.messages_request(&body).send().await?).await?;
         Ok(stream_events(response))
+    }
+
+    async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError> {
+        let body = ToolsBody::new(&req);
+        let response = self
+            .messages_request(&body)
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        // El contenido se conserva sin tipar para reenviarlo tal cual (`raw`).
+        let message: MessagesResponse<serde_json::Value> = parse_json(response).await?;
+        if message.stop_reason.as_deref() == Some(STOP_REASON_REFUSAL) {
+            return Err(AiError::Refusal);
+        }
+        let mut text = String::new();
+        let mut tool_calls = Vec::new();
+        for block in &message.content {
+            let block = ContentBlock::deserialize(block).map_err(|err| {
+                AiError::InvalidResponse(format!("bloque de contenido no válido: {err}"))
+            })?;
+            match block {
+                ContentBlock::Text { text: part } => text.push_str(&part),
+                ContentBlock::ToolUse { id, name, input } => {
+                    tool_calls.push(ToolCall { id, name, input });
+                }
+                ContentBlock::Other => {}
+            }
+        }
+        Ok(ToolResponse {
+            text,
+            tool_calls,
+            raw: Some(serde_json::Value::Array(message.content)),
+            usage: message.usage.into(),
+        })
     }
 }
 
@@ -179,11 +210,142 @@ impl<'a> MessagesBody<'a> {
     }
 }
 
+// --- Petición con herramientas ---
+
+#[derive(Serialize)]
+struct ToolsBody<'a> {
+    model: &'a str,
+    max_tokens: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<&'a str>,
+    messages: Vec<ToolsMessage<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<WireTool<'a>>,
+    /// Caché de prompts automática: el punto de corte avanza con el historial.
+    cache_control: CacheControl,
+}
+
+#[derive(Serialize)]
+struct WireTool<'a> {
+    name: &'a str,
+    description: &'a str,
+    input_schema: &'a serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct CacheControl {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct ToolsMessage<'a> {
+    role: &'static str,
+    content: ToolsContent<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ToolsContent<'a> {
+    Text(&'a str),
+    /// Contenido de un turno del asistente tal como llegó del API.
+    Raw(&'a serde_json::Value),
+    Blocks(Vec<OutBlock<'a>>),
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum OutBlock<'a> {
+    Text {
+        text: &'a str,
+    },
+    ToolUse {
+        id: &'a str,
+        name: &'a str,
+        input: &'a serde_json::Value,
+    },
+    ToolResult {
+        tool_use_id: &'a str,
+        content: &'a str,
+        is_error: bool,
+    },
+}
+
+impl<'a> ToolsBody<'a> {
+    /// Sin `tool_choice` (automático: los modelos actuales rechazan forzar
+    /// herramienta), sin `thinking` ni `temperature`.
+    fn new(req: &'a ToolRequest) -> Self {
+        Self {
+            model: &req.model,
+            max_tokens: req.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS),
+            system: req.system.as_deref(),
+            messages: req.messages.iter().map(ToolsMessage::from).collect(),
+            tools: req
+                .tools
+                .iter()
+                .map(|tool| WireTool {
+                    name: &tool.name,
+                    description: &tool.description,
+                    input_schema: &tool.input_schema,
+                })
+                .collect(),
+            cache_control: CacheControl { kind: "ephemeral" },
+        }
+    }
+}
+
+impl<'a> From<&'a AgentMessage> for ToolsMessage<'a> {
+    fn from(message: &'a AgentMessage) -> Self {
+        match message {
+            AgentMessage::User(text) => ToolsMessage {
+                role: "user",
+                content: ToolsContent::Text(text),
+            },
+            // El turno se reenvía sin tocar (incluidos los bloques `thinking`);
+            // solo se reconstruye si no hay contenido original.
+            AgentMessage::Assistant { raw: Some(raw), .. } => ToolsMessage {
+                role: "assistant",
+                content: ToolsContent::Raw(raw),
+            },
+            AgentMessage::Assistant {
+                text,
+                tool_calls,
+                raw: None,
+            } => {
+                let text_block = (!text.is_empty()).then(|| OutBlock::Text { text });
+                let calls = tool_calls.iter().map(|call| OutBlock::ToolUse {
+                    id: &call.id,
+                    name: &call.name,
+                    input: &call.input,
+                });
+                ToolsMessage {
+                    role: "assistant",
+                    content: ToolsContent::Blocks(text_block.into_iter().chain(calls).collect()),
+                }
+            }
+            // Todos los resultados de un turno van en un único mensaje `user`.
+            AgentMessage::ToolResults(results) => ToolsMessage {
+                role: "user",
+                content: ToolsContent::Blocks(
+                    results
+                        .iter()
+                        .map(|result| OutBlock::ToolResult {
+                            tool_use_id: &result.call_id,
+                            content: &result.content,
+                            is_error: result.is_error,
+                        })
+                        .collect(),
+                ),
+            },
+        }
+    }
+}
+
 // --- Respuesta sin streaming ---
 
 #[derive(Deserialize)]
-struct MessagesResponse {
-    content: Vec<ContentBlock>,
+struct MessagesResponse<C = ContentBlock> {
+    content: Vec<C>,
     stop_reason: Option<String>,
     usage: WireUsage,
 }
@@ -193,15 +355,50 @@ struct MessagesResponse {
 enum ContentBlock {
     #[serde(rename = "text")]
     Text { text: String },
-    /// `thinking` y cualquier otro bloque que no sea texto.
+    #[serde(rename = "tool_use")]
+    ToolUse {
+        id: String,
+        name: String,
+        input: serde_json::Value,
+    },
+    /// `thinking` y cualquier otro bloque.
     #[serde(other)]
     Other,
 }
 
+/// Uso de entrada tal como lo informa el API: `input_tokens` es solo la parte
+/// no cacheada; la escrita y la leída de caché vienen aparte.
+#[derive(Deserialize)]
+struct WireInputUsage {
+    input_tokens: u64,
+    #[serde(default)]
+    cache_creation_input_tokens: u64,
+    #[serde(default)]
+    cache_read_input_tokens: u64,
+}
+
+impl WireInputUsage {
+    /// La escritura en caché cuenta como entrada normal; la lectura, aparte.
+    fn into_usage(self, output_tokens: u64) -> Usage {
+        Usage {
+            input_tokens: self.input_tokens + self.cache_creation_input_tokens,
+            cached_input_tokens: self.cache_read_input_tokens,
+            output_tokens,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct WireUsage {
-    input_tokens: u64,
+    #[serde(flatten)]
+    input: WireInputUsage,
     output_tokens: u64,
+}
+
+impl From<WireUsage> for Usage {
+    fn from(usage: WireUsage) -> Self {
+        usage.input.into_usage(usage.output_tokens)
+    }
 }
 
 #[derive(Deserialize)]
@@ -282,7 +479,7 @@ impl EventDecoder {
         match event.event.as_deref() {
             Some("message_start") => {
                 let data: MessageStart = parse_event(&event.data)?;
-                self.usage.input_tokens = data.message.usage.input_tokens;
+                self.usage = data.message.usage.into_usage(self.usage.output_tokens);
                 Ok(None)
             }
             Some("content_block_delta") => {
@@ -323,12 +520,7 @@ struct MessageStart {
 
 #[derive(Deserialize)]
 struct MessageStartMessage {
-    usage: InputUsage,
-}
-
-#[derive(Deserialize)]
-struct InputUsage {
-    input_tokens: u64,
+    usage: WireInputUsage,
 }
 
 #[derive(Deserialize)]
