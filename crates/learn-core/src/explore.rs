@@ -34,6 +34,7 @@ const ACTIVITY_PATTERN_MAX_CHARS: usize = 60;
 const INVALID_FINISH: &str =
     "invalid arguments: the input of `finish` must be a JSON object matching its schema";
 
+const LIMIT_REACHED_RESULT: &str = "limit reached; call `finish` now";
 const NUDGE: &str = "You did not call `finish`. Call `finish` now with your final answer.";
 const LIMIT_REACHED: &str = "The exploration limit has been reached. Do not request more \
      files: call `finish` now with your final answer based on what you have seen.";
@@ -248,10 +249,17 @@ pub async fn explore(
             return Err(ExploreError::NoResult);
         }
 
+        // Los topes se miran antes de cada llamada: un turno con muchas
+        // llamadas en paralelo no puede pasarse de ellos. Las que quedan
+        // tras el tope se responden con error sin ejecutarse.
         let mut results = Vec::with_capacity(calls.len());
         for call in &calls {
             if cancel.is_cancelled() {
                 return Err(ExploreError::Cancelled);
+            }
+            if limit_reached(&state, usage, &limits) {
+                results.push(error_result(call, LIMIT_REACHED_RESULT));
+                continue;
             }
             let (result, activity) = state.run(fs, call);
             results.push(result);
@@ -288,6 +296,11 @@ fn finish_only_result(call: &ToolCall) -> ToolResult {
     } else {
         "only `finish` is available now"
     };
+    error_result(call, content)
+}
+
+/// Un resultado de error para una llamada que no se ejecuta.
+fn error_result(call: &ToolCall, content: &str) -> ToolResult {
     ToolResult {
         call_id: call.id.clone(),
         name: call.name.clone(),

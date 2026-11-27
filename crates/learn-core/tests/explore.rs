@@ -90,6 +90,15 @@ fn last_results(req: &ToolRequest) -> &[ToolResult] {
         .expect("sin ToolResults")
 }
 
+/// Como [`calls`], con identificadores generados.
+fn owned_calls(list: &[(String, &str, Value)]) -> Result<learn_core::ai::ToolResponse, AiError> {
+    let borrowed: Vec<(&str, &str, Value)> = list
+        .iter()
+        .map(|(id, name, input)| (id.as_str(), *name, input.clone()))
+        .collect();
+    calls(&borrowed)
+}
+
 fn finish(id: &str) -> Result<learn_core::ai::ToolResponse, AiError> {
     call(id, "finish", json!({"technologies": ["rust"]}))
 }
@@ -428,7 +437,7 @@ async fn step_cap_asks_for_finish_keeping_the_tools() {
 }
 
 #[tokio::test]
-async fn turn_over_step_budget_runs_every_call_then_caps() {
+async fn turn_over_step_budget_runs_calls_up_to_the_cap() {
     let (_tmp, fs) = repo();
     let provider = ScriptedToolProvider::new(vec![
         calls(&[
@@ -444,9 +453,12 @@ async fn turn_over_step_budget_runs_every_call_then_caps() {
     };
     let (result, progress) = run(&provider, &fs, limits).await;
     result.unwrap();
-    assert_eq!(progress.last().unwrap().steps, 3);
+    assert_eq!(progress.last().unwrap().steps, 2);
     let requests = provider.requests();
-    assert_eq!(last_results(&requests[1]).len(), 3);
+    let results = last_results(&requests[1]);
+    assert_eq!(results.len(), 3);
+    assert!(!results[0].is_error && !results[1].is_error);
+    assert!(results[2].is_error);
     assert_eq!(tool_names(&requests[1]), ALL_TOOLS);
     assert!(ends_with_limit_notice(&requests[1]));
 }
@@ -830,4 +842,62 @@ async fn tools_and_system_never_change_during_a_capped_run() {
     }
     assert_eq!(tool_names(&requests[2]), ALL_TOOLS);
     assert!(ends_with_limit_notice(&requests[2]));
+}
+
+#[tokio::test]
+async fn parallel_calls_stop_at_the_step_cap() {
+    let (_tmp, fs) = repo();
+    let first: Vec<(String, &str, Value)> = (0..29)
+        .map(|i| (format!("l{i}"), "list_dir", json!({})))
+        .collect();
+    let second: Vec<(String, &str, Value)> = (0..40)
+        .map(|i| (format!("r{i}"), "read_file", json!({"path": "README.md"})))
+        .collect();
+    let provider =
+        ScriptedToolProvider::new(vec![owned_calls(&first), owned_calls(&second), finish("z")]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.files_read, ["README.md"]);
+    assert_eq!(progress.len(), 30);
+    assert!(progress.iter().all(|p| p.steps <= p.max_steps));
+    assert_eq!(progress.last().unwrap().steps, 30);
+    let requests = provider.requests();
+    let results = last_results(&requests[2]);
+    assert_eq!(results.len(), 40);
+    let ids: Vec<String> = results.iter().map(|r| r.call_id.clone()).collect();
+    let expected: Vec<String> = (0..40).map(|i| format!("r{i}")).collect();
+    assert_eq!(ids, expected);
+    assert!(!results[0].is_error);
+    for skipped in &results[1..] {
+        assert!(skipped.is_error);
+        assert_eq!(skipped.content, "limit reached; call `finish` now");
+    }
+    assert!(ends_with_limit_notice(&requests[2]));
+}
+
+#[tokio::test]
+async fn parallel_calls_stop_at_the_byte_cap() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        calls(&[
+            ("a", "read_file", json!({"path": "src/main.rs"})),
+            ("b", "read_file", json!({"path": "src/lib.rs"})),
+            ("c", "search", json!({"pattern": "hola"})),
+        ]),
+        finish("z"),
+    ]);
+    let limits = ExploreLimits {
+        max_bytes: 10,
+        ..limits()
+    };
+    let (result, progress) = run(&provider, &fs, limits).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.files_read, ["src/main.rs"]);
+    assert_eq!(progress.len(), 1);
+    let results = last_results(&provider.requests()[1]).to_vec();
+    assert_eq!(results.len(), 3);
+    assert!(!results[0].is_error);
+    // Se pasa del tope como mucho en un resultado.
+    assert_eq!(progress[0].bytes_read, results[0].content.len() as u64);
+    assert!(results[1].is_error && results[2].is_error);
 }
