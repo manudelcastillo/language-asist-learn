@@ -5,7 +5,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use learn_core::ai::ollama::OllamaProvider;
 use learn_core::ai::{
-    AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent, Usage, http_client,
+    AgentMessage, AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent,
+    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_client,
 };
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
@@ -337,4 +338,280 @@ async fn stream_ndjson_split_lines() {
             })),
         ]
     );
+}
+
+// --- Herramientas ---
+
+fn tool_request(messages: Vec<AgentMessage>) -> ToolRequest {
+    ToolRequest {
+        model: "llama3".into(),
+        system: Some("Explora el repo.".into()),
+        messages,
+        tools: vec![ToolSpec {
+            name: "read_file".into(),
+            description: "Lee un archivo".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"]
+            }),
+        }],
+        max_tokens: None,
+        context_tokens: Some(32_768),
+    }
+}
+
+fn tool_text_response() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "message": {"role": "assistant", "content": "Listo"},
+        "done": true,
+        "prompt_eval_count": 5,
+        "eval_count": 2
+    }))
+}
+
+async fn mount_chat(server: &MockServer, response: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path("/api/chat"))
+        .respond_with(response)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn tools_request_sets_num_ctx() {
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.text, "Listo");
+    assert_eq!(response.raw, None);
+    assert_eq!(
+        response.usage,
+        Usage {
+            input_tokens: 5,
+            cached_input_tokens: 0,
+            output_tokens: 2
+        }
+    );
+    let body = received_body(&server).await;
+    assert_eq!(body["model"], "llama3");
+    assert_eq!(body["stream"], false);
+    assert_eq!(body["options"], json!({"num_ctx": 32768}));
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "system", "content": "Explora el repo."},
+            {"role": "user", "content": "Hola"}
+        ])
+    );
+    assert_eq!(
+        body["tools"],
+        json!([{
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "description": "Lee un archivo",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": ["path"]
+                }
+            }
+        }])
+    );
+}
+
+#[tokio::test]
+async fn tools_response_generates_ids() {
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(200).set_body_json(json!({
+            "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"function": {"name": "read_file", "arguments": {"path": "a.rs"}}},
+                    {"function": {"name": "list_dir", "arguments": {"path": "."}}}
+                ]
+            },
+            "done": true
+        })),
+    )
+    .await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        response.tool_calls,
+        vec![
+            ToolCall {
+                id: "call_0".into(),
+                name: "read_file".into(),
+                input: json!({"path": "a.rs"})
+            },
+            ToolCall {
+                id: "call_1".into(),
+                name: "list_dir".into(),
+                input: json!({"path": "."})
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn tool_results_use_tool_name() {
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+
+    let call = |id: &str| ToolCall {
+        id: id.into(),
+        name: "read_file".into(),
+        input: json!({"path": "a.rs"}),
+    };
+    let messages = vec![
+        AgentMessage::User("Hola".into()),
+        AgentMessage::Assistant {
+            text: "Miro.".into(),
+            tool_calls: vec![call("call_0"), call("call_1")],
+            raw: Some(json!({"ignorado": true})),
+        },
+        AgentMessage::ToolResults(vec![
+            ToolResult {
+                call_id: "call_0".into(),
+                name: "read_file".into(),
+                content: "fn main() {}".into(),
+                is_error: false,
+            },
+            ToolResult {
+                call_id: "call_1".into(),
+                name: "read_file".into(),
+                content: "fuera del repo".into(),
+                is_error: true,
+            },
+        ]),
+        AgentMessage::Assistant {
+            text: "Hecho".into(),
+            tool_calls: vec![],
+            raw: None,
+        },
+    ];
+    provider(&server)
+        .complete_with_tools(tool_request(messages))
+        .await
+        .unwrap();
+
+    let body = received_body(&server).await;
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "system", "content": "Explora el repo."},
+            {"role": "user", "content": "Hola"},
+            {
+                "role": "assistant",
+                "content": "Miro.",
+                "tool_calls": [
+                    {"function": {"name": "read_file", "arguments": {"path": "a.rs"}}},
+                    {"function": {"name": "read_file", "arguments": {"path": "a.rs"}}}
+                ]
+            },
+            {"role": "tool", "tool_name": "read_file", "content": "fn main() {}"},
+            {"role": "tool", "tool_name": "read_file", "content": "ERROR: fuera del repo"},
+            {"role": "assistant", "content": "Hecho"}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn does_not_support_tools_is_tools_unsupported() {
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(400).set_body_json(
+            json!({"error": "registry.ollama.ai/library/gemma does not support tools"}),
+        ),
+    )
+    .await;
+    let err = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap_err();
+    assert_eq!(err, AiError::ToolsUnsupported);
+
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({"error": "bad request"})),
+    )
+    .await;
+    let err = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AiError::Http { status: 400, .. }), "{err:?}");
+}
+
+#[tokio::test]
+async fn max_tokens_becomes_num_predict() {
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    let mut req = request();
+    req.max_tokens = Some(300);
+    provider(&server).complete(req).await.unwrap();
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_predict": 300})
+    );
+
+    // Sin `max_tokens`, `options` se omite.
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    provider(&server).complete(request()).await.unwrap();
+    assert!(received_body(&server).await.get("options").is_none());
+
+    // También en streaming.
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(200).set_body_string("{\"done\":true}\n"),
+    )
+    .await;
+    let mut req = request();
+    req.max_tokens = Some(300);
+    let _: Vec<_> = provider(&server).stream(req).await.unwrap().collect().await;
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_predict": 300})
+    );
+
+    // Con herramientas, junto a `num_ctx`.
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    let mut req = tool_request(vec![AgentMessage::User("Hola".into())]);
+    req.max_tokens = Some(300);
+    provider(&server).complete_with_tools(req).await.unwrap();
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_ctx": 32768, "num_predict": 300})
+    );
+}
+
+#[tokio::test]
+async fn complete_error_field_on_200_is_invalid_response() {
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(200).set_body_json(json!({"error": "model runner crashed"})),
+    )
+    .await;
+    let err = provider(&server).complete(request()).await.unwrap_err();
+    assert_eq!(err, AiError::InvalidResponse("model runner crashed".into()));
 }
