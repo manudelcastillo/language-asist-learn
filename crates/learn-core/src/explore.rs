@@ -37,6 +37,8 @@ const INVALID_FINISH: &str =
 
 const TRUNCATED: &str = "your output was cut off by the output token limit, so this call \
      was not run; retry more concisely";
+const TRUNCATED_TEXT: &str = "Your answer was cut off by the output token limit. Keep it \
+     shorter: use the tools to explore, then call `finish` with a concise answer.";
 /// Turnos cortados seguidos tras los que se abandona la exploración.
 const MAX_TRUNCATED_IN_A_ROW: u32 = 3;
 const LIMIT_REACHED_RESULT: &str = "limit reached; call `finish` now";
@@ -258,12 +260,17 @@ pub async fn explore(
 
         // Un turno cortado por el tope de salida puede traer llamadas
         // incompletas: no se ejecutan (tampoco un `finish`) y se pide
-        // repetir. Tras varios cortes seguidos se abandona: sin uso
-        // informado, nada más lo para.
-        if truncated && !calls.is_empty() {
+        // repetir. Un texto cortado tampoco cuenta como respuesta ni como
+        // señal de que el modelo no sabe usar herramientas. Tras varios
+        // cortes seguidos se abandona: sin uso informado, nada más lo para.
+        if truncated {
             truncated_in_a_row += 1;
-            let results = calls.iter().map(|c| error_result(c, TRUNCATED)).collect();
-            messages.push(AgentMessage::ToolResults(results));
+            if calls.is_empty() {
+                messages.push(AgentMessage::User(TRUNCATED_TEXT.to_owned()));
+            } else {
+                let results = calls.iter().map(|c| error_result(c, TRUNCATED)).collect();
+                messages.push(AgentMessage::ToolResults(results));
+            }
             if capped || truncated_in_a_row >= MAX_TRUNCATED_IN_A_ROW {
                 return Err(ExploreError::new(ExploreErrorKind::NoResult, usage));
             }
@@ -280,8 +287,7 @@ pub async fn explore(
         }
 
         if calls.is_empty() {
-            // Un JSON en un texto cortado no es la respuesta completa.
-            if let Some(result) = json_object(&text).filter(|_| !truncated) {
+            if let Some(result) = json_object(&text) {
                 return Ok(state.outcome(result, usage));
             }
             // Sin ninguna herramienta usada aún: se le recuerda una vez que

@@ -1097,3 +1097,37 @@ async fn truncated_count_resets_after_a_complete_turn() {
     assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
     assert_eq!(provider.requests().len(), 6);
 }
+
+#[tokio::test]
+async fn truncated_text_first_turns_are_not_tools_unsupported() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        truncated(text("Una explicación muy larga que se corta")),
+        truncated(text("Otra explicación larga que también se")),
+        call("a", "list_dir", json!({})),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
+    let requests = provider.requests();
+    match requests[1].messages.last() {
+        Some(AgentMessage::User(m)) => {
+            assert!(m.contains("cut off") && m.contains("tools"), "{m}")
+        }
+        other => panic!("inesperado: {other:?}"),
+    }
+
+    // Tras un texto cortado, el recordatorio de usar herramientas sigue
+    // disponible: hacen falta dos turnos de texto completos.
+    let provider = ScriptedToolProvider::new(vec![
+        truncated(text("Larga y cortada")),
+        text("No puedo usar herramientas."),
+        text("De verdad que no."),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::ToolsUnsupported)
+    ));
+    assert_eq!(provider.requests().len(), 3);
+}
