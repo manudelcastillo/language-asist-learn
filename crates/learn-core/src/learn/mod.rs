@@ -1,0 +1,125 @@
+//! Casos de uso de "Aprender" que combinan permiso del repo, acceso
+//! confinado, exploración con IA, registro de operaciones y persistencia.
+//! La fachada [`crate::App`] solo reparte sus piezas a estas funciones.
+//!
+//! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
+//! [`detect`] (tecnologías del repo) y [`plan`] (planes de estudio).
+
+mod detect;
+mod plan;
+
+use std::future::Future;
+
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use crate::ai::AiProvider;
+use crate::ai::factory::build_provider;
+use crate::ops::{Operation, OperationStatus, Operations};
+use crate::profile::ProfileRepo;
+use crate::repos::{Repo, RepoRepo};
+use crate::secrets::SecretStore;
+use crate::settings::{SettingsRepo, UiLanguage};
+use crate::store::Store;
+use crate::{Error, Result};
+
+pub(crate) use detect::{prepare_detection, run_detection};
+pub(crate) use plan::{
+    PlanStart, create_direct_plan, prepare_learning, prepare_reexploration, regenerate_plan,
+    run_focused_plan, run_reexploration,
+};
+
+/// Lo que se usa en el bloque de perfil si el usuario aún no tiene perfil.
+const NO_PROFILE: &str = "(no profile yet)";
+
+/// Lo necesario para pedir algo a la IA con los ajustes vigentes.
+pub(crate) struct AiContext {
+    provider: Box<dyn AiProvider>,
+    model: String,
+    /// Idioma de contenido efectivo.
+    lang: UiLanguage,
+    /// Bloque de perfil del aprendiz para los prompts.
+    profile: String,
+}
+
+/// Comprueba el modelo, el proveedor y su key, y lee el idioma y el perfil.
+fn ai_context(
+    store: &Store,
+    secrets: &dyn SecretStore,
+    http: reqwest::Client,
+) -> Result<AiContext> {
+    let settings = SettingsRepo::load(store)?;
+    let model = settings.ai.effective_model().ok_or_else(|| {
+        Error::InvalidInput("no hay modelo configurado: elige uno en los ajustes".into())
+    })?;
+    let provider = build_provider(&settings.ai, None, secrets, http)?;
+    let lang = settings.effective_content_language();
+    let profile = ProfileRepo::current(store)?
+        .map(|p| p.to_prompt_block(lang))
+        .unwrap_or_else(|| NO_PROFILE.to_owned());
+    Ok(AiContext {
+        provider,
+        model,
+        lang,
+        profile,
+    })
+}
+
+/// Falla con `InvalidInput` si el repo no tiene permiso de lectura vigente.
+pub(crate) fn require_permission(repo: &Repo) -> Result<()> {
+    if repo.permission_granted_at.is_none() {
+        return Err(Error::InvalidInput(format!(
+            "sin permiso para leer el repositorio {}",
+            repo.name
+        )));
+    }
+    Ok(())
+}
+
+/// Vuelve a leer el repo y exige su permiso. Las tareas lo llaman al
+/// empezar: el permiso pudo retirarse (o el repo borrarse) entre la
+/// comprobación previa y el registro de la operación, sin nada que cancelar.
+fn readable_repo(store: &Store, repo_id: Uuid) -> Result<Repo> {
+    let repo = RepoRepo::get(store, repo_id)?;
+    require_permission(&repo)?;
+    Ok(repo)
+}
+
+/// `Cancelled` si se pidió cancelar. Se llama dentro de la transacción que
+/// guarda el resultado, para no guardar nada de una operación cancelada.
+fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    Ok(())
+}
+
+/// Espera a `fut` salvo que se cancele antes.
+async fn cancellable<T>(
+    cancel: &CancellationToken,
+    fut: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    tokio::select! {
+        _ = cancel.cancelled() => Err(Error::Cancelled),
+        result = fut => result,
+    }
+}
+
+/// Pide cancelar todas las operaciones en curso del repo.
+pub(crate) fn cancel_repo_operations(operations: &Operations, repo_id: Uuid) {
+    cancel_running(operations, |op| op.repo_id == Some(repo_id));
+}
+
+/// Pide cancelar todas las operaciones en curso del plan.
+pub(crate) fn cancel_learning_operations(operations: &Operations, learning_id: Uuid) {
+    cancel_running(operations, |op| op.learning_id == Some(learning_id));
+}
+
+fn cancel_running(operations: &Operations, matches: impl Fn(&Operation) -> bool) {
+    for op in operations.list() {
+        if op.status == OperationStatus::Running && matches(&op) {
+            // Solo falla si la operación ya no existe: nada que cancelar.
+            let _ = operations.cancel(op.id);
+        }
+    }
+}
