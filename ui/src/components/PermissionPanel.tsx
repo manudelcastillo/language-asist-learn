@@ -1,8 +1,10 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
+import { effectiveModel } from '../api/models'
 import type { Repo } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from './ErrorMessage'
@@ -18,7 +20,7 @@ interface Props {
 
 /**
  * Pide permiso para que la IA lea el repo (solo lectura): muestra el
- * proveedor y modelo activos, la ruta y las exclusiones (las de siempre y
+ * proveedor y el modelo que se usará (sin modelo, no deja permitir), la ruta y las exclusiones (las de siempre y
  * las del usuario, editables). "Permitir y explorar" guarda las exclusiones
  * si cambiaron, da el permiso y lanza la detección.
  */
@@ -48,9 +50,10 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
     }
   }, [api])
 
-  const { provider, model } = settings.ai
+  const { provider } = settings.ai
   const providerName = t(`aiSetup.providers.${provider}`)
-  const modelName = model ?? t('permission.defaultModel')
+  // El mismo que usará el core; sin modelo no se puede explorar.
+  const model = effectiveModel(settings.ai)
 
   const changed =
     exclusions.length !== repo.exclusions.length ||
@@ -82,11 +85,18 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
   return (
     <section className="panel permission-panel" aria-labelledby={titleId}>
       <h2 id={titleId}>{t('permission.title')}</h2>
-      <p>
-        {provider === 'ollama'
-          ? t('permission.textLocal', { model: modelName })
-          : t('permission.text', { provider: providerName, model: modelName })}
-      </p>
+      {model === null ? (
+        <p role="note">
+          {t('permission.noModel', { provider: providerName })}{' '}
+          <Link to="/settings">{t('permission.settingsLink')}</Link>
+        </p>
+      ) : (
+        <p>
+          {provider === 'ollama'
+            ? t('permission.textLocal', { model })
+            : t('permission.text', { provider: providerName, model })}
+        </p>
+      )}
       <p>
         <code>{repo.path}</code>
       </p>
@@ -112,7 +122,12 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
             {t('permission.cancel')}
           </button>
         )}
-        <button type="button" className="button--primary" disabled={busy} onClick={() => void allow()}>
+        <button
+          type="button"
+          className="button--primary"
+          disabled={busy || model === null}
+          onClick={() => void allow()}
+        >
           {t('permission.allow')}
         </button>
       </div>

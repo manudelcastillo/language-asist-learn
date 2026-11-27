@@ -170,7 +170,8 @@
   },
   "permission": {
     "title": "Read permission",
-    "defaultModel": "default",
+    "noModel": "No model is configured for {{provider}}: choose one in Settings to be able to explore.",
+    "settingsLink": "Go to Settings",
     "text": "You allow the {{provider}} AI (model {{model}}) to read the files in this folder, read-only, to detect technologies. Pieces of code will be sent to the provider.",
     "textLocal": "You allow the local Ollama AI (local model {{model}}) to read the files in this folder, read-only, to detect technologies. Nothing leaves your machine.",
     "defaultExclusions": "Default exclusions",

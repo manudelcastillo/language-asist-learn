@@ -3,18 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
+import { DEFAULT_MODEL, effectiveModel } from '../api/models'
 import type { AiSettings, AppSettings, ConnectionReport, ModelInfo, ProviderKind } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from './ErrorMessage'
 
 const PROVIDERS: ProviderKind[] = ['anthropic', 'openai', 'ollama']
-
-/** Modelo por defecto de cada proveedor (`ProviderKind::default_model` del core). */
-const DEFAULT_MODEL: Record<ProviderKind, string | null> = {
-  anthropic: 'claude-opus-5-5',
-  openai: null,
-  ollama: null,
-}
 
 const BASE_URL_FIELD = {
   anthropic: 'anthropicBaseUrl',
@@ -299,7 +293,7 @@ export default function AiSetupForm({
 
   function reportText(r: ConnectionReport): string {
     if (r.modelFound) return t('aiSetup.testOk', { count: r.modelsCount })
-    const effective = model ?? DEFAULT_MODEL[provider]
+    const effective = effectiveModel({ provider, model })
     return effective === null
       ? t('aiSetup.testNoModel')
       : t('aiSetup.testModelMissing', { model: effective })

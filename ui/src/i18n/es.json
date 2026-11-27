@@ -170,7 +170,8 @@
   },
   "permission": {
     "title": "Permiso de lectura",
-    "defaultModel": "por defecto",
+    "noModel": "No hay ningún modelo configurado para {{provider}}: elige uno en Ajustes para poder explorar.",
+    "settingsLink": "Ir a Ajustes",
     "text": "Permites que la IA de {{provider}} (modelo {{model}}) lea los archivos de esta carpeta, solo en lectura, para detectar tecnologías. Fragmentos del código se enviarán al proveedor.",
     "textLocal": "Permites que la IA local de Ollama (modelo local {{model}}) lea los archivos de esta carpeta, solo en lectura, para detectar tecnologías. Nada sale de tu equipo.",
     "defaultExclusions": "Exclusiones por defecto",

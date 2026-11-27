@@ -1,4 +1,5 @@
 import { AppError, type ApiClient } from './client'
+import { effectiveModel } from './models'
 import type {
   AiSettings,
   AppEvent,
@@ -161,13 +162,6 @@ const DEFAULT_MODELS: Record<ProviderKind, ModelInfo[]> = {
   ollama: [],
 }
 
-/** Modelo por defecto de cada proveedor (`ProviderKind::default_model`). */
-const DEFAULT_MODEL: Record<ProviderKind, string | null> = {
-  anthropic: 'claude-opus-5-5',
-  openai: null,
-  ollama: null,
-}
-
 export interface FakeClientOptions {
   settings?: Partial<AppSettings>
   profile?: LearnerProfile | null
@@ -287,9 +281,8 @@ export class FakeClient implements ApiClient {
 
   async testConnection(ai: AiSettings, apiKey?: string): Promise<ConnectionReport> {
     this.check('testConnection')
-    const { provider, model } = ai
-    const models = this.modelsOf(provider, apiKey)
-    const effective = model ?? DEFAULT_MODEL[provider]
+    const models = this.modelsOf(ai.provider, apiKey)
+    const effective = effectiveModel(ai)
     return {
       modelFound: models.some((m) => m.id === effective),
       modelsCount: models.length,

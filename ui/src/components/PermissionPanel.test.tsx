@@ -102,6 +102,25 @@ describe('PermissionPanel', () => {
     expect(screen.queryByText(/modelo local/)).toBeNull()
   })
 
+  test('sin modelo guardado muestra el modelo por defecto del proveedor', async () => {
+    await renderPanel()
+    expect(screen.getByText(/Anthropic/).textContent).toContain('claude-opus-5-5')
+    expect((screen.getByRole('button', { name: 'Permitir y explorar' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test('sin modelo y sin modelo por defecto avisa, deshabilita permitir y enlaza a Ajustes', async () => {
+    const { calls } = await renderPanel({
+      client: new FakeClient({
+        settings: { ai: { ...makeSettings().ai, provider: 'openai', model: null } },
+      }),
+    })
+    expect(screen.getByText(/No hay ningún modelo configurado/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ir a Ajustes' }).getAttribute('href')).toBe('/settings')
+    const allow = screen.getByRole('button', { name: 'Permitir y explorar' }) as HTMLButtonElement
+    expect(allow.disabled).toBe(true)
+    expect(calls).toEqual([])
+  })
+
   test('con Ollama aparece el texto de modelo local', async () => {
     await renderPanel({
       client: new FakeClient({
