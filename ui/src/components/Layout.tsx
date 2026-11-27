@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAppState } from '../appState'
+import ScrollToTop from './ScrollToTop'
 
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */
 export default function Layout() {
@@ -30,6 +31,7 @@ export default function Layout() {
       <main className={wide ? 'app-main app-main--wide' : 'app-main'}>
         <Outlet />
       </main>
+      <ScrollToTop />
     </div>
   )
 }

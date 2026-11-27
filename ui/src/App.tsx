@@ -7,6 +7,7 @@ import type { AppSettings, LearnerProfile } from './api/types'
 import { AppStateProvider, type AppState } from './appState'
 import ErrorMessage from './components/ErrorMessage'
 import Layout from './components/Layout'
+import { useScrolledFar } from './components/useScrolledFar'
 import { OperationsProvider } from './operations'
 import Home from './pages/Home'
 import LearningPage from './pages/LearningPage'
@@ -84,6 +85,7 @@ function LoadedApp({
   const [profile, setProfile] = useState(initialProfile)
   // Un router por montaje: los tests montan la app varias veces.
   const [router] = useState(() => createHashRouter(routes))
+  const scrolledFar = useScrolledFar()
 
   const setSettings = useCallback(
     (next: AppSettings) => {
@@ -105,6 +107,8 @@ function LoadedApp({
       </OperationsProvider>
       <Toaster
         position="bottom-right"
+        // Con el botón de volver arriba a la vista, los avisos se pintan por encima de él.
+        offset={scrolledFar ? { bottom: '5rem' } : undefined}
         theme="system"
         richColors
         closeButton

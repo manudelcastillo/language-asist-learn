@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "language-asist-learn",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "scrollToTop": "Back to top"
   },
   "nav": {
     "settings": "Settings"
