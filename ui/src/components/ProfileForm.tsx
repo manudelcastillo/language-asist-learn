@@ -25,15 +25,13 @@ interface Props {
   initial?: LearnerProfileInput | null
   /** Se llama tras guardar en el core y actualizar el estado de la app. */
   onSaved(profile: LearnerProfile): void
-  /** Se llama cuando el usuario cambia cualquier campo o añade/quita un lenguaje. */
-  onEdit?(): void
 }
 
 /**
  * Formulario del perfil del alumno. Valida en cliente las mismas reglas que
  * el core (al menos un lenguaje, ninguno sin nombre, años como `u8`).
  */
-export default function ProfileForm({ initial, onSaved, onEdit }: Props) {
+export default function ProfileForm({ initial, onSaved }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const { setProfile } = useAppState()
@@ -112,7 +110,7 @@ export default function ProfileForm({ initial, onSaved, onEdit }: Props) {
   const notesId = `${id}-notes`
 
   return (
-    <form onSubmit={handleSubmit} onChange={() => onEdit?.()} noValidate>
+    <form onSubmit={handleSubmit} noValidate>
       <fieldset>
         <legend>{t('profile.languages')}</legend>
         {rows.map((row, index) => {
@@ -147,10 +145,7 @@ export default function ProfileForm({ initial, onSaved, onEdit }: Props) {
               <button
                 type="button"
                 aria-label={t('profile.removeLanguage', { n })}
-                onClick={() => {
-                  setRows((current) => current.filter((r) => r.key !== row.key))
-                  onEdit?.()
-                }}
+                onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
               >
                 {t('profile.remove')}
               </button>
@@ -160,10 +155,7 @@ export default function ProfileForm({ initial, onSaved, onEdit }: Props) {
         <div className="actions">
           <button
             type="button"
-            onClick={() => {
-              setRows(addRow)
-              onEdit?.()
-            }}
+            onClick={() => setRows(addRow)}
           >
             {t('profile.addLanguage')}
           </button>

@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react'
 import { useState, type ReactElement, type ReactNode } from 'react'
+import { Toaster } from 'sonner'
 import { vi } from 'vitest'
 import { ApiProvider } from '../api/ApiContext'
 import type { FakeClient } from '../api/fakeClient'
@@ -34,7 +35,10 @@ export async function renderWithApp(ui: ReactElement, client: FakeClient) {
     }
     return (
       <ApiProvider client={client}>
-        <AppStateProvider value={state}>{children}</AppStateProvider>
+        <AppStateProvider value={state}>
+          {children}
+          <Toaster />
+        </AppStateProvider>
       </ApiProvider>
     )
   }

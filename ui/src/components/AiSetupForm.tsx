@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import type { AiSettings, AppSettings, ConnectionReport, ModelInfo, ProviderKind } from '../api/types'
@@ -32,8 +33,6 @@ interface Props {
   allowDeleteKey?: boolean
   /** Avisa cuando empieza o termina una petición (p. ej. para deshabilitar otros botones). */
   onBusyChange?(busy: boolean): void
-  /** Se llama cuando el usuario cambia cualquier campo. */
-  onEdit?(): void
 }
 
 /**
@@ -44,7 +43,6 @@ export default function AiSetupForm({
   onDone,
   allowDeleteKey = false,
   onBusyChange,
-  onEdit,
 }: Props) {
   const { t } = useTranslation()
   const api = useApi()
@@ -62,7 +60,6 @@ export default function AiSetupForm({
   /** `null` mientras se consulta (o con Ollama). */
   const [hasApiKey, setHasApiKey] = useState<boolean | null>(null)
   const [models, setModels] = useState<ModelInfo[] | null>(null)
-  const [report, setReport] = useState<ConnectionReport | null>(null)
   /** Hay una petición en curso: se deshabilitan las acciones y el proveedor. */
   const [busy, setBusyState] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -92,7 +89,6 @@ export default function AiSetupForm({
     setProvider(next)
     setModel(DEFAULT_MODEL[next])
     setModels(null)
-    setReport(null)
     setApiKey('')
     setHasApiKey(null)
     setError(null)
@@ -168,8 +164,7 @@ export default function AiSetupForm({
     try {
       await api.deleteApiKey(provider)
       setHasApiKey(false)
-      // El resultado de la prueba ya no refleja la configuración.
-      setReport(null)
+      toast.success(t('aiSetup.keyDeleted'))
     } catch (e) {
       setError(e)
     } finally {
@@ -177,12 +172,13 @@ export default function AiSetupForm({
     }
   }
 
-  const testConnection = () => {
-    setReport(null)
-    return run(async () => {
-      setReport(await api.testConnection(formAi(), typedKey()))
+  /** El resultado es un aviso puntual: no queda en pantalla ni caduca al editar. */
+  const testConnection = () =>
+    run(async () => {
+      const report = await api.testConnection(formAi(), typedKey())
+      if (report.modelFound) toast.success(reportText(report))
+      else toast.warning(reportText(report))
     })
-  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -214,7 +210,7 @@ export default function AiSetupForm({
   )
 
   return (
-    <form onSubmit={handleSubmit} onChange={() => onEdit?.()} noValidate>
+    <form onSubmit={handleSubmit} noValidate>
       <div className="field">
         <label htmlFor={providerId}>{t('aiSetup.provider')}</label>
         <select
@@ -265,10 +261,7 @@ export default function AiSetupForm({
           id={modelId}
           value={model ?? ''}
           disabled={busy}
-          onChange={(e) => {
-            setModel(e.target.value === '' ? null : e.target.value)
-            setReport(null)
-          }}
+          onChange={(e) => setModel(e.target.value === '' ? null : e.target.value)}
         >
           {model === null && <option value="">{t('aiSetup.chooseModel')}</option>}
           {modelOptions.map((m) => (
@@ -294,11 +287,6 @@ export default function AiSetupForm({
         )}
       </div>
 
-      {report && (
-        <p role="status" className={report.modelFound ? 'success-message' : 'warning-message'}>
-          {reportText(report)}
-        </p>
-      )}
       {error !== null && <ErrorMessage error={error} />}
 
       <div className="actions">

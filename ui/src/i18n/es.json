@@ -56,15 +56,16 @@
     "loadModels": "Cargar modelos",
     "noModels": "El proveedor no ha devuelto ningún modelo.",
     "testConnection": "Probar conexión",
-    "testOk": "✓ Conexión correcta. Modelos disponibles: {{count}}.",
-    "testModelMissing": "⚠ Conexión correcta, pero el modelo {{model}} no aparece en la lista del proveedor.",
-    "testNoModel": "⚠ Conexión correcta, pero no has elegido ningún modelo.",
+    "testOk": "Conexión correcta. Modelos disponibles: {{count}}.",
+    "testModelMissing": "Conexión correcta, pero el modelo {{model}} no aparece en la lista del proveedor.",
+    "testNoModel": "Conexión correcta, pero no has elegido ningún modelo.",
     "save": "Guardar configuración de IA",
     "deleteKey": "Borrar API key",
     "errors": {
       "emptyBaseUrl": "La URL base no puede estar vacía.",
       "invalidBaseUrl": "La URL base debe empezar por http:// o https://."
-    }
+    },
+    "keyDeleted": "API key borrada"
   },
   "home": {
     "title": "Inicio",
@@ -81,7 +82,11 @@
   },
   "settings": {
     "title": "Ajustes",
-    "saved": "Guardado.",
+    "saved": {
+      "language": "Idioma guardado",
+      "profile": "Perfil guardado",
+      "ai": "Configuración de IA guardada"
+    },
     "language": {
       "title": "Idioma",
       "ui": "Idioma de la interfaz",

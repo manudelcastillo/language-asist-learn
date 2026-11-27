@@ -14,7 +14,7 @@ Detalles que las revisiones dejaron fuera por no bloquear. Ninguno afecta al uso
 - La UI acepta una URL base sin host (`http://`); el núcleo la rechaza al usarla. Validar con `new URL()`.
 - Una fila de perfil corrupta con `updated_at` futuro deja la app atrapada en el onboarding.
 - Ajustes guardados con proveedor desconocido: se cae a Anthropic pero se conserva el modelo antiguo.
-- `aria-invalid` del campo de años no se limpia al corregir; el ✓ de conexión no se limpia al editar proveedor, URL o modelo.
+- `aria-invalid` del campo de años no se limpia al corregir.
 - El detalle "reintenta en N s" de `ai.rateLimited` ya no se muestra.
 - El diálogo de arranque nombra `~/.local/share/...` aunque `XDG_DATA_HOME` apunte a otro sitio, y solo está en español.
 - JSON tolerante (hito 2 lo usará): valla de código en una sola línea; llaves en la prosa posterior.

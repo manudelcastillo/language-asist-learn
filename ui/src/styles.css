@@ -284,10 +284,6 @@ button:disabled {
   margin: 0;
 }
 
-.success-message {
-  color: var(--color-success);
-}
-
 .warning-message {
   color: var(--color-warning);
 }

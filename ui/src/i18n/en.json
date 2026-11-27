@@ -56,15 +56,16 @@
     "loadModels": "Load models",
     "noModels": "The provider returned no models.",
     "testConnection": "Test connection",
-    "testOk": "✓ Connection works. Available models: {{count}}.",
-    "testModelMissing": "⚠ Connection works, but the model {{model}} is not in the provider's list.",
-    "testNoModel": "⚠ Connection works, but you have not chosen a model.",
+    "testOk": "Connection works. Available models: {{count}}.",
+    "testModelMissing": "Connection works, but the model {{model}} is not in the provider's list.",
+    "testNoModel": "Connection works, but you have not chosen a model.",
     "save": "Save AI settings",
     "deleteKey": "Delete API key",
     "errors": {
       "emptyBaseUrl": "The base URL cannot be empty.",
       "invalidBaseUrl": "The base URL must start with http:// or https://."
-    }
+    },
+    "keyDeleted": "API key deleted"
   },
   "home": {
     "title": "Home",
@@ -81,7 +82,11 @@
   },
   "settings": {
     "title": "Settings",
-    "saved": "Saved.",
+    "saved": {
+      "language": "Language saved",
+      "profile": "Profile saved",
+      "ai": "AI settings saved"
+    },
     "language": {
       "title": "Language",
       "ui": "Interface language",

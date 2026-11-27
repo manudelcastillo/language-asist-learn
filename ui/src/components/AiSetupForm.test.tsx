@@ -192,8 +192,7 @@ describe('AiSetupForm', () => {
     fireEvent.change(modelSelect(), { target: { value: 'claude-haiku-5' } })
     click('Probar conexión')
 
-    const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('✓')
+    await screen.findByText(/Conexión correcta\. Modelos disponibles/)
     expect(testConnection).toHaveBeenCalledWith(
       { ...makeSettings().ai, model: 'claude-haiku-5' },
       'sk-ant-nueva',
@@ -214,7 +213,7 @@ describe('AiSetupForm', () => {
     click('Cargar modelos')
     await screen.findByRole('option', { name: 'Claude Opus 5.5' })
     click('Probar conexión')
-    await screen.findByRole('status')
+    await screen.findByText(/Conexión correcta\. Modelos disponibles/)
 
     expect(listModels).toHaveBeenCalledWith(ANTHROPIC_FORM, undefined)
     expect(testConnection).toHaveBeenCalledWith(ANTHROPIC_FORM, undefined)
@@ -267,14 +266,13 @@ describe('AiSetupForm', () => {
     click('Cargar modelos')
     await screen.findByRole('option', { name: 'gpt-b' })
     click('Probar conexión')
-    await screen.findByRole('status')
+    await screen.findByText(/Conexión correcta\. Modelos disponibles/)
     typeKey('sk-a-medias')
 
     selectProvider('anthropic')
 
     expect(modelSelect().value).toBe('claude-opus-5-5')
     expect(optionValues(modelSelect())).toEqual(['claude-opus-5-5'])
-    expect(screen.queryByRole('status')).toBeNull()
     expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('')
     await screen.findByText(KEY_SAVED)
 
@@ -282,22 +280,20 @@ describe('AiSetupForm', () => {
     expect(modelSelect().value).toBe('')
   })
 
-  test('"Probar conexión" correcta muestra ✓', async () => {
+  test('"Probar conexión" correcta lo notifica', async () => {
     await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
     click('Probar conexión')
-    const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('✓')
+    await screen.findByText(/Conexión correcta\. Modelos disponibles/)
   })
 
-  test('"Probar conexión" avisa con ⚠ si el modelo no está en la lista', async () => {
+  test('"Probar conexión" avisa si el modelo no está en la lista', async () => {
     await renderForm({
       apiKeys: { anthropic: 'sk-ant' },
       models: { anthropic: [{ id: 'claude-haiku-5', displayName: null }] },
     })
     click('Probar conexión')
-    const status = await screen.findByRole('status')
-    expect(status.textContent).toContain('⚠')
-    expect(status.textContent).toContain('claude-opus-5-5')
+    const warning = await screen.findByText(/Conexión correcta, pero/)
+    expect(warning.textContent).toContain('claude-opus-5-5')
   })
 
   test('testConnection con fallo ai.auth muestra "API key no válida"', async () => {
@@ -308,7 +304,7 @@ describe('AiSetupForm', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('API key no válida')
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByText(/Conexión correcta\. Modelos disponibles/)).toBeNull()
   })
 
   test('setApiKey con fallo secretStoreUnavailable explica el llavero y no guarda ajustes', async () => {

@@ -1,3 +1,4 @@
+import { Toaster } from 'sonner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createHashRouter, Navigate, RouterProvider } from 'react-router'
@@ -93,6 +94,7 @@ function LoadedApp({
   return (
     <AppStateProvider value={appState}>
       <RouterProvider router={router} />
+      <Toaster position="bottom-right" theme="system" richColors closeButton />
     </AppStateProvider>
   )
 }

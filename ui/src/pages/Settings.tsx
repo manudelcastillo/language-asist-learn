@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { AppSettings, UiLanguage } from '../api/types'
 import { useAppState } from '../appState'
@@ -9,55 +10,34 @@ import ProfileForm from '../components/ProfileForm'
 
 const LANGUAGES: UiLanguage[] = ['es', 'en']
 
-type Section = 'language' | 'profile' | 'ai'
-
-/** Ajustes: idioma, perfil e IA. Cada sección se guarda por separado. */
+/** Ajustes: idioma, perfil e IA. Cada sección se guarda por separado y lo confirma con una notificación. */
 export default function Settings() {
   const { t } = useTranslation()
   const { profile } = useAppState()
-  const [saved, setSaved] = useState<Section | null>(null)
-  /** Al volver a editar una sección, su aviso de "Guardado" ya no vale. */
-  const edited = (section: Section) => () =>
-    setSaved((current) => (current === section ? null : current))
-
-  const savedNotice = (section: Section) =>
-    saved === section && (
-      <p role="status" className="success-message">
-        {t('settings.saved')}
-      </p>
-    )
-
   return (
     <section>
       <h1>{t('settings.title')}</h1>
 
       <section aria-labelledby="settings-language">
         <h2 id="settings-language">{t('settings.language.title')}</h2>
-        <LanguageForm onSaved={() => setSaved('language')} onEdit={edited('language')} />
-        {savedNotice('language')}
+        <LanguageForm onSaved={() => toast.success(t('settings.saved.language'))} />
       </section>
 
       <section aria-labelledby="settings-profile">
         <h2 id="settings-profile">{t('settings.profile.title')}</h2>
-        <ProfileForm
-          initial={profile}
-          onSaved={() => setSaved('profile')}
-          onEdit={edited('profile')}
-        />
-        {savedNotice('profile')}
+        <ProfileForm initial={profile} onSaved={() => toast.success(t('settings.saved.profile'))} />
       </section>
 
       <section aria-labelledby="settings-ai">
         <h2 id="settings-ai">{t('settings.ai.title')}</h2>
-        <AiSetupForm allowDeleteKey onDone={() => setSaved('ai')} onEdit={edited('ai')} />
-        {savedNotice('ai')}
+        <AiSetupForm allowDeleteKey onDone={() => toast.success(t('settings.saved.ai'))} />
       </section>
     </section>
   )
 }
 
 /** Idioma de la interfaz y del contenido. El cambio se aplica al guardar. */
-function LanguageForm({ onSaved, onEdit }: { onSaved(): void; onEdit(): void }) {
+function LanguageForm({ onSaved }: { onSaved(): void }) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings, setSettings } = useAppState()
@@ -87,7 +67,7 @@ function LanguageForm({ onSaved, onEdit }: { onSaved(): void; onEdit(): void }) 
   const contentId = `${id}-content`
 
   return (
-    <form onSubmit={handleSubmit} onChange={onEdit}>
+    <form onSubmit={handleSubmit}>
       <div className="field">
         <label htmlFor={uiId}>{t('settings.language.ui')}</label>
         <select
