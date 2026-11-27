@@ -31,8 +31,11 @@ descarta y se conserva lo anterior.
   carpeta: se rechazan `..`, rutas absolutas y enlaces simbólicos que apunten fuera. El
   contenido que lee viaja al proveedor que hayas configurado.
 - Exclusiones por defecto, siempre activas además de las tuyas: lo que ignora git, la carpeta
-  `.git`, `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `*.p12`, `*.pfx`, `*.keystore`,
-  `credentials*.json`, `secrets.*`, los archivos binarios y los de más de 256 KB.
+  `.git`, `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`,
+  `id_dsa*`, `*.p12`, `*.pfx`, `*.keystore`, `credentials*.json`, `secrets.*`, `*.kdbx`,
+  `.netrc`, `.npmrc`, `.pypirc`, los archivos binarios y los de más de 256 KB.
+- No se puede añadir como repositorio la raíz del sistema de archivos ni tu carpeta personal
+  entera (sus subcarpetas, sí).
 - Topes por exploración: 30 pasos de herramienta, 200 KB leídos y 400 000 tokens de entrada
   equivalentes. Con Ollama: 15 pasos y 60 KB. Al llegar a un tope se pide la respuesta final.
 - Cada archivo leído queda registrado y es visible en la página del repo.

@@ -18,11 +18,18 @@ pub const DEFAULT_EXCLUSIONS: &[&str] = &[
     "*.pem",
     "*.key",
     "id_rsa*",
+    "id_ed25519*",
+    "id_ecdsa*",
+    "id_dsa*",
     "*.p12",
     "*.pfx",
     "*.keystore",
     "credentials*.json",
     "secrets.*",
+    "*.kdbx",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +96,26 @@ fn optional<T>(r: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
     }
 }
 
+/// Rechaza la raíz del sistema de archivos y la carpeta personal: dar
+/// permiso de lectura sobre ellas expondría todo lo del usuario (sus
+/// subcarpetas sí valen). `path` ya es canónica.
+fn refuse_too_broad(path: &Path) -> Result<()> {
+    if path.parent().is_none() {
+        return Err(Error::InvalidInput(format!(
+            "no se puede añadir la raíz del sistema de archivos ({}): elige la carpeta del proyecto",
+            path.display()
+        )));
+    }
+    let home = directories::BaseDirs::new().and_then(|dirs| dirs.home_dir().canonicalize().ok());
+    if home.as_deref() == Some(path) {
+        return Err(Error::InvalidInput(format!(
+            "no se puede añadir la carpeta personal entera ({}): elige la carpeta del proyecto",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 impl RepoRepo {
     pub fn add(store: &Store, path: &Path) -> Result<Repo> {
         if !path.is_dir() {
@@ -98,6 +125,7 @@ impl RepoRepo {
             )));
         }
         let canonical = path.canonicalize()?;
+        refuse_too_broad(&canonical)?;
         let path = canonical.to_string_lossy().into_owned();
         let existing = store.with_conn(|conn| {
             optional(conn.query_row(

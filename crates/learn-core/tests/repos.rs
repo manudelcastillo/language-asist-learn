@@ -124,9 +124,50 @@ fn set_exclusions_rejects_invalid_glob_and_keeps_previous() {
 
 #[test]
 fn default_exclusions_cover_secrets() {
-    for p in [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "secrets.*"] {
+    for p in [
+        ".env",
+        ".env.*",
+        "*.pem",
+        "*.key",
+        "id_rsa*",
+        "id_ed25519*",
+        "id_ecdsa*",
+        "id_dsa*",
+        "*.kdbx",
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        "secrets.*",
+    ] {
         assert!(DEFAULT_EXCLUSIONS.contains(&p), "{p}");
     }
+}
+
+#[test]
+fn add_refuses_filesystem_root() {
+    let store = Store::open_in_memory().unwrap();
+    match RepoRepo::add(&store, std::path::Path::new("/")) {
+        Err(Error::InvalidInput(msg)) => assert!(msg.contains("raíz"), "{msg}"),
+        other => panic!("inesperado: {other:?}"),
+    }
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM repos"), 0);
+}
+
+#[test]
+fn add_refuses_the_home_directory_itself() {
+    // Solo se comprueba la ruta: no se lee nada de la carpeta personal.
+    let Some(home) = directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf()) else {
+        return;
+    };
+    if !home.is_dir() {
+        return;
+    }
+    let store = Store::open_in_memory().unwrap();
+    match RepoRepo::add(&store, &home) {
+        Err(Error::InvalidInput(msg)) => assert!(msg.contains("carpeta personal"), "{msg}"),
+        other => panic!("inesperado: {other:?}"),
+    }
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM repos"), 0);
 }
 
 #[test]

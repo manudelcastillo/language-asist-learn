@@ -88,11 +88,18 @@ const DEFAULT_EXCLUSIONS = [
   '*.pem',
   '*.key',
   'id_rsa*',
+  'id_ed25519*',
+  'id_ecdsa*',
+  'id_dsa*',
   '*.p12',
   '*.pfx',
   '*.keystore',
   'credentials*.json',
   'secrets.*',
+  '*.kdbx',
+  '.netrc',
+  '.npmrc',
+  '.pypirc',
 ]
 
 /** Secciones de un plan nuevo, como las que generaría la IA. */

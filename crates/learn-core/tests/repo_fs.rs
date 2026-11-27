@@ -279,6 +279,22 @@ fn read_rejects_env_and_key_files() {
         fs.read_file("conf/server.pem", None, None).unwrap_err(),
         FsToolError::Excluded
     );
+    for rel in [
+        "id_ed25519",
+        "keys/id_ecdsa.pub",
+        "id_dsa",
+        "vault.kdbx",
+        ".netrc",
+        ".npmrc",
+        "py/.pypirc",
+    ] {
+        write(&f.repo, rel, "SECRETO\n");
+        assert_eq!(
+            fs.read_file(rel, None, None).unwrap_err(),
+            FsToolError::Excluded,
+            "{rel}"
+        );
+    }
     // La carpeta .git, nunca.
     assert_eq!(
         fs.read_file(".git/config", None, None).unwrap_err(),
