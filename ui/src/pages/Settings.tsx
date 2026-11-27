@@ -1,19 +1,31 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { AppSettings, UiLanguage } from '../api/types'
 import { useAppState } from '../appState'
 import AiSetupForm from '../components/AiSetupForm'
 import ErrorMessage from '../components/ErrorMessage'
+import ExercisesSettings from '../components/ExercisesSettings'
 import ProfileForm from '../components/ProfileForm'
 
 const LANGUAGES: UiLanguage[] = ['es', 'en']
 
-/** Ajustes: idioma, perfil e IA. Cada sección se guarda por separado y lo confirma con una notificación. */
+/** `id` de la sección de ejercicios: a ella lleva "Ver cómo arreglarlo" de Docker. */
+const EXERCISES_SECTION = 'settings-exercises'
+
+/** Ajustes: idioma, perfil, IA y ejercicios. Cada sección se guarda por separado y lo confirma con una notificación. */
 export default function Settings() {
   const { t, i18n } = useTranslation()
   const { profile } = useAppState()
+  const { hash } = useLocation()
+
+  // Con `#settings-exercises` en la URL, la sección se muestra al entrar.
+  useEffect(() => {
+    if (hash === `#${EXERCISES_SECTION}`) document.getElementById(EXERCISES_SECTION)?.scrollIntoView()
+  }, [hash])
+
   return (
     <section>
       <h1>{t('settings.title')}</h1>
@@ -34,6 +46,11 @@ export default function Settings() {
       <section className="panel" aria-labelledby="settings-ai">
         <h2 id="settings-ai">{t('settings.ai.title')}</h2>
         <AiSetupForm allowDeleteKey onDone={() => toast.success(t('settings.saved.ai'))} />
+      </section>
+
+      <section className="panel" id={EXERCISES_SECTION} aria-labelledby={`${EXERCISES_SECTION}-title`}>
+        <h2 id={`${EXERCISES_SECTION}-title`}>{t('settings.exercises.title')}</h2>
+        <ExercisesSettings />
       </section>
     </section>
   )

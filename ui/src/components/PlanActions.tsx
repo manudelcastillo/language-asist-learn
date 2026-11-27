@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
-import type { LearningDetail, Repo } from '../api/types'
+import type { LearningDetail, OperationKind, Repo } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
+import { withOrphaned } from './orphaned'
+import { useOperations } from '../operations'
 
 interface Props {
   learning: LearningDetail
@@ -17,6 +19,9 @@ interface Props {
   /** El plan regenerado. */
   onReplaced(detail: LearningDetail): void
 }
+
+/** Operaciones de ejercicio que impiden regenerar el plan o volver a explorar. */
+const EXERCISE_KINDS: OperationKind[] = ['prepare', 'run', 'check', 'hint', 'review']
 
 /** Repo del plan, para saber si hay permiso para volver a explorar. */
 type RepoState = { repoId: string; repo: Repo | null }
@@ -61,6 +66,15 @@ export default function PlanActions({
   const repoState = repoId !== null && loadedRepo?.repoId === repoId ? loadedRepo : null
   const granted = repoState?.repo?.permissionGrantedAt != null
   const busy = regenerating || deleting
+  // El core rechaza regenerar o volver a explorar mientras un ejercicio del plan trabaja.
+  const exerciseRunning = useOperations().some(
+    (op) =>
+      op.status === 'running' &&
+      op.learningId === id &&
+      op.exerciseId !== null &&
+      EXERCISE_KINDS.includes(op.kind),
+  )
+  const orphaned = learning.exercises.filter((e) => e.sectionId !== null).length
 
   async function regenerate() {
     onRegeneratingChange(true)
@@ -111,15 +125,15 @@ export default function PlanActions({
       <div className="actions">
         <ConfirmButton
           label={t('learning.plan.regenerate')}
-          message={t('learning.plan.regenerateConfirm')}
-          disabled={busy || exploring}
+          message={withOrphaned(t('learning.plan.regenerateConfirm'), orphaned, t)}
+          disabled={busy || exploring || exerciseRunning}
           onConfirm={() => void regenerate()}
         />
         {repoId !== null && (
           <ConfirmButton
             label={t('learning.plan.reexplore')}
-            message={t('learning.plan.reexploreConfirm')}
-            disabled={busy || exploring || starting || !granted}
+            message={withOrphaned(t('learning.plan.reexploreConfirm'), orphaned, t)}
+            disabled={busy || exploring || exerciseRunning || starting || !granted}
             onConfirm={() => void reexplore()}
           />
         )}
@@ -130,6 +144,11 @@ export default function PlanActions({
           onConfirm={() => void remove()}
         />
       </div>
+      {exerciseRunning && (
+        <p role="note" className="hint">
+          {t('learning.plan.exerciseBusy')}
+        </p>
+      )}
       {repoState && !granted && (
         <p role="note" className="hint">
           {repoState.repo

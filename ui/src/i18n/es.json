@@ -95,7 +95,8 @@
     "saved": {
       "language": "Idioma guardado",
       "profile": "Perfil guardado",
-      "ai": "Configuración de IA guardada"
+      "ai": "Configuración de IA guardada",
+      "exercises": "Carpeta de trabajo guardada"
     },
     "language": {
       "title": "Idioma",
@@ -113,6 +114,29 @@
     },
     "ai": {
       "title": "IA"
+    },
+    "exercises": {
+      "title": "Ejercicios",
+      "folder": {
+        "title": "Carpeta de trabajo",
+        "current": "Carpeta actual: {{path}}",
+        "default": "~/language-asist-learn",
+        "label": "Carpeta de trabajo",
+        "pick": "Elegir carpeta…",
+        "save": "Guardar",
+        "note": "Los ejercicios que ya existen no se mueven: sus archivos siguen donde estaban."
+      },
+      "dockerReady": "Docker listo (versión {{version}})",
+      "env": {
+        "title": "Entornos",
+        "loading": "—",
+        "usage_one": "{{count}} entorno · {{size}}",
+        "usage_other": "{{count}} entornos · {{size}}",
+        "remove": "Borrar entornos",
+        "removeConfirm": "Se borran las imágenes de Docker de los entornos de los ejercicios. Se reconstruyen cuando abras un ejercicio otra vez.",
+        "removed_one": "{{count}} entorno borrado",
+        "removed_other": "{{count}} entornos borrados"
+      }
     }
   },
   "operation": {
@@ -277,7 +301,9 @@
       "down": "Bajar",
       "remove": "Quitar",
       "removeConfirm": "Se quita la sección «{{title}}» del plan, con su contenido.",
-      "removed": "Sección quitada"
+      "removed": "Sección quitada",
+      "exercisesDone_one": "{{done}} de {{count}} ejercicio superado",
+      "exercisesDone_other": "{{done}} de {{count}} ejercicios superados"
     },
     "section": {
       "position": "Sección {{position}} de {{total}}",
@@ -313,7 +339,12 @@
       "repoUnavailable": "No se ha podido cargar el repo del plan.",
       "delete": "Borrar plan",
       "deleteConfirm": "Se borra el plan con todas sus secciones y su contenido.",
-      "deleted": "Plan borrado"
+      "deleted": "Plan borrado",
+      "exerciseBusy": "Hay un ejercicio en marcha: espera a que termine para regenerar el plan o volver a explorar."
+    },
+    "exercises": {
+      "orphaned_one": "{{count}} ejercicio se quedará sin sección (sus archivos se conservan).",
+      "orphaned_other": "{{count}} ejercicios se quedarán sin sección (sus archivos se conservan)."
     }
   },
   "confirm": {
@@ -348,5 +379,38 @@
       "title": "No se ha podido comprobar Docker",
       "short": "No se ha podido comprobar Docker."
     }
+  },
+  "practice": {
+    "title": "Práctica",
+    "label": "Ejercicios de la sección",
+    "start": "Practicar",
+    "more": "Otros ejercicios",
+    "preparing": "Preparando ejercicios…",
+    "proposed": "Ejercicios propuestos",
+    "intro": "Practica lo que has leído con ejercicios.",
+    "difficulty": {
+      "easy": "Fácil",
+      "medium": "Media",
+      "hard": "Difícil"
+    },
+    "status": {
+      "outlined": "Por preparar",
+      "preparing": "Preparando…",
+      "ready": "Listo",
+      "passed": "Superado",
+      "reviewOnly": "Solo revisión",
+      "failed": "No se pudo preparar"
+    },
+    "orphans": {
+      "title": "Ejercicios de secciones anteriores",
+      "intro": "Su sección ya no existe, pero puedes seguir con ellos.",
+      "delete": "Borrar",
+      "deleteConfirm": "Se borra el ejercicio de la app. La carpeta de archivos se conserva.",
+      "deleteConfirmPath": "Se borra el ejercicio de la app. La carpeta de archivos se conserva en {{path}}.",
+      "deleted": "Ejercicio borrado"
+    }
+  },
+  "exercise": {
+    "title": "Ejercicio"
   }
 }

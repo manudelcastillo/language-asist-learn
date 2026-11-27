@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { FakeClient } from '../api/fakeClient'
-import type { LearningDetail } from '../api/types'
+import type { Exercise, LearningDetail } from '../api/types'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
 import SectionList from './SectionList'
@@ -13,7 +13,14 @@ async function setup({
   done = [0, 1],
   selected = 2,
   disabled = false,
-}: { titles?: string[]; done?: number[]; selected?: number; disabled?: boolean } = {}) {
+  exercises = (_client, _detail) => [],
+}: {
+  titles?: string[]
+  done?: number[]
+  selected?: number
+  disabled?: boolean
+  exercises?: (client: FakeClient, detail: LearningDetail) => Exercise[]
+} = {}) {
   const client = new FakeClient()
   const detail = client.seedLearning({
     sections: titles.map((title, i) => ({ title, done: done.includes(i) })),
@@ -27,6 +34,7 @@ async function setup({
       onSelect={onSelect}
       onChange={onChange}
       disabled={disabled}
+      exercises={exercises(client, detail)}
     />,
     client,
   )
@@ -124,5 +132,33 @@ describe('SectionList', () => {
     expect((within(openMenu(row)).getByRole('button', { name: 'Quitar' }) as HTMLButtonElement).disabled).toBe(true)
     user.click(within(row).getByRole('button', { name: /Cuatro/ }))
     expect(onSelect).toHaveBeenCalledWith(detail.sections[3].id)
+  })
+
+  test('junto a cada sección con ejercicios muestra "superados/total" con su etiqueta', async () => {
+    await setup({
+      exercises: (client, detail) => {
+        const sectionId = detail.sections[0].id
+        const seed = (status: Exercise['status']) =>
+          client.seedExercise({ learningId: detail.id, sectionId, status })
+        return [seed('passed'), seed('passed'), seed('ready')]
+      },
+    })
+    const rows = items()
+    const mark = within(rows[0]).getByRole('img', { name: '2 de 3 ejercicios superados' })
+    expect(mark.textContent).toBe('2/3')
+    expect(within(rows[1]).queryByText(/\d\/\d/)).toBeNull()
+  })
+
+  test('quitar una sección con ejercicios avisa de cuántos quedarán sin sección', async () => {
+    await setup({
+      exercises: (client, detail) => [
+        client.seedExercise({ learningId: detail.id, sectionId: detail.sections[1].id }),
+      ],
+    })
+    const row = items()[1]
+    user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
+    expect(within(row).getByRole('group', { name: 'Quitar' }).textContent).toContain(
+      '1 ejercicio se quedará sin sección',
+    )
   })
 })

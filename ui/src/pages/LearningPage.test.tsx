@@ -518,4 +518,69 @@ describe('LearningPage', () => {
     await vi.waitFor(() => expect(startSection).toHaveBeenCalledTimes(1))
     expect(startSection).not.toHaveBeenCalledWith(learning.sections[0].id)
   })
+
+  describe('práctica', () => {
+    test('bajo la sección con contenido se ofrece "Practicar"', async () => {
+      const { client, learning } = setup()
+      await renderPage(client, `/learnings/${learning.id}`)
+      expect(button('Practicar')).toBeTruthy()
+    })
+
+    test('los ejercicios sin sección salen en su bloque y se pueden borrar (la carpeta se conserva)', async () => {
+      const { client, learning } = setup()
+      client.seedExercise({ learningId: learning.id, sectionId: null, title: 'Huérfano' })
+      const deleteExercise = vi.spyOn(client, 'deleteExercise')
+      await renderPage(client, `/learnings/${learning.id}`)
+      const block = screen.getByRole('region', { name: 'Ejercicios de secciones anteriores' })
+      expect(within(block).getByRole('link', { name: 'Huérfano' })).toBeTruthy()
+      expect(within(block).getByText('Listo')).toBeTruthy()
+
+      user.click(within(block).getByRole('button', { name: 'Borrar' }))
+      const group = within(block).getByRole('group', { name: 'Borrar' })
+      expect(group.textContent).toContain('La carpeta de archivos se conserva en')
+      user.click(within(group).getByRole('button', { name: 'Confirmar' }))
+
+      await vi.waitFor(() => expect(deleteExercise).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Ejercicios de secciones anteriores' })).toBeNull(),
+      )
+    })
+
+    test('sin ejercicios huérfanos el bloque no aparece', async () => {
+      const { client, learning } = setup()
+      client.seedExercise({ learningId: learning.id })
+      await renderPage(client, `/learnings/${learning.id}`)
+      expect(screen.queryByRole('region', { name: 'Ejercicios de secciones anteriores' })).toBeNull()
+    })
+
+    test('"Regenerar plan" y "Volver a explorar" dicen cuántos ejercicios quedarán sin sección', async () => {
+      const { client, learning } = setup()
+      client.seedExercise({ learningId: learning.id })
+      client.seedExercise({ learningId: learning.id })
+      client.seedExercise({ learningId: learning.id, sectionId: null })
+      await renderPage(client, `/learnings/${learning.id}`)
+      user.click(button('Regenerar plan'))
+      const group = screen.getByRole('group', { name: 'Regenerar plan' })
+      expect(group.textContent).toContain('2 ejercicios se quedarán sin sección')
+    })
+
+    test('sin ejercicios con sección la confirmación no menciona ejercicios', async () => {
+      const { client, learning } = setup()
+      await renderPage(client, `/learnings/${learning.id}`)
+      user.click(button('Regenerar plan'))
+      expect(screen.getByRole('group', { name: 'Regenerar plan' }).textContent).not.toContain('sin sección')
+    })
+
+    test('mientras un ejercicio se prepara, regenerar el plan está deshabilitado y se explica', async () => {
+      const { client, learning } = setup()
+      const exercise = client.seedExercise({ learningId: learning.id, status: 'outlined' })
+      await renderPage(client, `/learnings/${learning.id}`)
+      expect(button('Regenerar plan').disabled).toBe(false)
+      await act(async () => {
+        await client.startExercise(exercise.id)
+      })
+      expect(button('Regenerar plan').disabled).toBe(true)
+      expect(screen.getByText(/Hay un ejercicio en marcha/)).toBeTruthy()
+    })
+  })
 })

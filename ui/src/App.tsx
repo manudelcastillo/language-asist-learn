@@ -10,6 +10,7 @@ import Layout from './components/Layout'
 import { useScrolledFar } from './components/useScrolledFar'
 import { OperationsProvider } from './operations'
 import Home from './pages/Home'
+import ExercisePage from './pages/ExercisePage'
 import LearningPage from './pages/LearningPage'
 import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
@@ -26,6 +27,7 @@ const routes = [
       { path: 'new', element: <NewLearning /> },
       { path: 'repos/:repoId', element: <RepoPage /> },
       { path: 'learnings/:learningId', element: <LearningPage /> },
+      { path: 'exercises/:exerciseId', element: <ExercisePage /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

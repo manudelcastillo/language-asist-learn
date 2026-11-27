@@ -95,7 +95,8 @@
     "saved": {
       "language": "Language saved",
       "profile": "Profile saved",
-      "ai": "AI settings saved"
+      "ai": "AI settings saved",
+      "exercises": "Working folder saved"
     },
     "language": {
       "title": "Language",
@@ -113,6 +114,29 @@
     },
     "ai": {
       "title": "AI"
+    },
+    "exercises": {
+      "title": "Exercises",
+      "folder": {
+        "title": "Working folder",
+        "current": "Current folder: {{path}}",
+        "default": "~/language-asist-learn",
+        "label": "Working folder",
+        "pick": "Choose folder…",
+        "save": "Save",
+        "note": "Existing exercises are not moved: their files stay where they were."
+      },
+      "dockerReady": "Docker ready (version {{version}})",
+      "env": {
+        "title": "Environments",
+        "loading": "—",
+        "usage_one": "{{count}} environment · {{size}}",
+        "usage_other": "{{count}} environments · {{size}}",
+        "remove": "Delete environments",
+        "removeConfirm": "The Docker images of the exercise environments are deleted. They are rebuilt when you open an exercise again.",
+        "removed_one": "{{count}} environment deleted",
+        "removed_other": "{{count}} environments deleted"
+      }
     }
   },
   "operation": {
@@ -277,7 +301,9 @@
       "down": "Move down",
       "remove": "Remove",
       "removeConfirm": "The section “{{title}}” is removed from the plan, with its content.",
-      "removed": "Section removed"
+      "removed": "Section removed",
+      "exercisesDone_one": "{{done}} of {{count}} exercise passed",
+      "exercisesDone_other": "{{done}} of {{count}} exercises passed"
     },
     "section": {
       "position": "Section {{position}} of {{total}}",
@@ -313,7 +339,12 @@
       "repoUnavailable": "The plan's repo could not be loaded.",
       "delete": "Delete plan",
       "deleteConfirm": "The plan is deleted with all its sections and their content.",
-      "deleted": "Plan deleted"
+      "deleted": "Plan deleted",
+      "exerciseBusy": "An exercise is running: wait for it to finish before regenerating the plan or exploring again."
+    },
+    "exercises": {
+      "orphaned_one": "{{count}} exercise will be left without a section (its files are kept).",
+      "orphaned_other": "{{count}} exercises will be left without a section (their files are kept)."
     }
   },
   "confirm": {
@@ -348,5 +379,38 @@
       "title": "Could not check Docker",
       "short": "Could not check Docker."
     }
+  },
+  "practice": {
+    "title": "Practice",
+    "label": "Section exercises",
+    "start": "Practice",
+    "more": "More exercises",
+    "preparing": "Preparing exercises…",
+    "proposed": "Exercises proposed",
+    "intro": "Practice what you have read with exercises.",
+    "difficulty": {
+      "easy": "Easy",
+      "medium": "Medium",
+      "hard": "Hard"
+    },
+    "status": {
+      "outlined": "To prepare",
+      "preparing": "Preparing…",
+      "ready": "Ready",
+      "passed": "Passed",
+      "reviewOnly": "Review only",
+      "failed": "Could not be prepared"
+    },
+    "orphans": {
+      "title": "Exercises from earlier sections",
+      "intro": "Their section no longer exists, but you can keep working on them.",
+      "delete": "Delete",
+      "deleteConfirm": "The exercise is deleted from the app. The files folder is kept.",
+      "deleteConfirmPath": "The exercise is deleted from the app. The files folder is kept at {{path}}.",
+      "deleted": "Exercise deleted"
+    }
+  },
+  "exercise": {
+    "title": "Exercise"
   }
 }

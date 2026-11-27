@@ -1427,3 +1427,73 @@ textarea.code-editor--fallback {
   tab-size: 2;
   white-space: pre;
 }
+
+/* --- Práctica y ejercicios --- */
+
+.practice h2,
+.practice h3 {
+  margin-top: 0;
+}
+
+.exercise-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.exercise-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.exercise-list__head > a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exercise-list__goal,
+.exercise-list__note {
+  margin: var(--space-1) 0 0;
+}
+
+/* Pastillas de dificultad y estado de un ejercicio */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  color: var(--color-text-muted);
+}
+
+.chip--ready,
+.chip--passed {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.chip--failed {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.chip--preparing {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+/* "superados/total" junto a la marca de hecha del índice */
+.section-list__exercises {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}

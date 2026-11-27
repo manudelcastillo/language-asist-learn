@@ -2,15 +2,18 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
-import type { Direction, LearningDetail, Section } from '../api/types'
+import type { Direction, Exercise, LearningDetail, Section } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
+import { withOrphaned } from './orphaned'
 import SectionMenu from './SectionMenu'
 
 interface Props {
   /** Ordenadas por `position`. */
   sections: Section[]
   selectedId: string | null
+  /** Ejercicios del plan: dan el "superados/total" de cada sección y avisan al quitarla. */
+  exercises?: Exercise[]
   onSelect(sectionId: string): void
   /** El detalle guardado tras mover o quitar; `removedId`, la sección quitada. */
   onChange(detail: LearningDetail, removedId?: string): void
@@ -23,7 +26,14 @@ interface Props {
  * resaltada (`aria-current`), "hechas/total" al pie y, por sección, un menú
  * flotante para subirla, bajarla o quitarla (con confirmación).
  */
-export default function SectionList({ sections, selectedId, onSelect, onChange, disabled = false }: Props) {
+export default function SectionList({
+  sections,
+  selectedId,
+  exercises = [],
+  onSelect,
+  onChange,
+  disabled = false,
+}: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const [busy, setBusy] = useState(false)
@@ -49,6 +59,7 @@ export default function SectionList({ sections, selectedId, onSelect, onChange, 
 
   const move = (section: Section, direction: Direction) =>
     run(api.moveSection(section.id, direction))
+  const exercisesOf = (section: Section) => exercises.filter((e) => e.sectionId === section.id)
   const remove = (section: Section) => run(api.removeSection(section.id), section.id)
 
   return (
@@ -58,6 +69,8 @@ export default function SectionList({ sections, selectedId, onSelect, onChange, 
       <ol className="section-list__items">
         {sections.map((section, index) => {
           const selected = section.id === selectedId
+          const sectionExercises = exercisesOf(section)
+          const passed = sectionExercises.filter((e) => e.status === 'passed').length
           return (
             <li
               key={section.id}
@@ -71,6 +84,18 @@ export default function SectionList({ sections, selectedId, onSelect, onChange, 
               >
                 <span className="section-list__number">{section.position}</span>
                 <span className="section-list__name">{section.title}</span>
+                {sectionExercises.length > 0 && (
+                  <span
+                    className="section-list__exercises"
+                    role="img"
+                    aria-label={t('learning.sections.exercisesDone', {
+                      done: passed,
+                      count: sectionExercises.length,
+                    })}
+                  >
+                    {passed}/{sectionExercises.length}
+                  </span>
+                )}
                 {section.done && (
                   <span className="section-list__done" role="img" aria-label={t('learning.sections.done')}>
                     ✓
@@ -102,7 +127,11 @@ export default function SectionList({ sections, selectedId, onSelect, onChange, 
                     </button>
                     <ConfirmButton
                       label={t('learning.sections.remove')}
-                      message={t('learning.sections.removeConfirm', { title: section.title })}
+                      message={withOrphaned(
+                        t('learning.sections.removeConfirm', { title: section.title }),
+                        sectionExercises.length,
+                        t,
+                      )}
                       disabled={locked || sections.length === 1}
                       onConfirm={() => remove(section)}
                     />

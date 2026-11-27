@@ -6,6 +6,8 @@ import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
 import ErrorMessage from '../components/ErrorMessage'
 import OperationProgress from '../components/OperationProgress'
+import OrphanExercises from '../components/OrphanExercises'
+import PracticeBlock from '../components/PracticeBlock'
 import PlanActions from '../components/PlanActions'
 import SectionContent from '../components/SectionContent'
 import SectionList from '../components/SectionList'
@@ -165,6 +167,7 @@ function LoadedLearning({
     <div className="learning-page">
       <SectionList
         sections={sections}
+        exercises={detail.exercises}
         selectedId={selected?.id ?? null}
         onSelect={select}
         onChange={onListChange}
@@ -207,12 +210,26 @@ function LoadedLearning({
           ) : (
             <p className="hint">{t('learning.section.empty')}</p>
           )}
+          {selected && (
+            <PracticeBlock
+              key={selected.id}
+              section={selected}
+              exercises={detail.exercises.filter((e) => e.sectionId === selected.id)}
+              locked={planLocked}
+              generating={generation.operation?.status === 'running' || generation.starting}
+              onChange={() => reload()}
+            />
+          )}
           <PlanActions
             learning={detail}
             exploring={exploring || reloadingAfterExploration}
             regenerating={regenerating}
             onRegeneratingChange={setRegenerating}
             onReplaced={setDetail}
+          />
+          <OrphanExercises
+            exercises={detail.exercises.filter((e) => e.sectionId === null)}
+            onChange={() => reload()}
           />
           <UsageFooter plan={detail.usage} section={generation.usage} />
         </div>

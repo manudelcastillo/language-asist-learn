@@ -16,8 +16,8 @@ export default function Layout() {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
   }, [pathname])
 
-  // La página del plan lleva índice y contenido en dos columnas: necesita más ancho.
-  const wide = pathname.startsWith('/learnings/')
+  // La página del plan (y la de un ejercicio) lleva índice y contenido en dos columnas: necesita más ancho.
+  const wide = pathname.startsWith('/learnings/') || pathname.startsWith('/exercises/')
 
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />
