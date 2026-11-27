@@ -602,6 +602,28 @@ fn prepare_run_check_exclude_each_other_per_exercise() {
 }
 
 #[test]
+fn exercise_kinds_require_an_exercise_id() {
+    let (sink, ops) = recording();
+    for kind in [
+        OperationKind::Prepare,
+        OperationKind::Run,
+        OperationKind::Check,
+        OperationKind::Hint,
+        OperationKind::Review,
+    ] {
+        let err = ops
+            .start_target(kind, OperationTarget::default())
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{kind:?}: {err:?}");
+    }
+    assert!(ops.list().is_empty());
+    assert!(sink.events().is_empty());
+    // Los demás tipos siguen sin pedirlo.
+    ops.start_target(OperationKind::Section, OperationTarget::default())
+        .unwrap();
+}
+
+#[test]
 fn hint_does_not_block_check() {
     let (_, ops) = recording();
     let ex = Uuid::new_v4();

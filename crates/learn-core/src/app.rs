@@ -56,8 +56,14 @@ struct AppInner {
     /// Motor de contenedores (Docker, o un doble en los tests).
     #[allow(dead_code)] // lo usan los casos de uso de ejercicios (siguientes tareas)
     runtime: Arc<dyn ContainerRuntime>,
-    #[allow(dead_code)]
-    paths: AppPaths,
+    /// `None` si el sistema no da una carpeta de datos: las operaciones de
+    /// ejercicios fallan entonces (nunca se cae a una carpeta temporal).
+    paths: Option<AppPaths>,
+}
+
+/// Error de las operaciones que necesitan la carpeta de datos cuando no la hay.
+fn no_data_dir() -> Error {
+    Error::Io("no se pudo determinar la carpeta de datos de la app".into())
 }
 
 impl App {
@@ -73,16 +79,15 @@ impl App {
         sink: Arc<dyn EventSink>,
     ) -> App {
         // `for_user` solo falla si el sistema no da un directorio de datos;
-        // `new` no devuelve `Result`, así que se cae a una carpeta temporal
-        // (solo se usa para los datos de los ejercicios).
-        let paths = AppPaths::for_user()
-            .unwrap_or_else(|_| AppPaths::at(std::env::temp_dir().join("language-asist-learn")));
-        App::with_runtime(
+        // entonces la app funciona sin las operaciones de ejercicios, que
+        // fallan con un error claro. Nunca se usa una carpeta temporal
+        // compartida: ahí irían los tests ocultos y las soluciones.
+        App::build(
             store,
             secrets,
             sink,
             Arc::new(DockerRuntime::connect()),
-            paths,
+            AppPaths::for_user().ok(),
         )
     }
 
@@ -95,6 +100,16 @@ impl App {
         sink: Arc<dyn EventSink>,
         runtime: Arc<dyn ContainerRuntime>,
         paths: AppPaths,
+    ) -> App {
+        App::build(store, secrets, sink, runtime, Some(paths))
+    }
+
+    fn build(
+        store: Store,
+        secrets: Arc<dyn SecretStore>,
+        sink: Arc<dyn EventSink>,
+        runtime: Arc<dyn ContainerRuntime>,
+        paths: Option<AppPaths>,
     ) -> App {
         App {
             inner: Arc::new(AppInner {
@@ -114,9 +129,10 @@ impl App {
         &self.inner.runtime
     }
 
+    /// Las rutas de datos; `Error::Io` si el sistema no dio carpeta de datos.
     #[allow(dead_code)]
-    pub(crate) fn paths(&self) -> &AppPaths {
-        &self.inner.paths
+    pub(crate) fn paths(&self) -> Result<&AppPaths> {
+        self.inner.paths.as_ref().ok_or_else(no_data_dir)
     }
 
     /// Operaciones en curso y las terminadas hace menos de 10 minutos.
@@ -571,6 +587,29 @@ mod tests {
         );
         assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
         assert!(app.operations().is_empty());
+    }
+
+    /// Sin carpeta de datos no hay ruta de reserva: los datos de los
+    /// ejercicios (tests ocultos, soluciones) nunca van a una carpeta
+    /// temporal compartida.
+    #[test]
+    fn missing_data_dir_is_a_clear_io_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("app.db")).unwrap();
+        let app = App::build(
+            store,
+            Arc::new(MemorySecretStore::default()),
+            Arc::new(NullSink),
+            Arc::new(crate::runner::FakeRuntime::new()),
+            None,
+        );
+        let err = app.paths().unwrap_err();
+        assert!(matches!(err, Error::Io(_)), "{err:?}");
+        assert!(
+            err.to_string()
+                .contains("no se pudo determinar la carpeta de datos de la app"),
+            "{err}"
+        );
     }
 
     #[tokio::test]

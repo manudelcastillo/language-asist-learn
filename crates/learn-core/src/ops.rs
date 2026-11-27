@@ -220,12 +220,17 @@ impl Operations {
 
     /// Registra una operación `Running` sobre `target`. Falla con
     /// `InvalidInput` si ya hay otra en curso del mismo tipo y con el mismo
-    /// objetivo.
+    /// objetivo, o si es de ejercicio y `target` no trae `exercise_id`.
     pub fn start_target(
         &self,
         kind: OperationKind,
         target: OperationTarget,
     ) -> Result<(Uuid, CancellationToken)> {
+        if kind.exercise_class().is_some() && target.exercise_id.is_none() {
+            return Err(Error::InvalidInput(
+                "una operación de ejercicio necesita el id del ejercicio".into(),
+            ));
+        }
         let op = Operation {
             id: Uuid::new_v4(),
             kind,
