@@ -2,15 +2,13 @@ import { useTranslation } from 'react-i18next'
 import { useScrolledFar } from './useScrolledFar'
 
 /**
- * Botón flotante, abajo a la derecha, para volver al principio. Solo
- * aparece cuando la página está bastante desplazada hacia abajo.
+ * Botón flotante, abajo a la derecha, para volver al principio de la zona
+ * que se está leyendo. Solo aparece cuando está bastante desplazada.
  */
 export default function ScrollToTop() {
   const { t } = useTranslation()
-  const far = useScrolledFar()
+  const { far, scrollToTop } = useScrolledFar()
   if (!far) return null
-
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   return (
     <button
@@ -18,7 +16,7 @@ export default function ScrollToTop() {
       className="scroll-to-top"
       aria-label={t('app.scrollToTop')}
       title={t('app.scrollToTop')}
-      onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })}
+      onClick={scrollToTop}
     >
       <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
         <path

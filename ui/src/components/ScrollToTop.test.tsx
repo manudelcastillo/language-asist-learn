@@ -1,37 +1,52 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import ScrollToTop from './ScrollToTop'
 
-function scrollTo(y: number) {
-  Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+function renderWithZone() {
+  render(
+    <>
+      <div data-scroll-root data-testid="zone" />
+      <div data-testid="other" />
+      <ScrollToTop />
+    </>,
+  )
+  return screen.getByTestId('zone')
+}
+
+/** Desplaza `el` hasta `y` y avisa como lo haría el navegador. */
+function scroll(el: HTMLElement, y: number) {
+  Object.defineProperty(el, 'scrollTop', { value: y, configurable: true, writable: true })
   act(() => {
-    window.dispatchEvent(new Event('scroll'))
+    el.dispatchEvent(new Event('scroll'))
   })
 }
 
-afterEach(() => {
-  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
-})
+const backToTop = () => screen.queryByRole('button', { name: 'Volver arriba' })
 
 describe('ScrollToTop', () => {
   test('no aparece arriba del todo ni con poco desplazamiento', () => {
-    render(<ScrollToTop />)
-    expect(screen.queryByRole('button', { name: 'Volver arriba' })).toBeNull()
-    scrollTo(300)
-    expect(screen.queryByRole('button', { name: 'Volver arriba' })).toBeNull()
+    const zone = renderWithZone()
+    expect(backToTop()).toBeNull()
+    scroll(zone, 300)
+    expect(backToTop()).toBeNull()
   })
 
-  test('aparece al bajar bastante, vuelve arriba al pulsarlo y se oculta de nuevo', () => {
-    const scroll = vi.fn()
-    vi.stubGlobal('scrollTo', scroll)
-    render(<ScrollToTop />)
+  test('aparece al bajar bastante una zona desplazable, la devuelve arriba y se oculta', () => {
+    const zone = renderWithZone()
+    const scrollTo = vi.fn()
+    zone.scrollTo = scrollTo
 
-    scrollTo(900)
-    fireEvent.click(screen.getByRole('button', { name: 'Volver arriba' }))
-    expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    scroll(zone, 900)
+    fireEvent.click(backToTop()!)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
 
-    scrollTo(0)
-    expect(screen.queryByRole('button', { name: 'Volver arriba' })).toBeNull()
-    vi.unstubAllGlobals()
+    scroll(zone, 0)
+    expect(backToTop()).toBeNull()
+  })
+
+  test('ignora el desplazamiento de elementos que no son zonas de la app', () => {
+    renderWithZone()
+    scroll(screen.getByTestId('other'), 900)
+    expect(backToTop()).toBeNull()
   })
 })

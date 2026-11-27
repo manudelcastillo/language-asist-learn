@@ -34,7 +34,8 @@ export default function SectionMenu({ label, children }: Props) {
   })
   const { getReferenceProps, getFloatingProps } = useInteractions([
     useClick(context),
-    useDismiss(context),
+    // Al desplazar la lista el botón se mueve: mejor cerrar que perseguirlo.
+    useDismiss(context, { ancestorScroll: true }),
   ])
 
   return (

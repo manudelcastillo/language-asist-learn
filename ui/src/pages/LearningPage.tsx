@@ -98,6 +98,13 @@ function LoadedLearning({
     sections.find((s) => !s.done) ??
     sections.at(0)
   const next = selected ? sections[sections.indexOf(selected) + 1] : undefined
+
+  // Al cambiar de sección, la lectura empieza arriba.
+  const paneRef = useRef<HTMLDivElement>(null)
+  const selectedSectionId = selected?.id
+  useEffect(() => {
+    if (paneRef.current) paneRef.current.scrollTop = 0
+  }, [selectedSectionId])
   // Sustituye la entrada del historial: no una por cada clic en el índice.
   const select = useCallback(
     (sectionId: string) => setSearchParams({ s: sectionId }, { replace: true }),
@@ -156,35 +163,35 @@ function LoadedLearning({
 
   return (
     <div className="learning-page">
-      <header className="learning-page__header">
-        <h1>{detail.technology}</h1>
-        {detail.repoName !== null && (
-          <p className="hint">{t('learning.repo', { name: detail.repoName })}</p>
-        )}
-        {exploration && (
-          <OperationProgress
-            operation={exploration}
-            onCancel={() => {
-              api.cancelOperation(exploration.id).catch((e: unknown) => setError(e))
-            }}
-          />
-        )}
-        {regenerating && (
-          <p role="status" className="hint">
-            {t('learning.plan.regenerating')}
-          </p>
-        )}
-        {error !== null && <ErrorMessage error={error} />}
-      </header>
-
-      <div className="learning-page__columns">
-        <SectionList
-          sections={sections}
-          selectedId={selected?.id ?? null}
-          onSelect={select}
-          onChange={onListChange}
-          disabled={planLocked}
-        />
+      <SectionList
+        sections={sections}
+        selectedId={selected?.id ?? null}
+        onSelect={select}
+        onChange={onListChange}
+        disabled={planLocked}
+      />
+      {/* En ventanas anchas este panel se desplaza por su cuenta, junto al índice. */}
+      <div className="learning-page__pane" data-scroll-root ref={paneRef}>
+        <header className="learning-page__header">
+          <h1>{detail.technology}</h1>
+          {detail.repoName !== null && (
+            <p className="hint">{t('learning.repo', { name: detail.repoName })}</p>
+          )}
+          {exploration && (
+            <OperationProgress
+              operation={exploration}
+              onCancel={() => {
+                api.cancelOperation(exploration.id).catch((e: unknown) => setError(e))
+              }}
+            />
+          )}
+          {regenerating && (
+            <p role="status" className="hint">
+              {t('learning.plan.regenerating')}
+            </p>
+          )}
+          {error !== null && <ErrorMessage error={error} />}
+        </header>
         <div className="learning-page__main">
           {selected ? (
             <SectionContent

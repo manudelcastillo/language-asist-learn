@@ -85,7 +85,7 @@ function LoadedApp({
   const [profile, setProfile] = useState(initialProfile)
   // Un router por montaje: los tests montan la app varias veces.
   const [router] = useState(() => createHashRouter(routes))
-  const scrolledFar = useScrolledFar()
+  const { far: scrolledFar } = useScrolledFar()
 
   const setSettings = useCallback(
     (next: AppSettings) => {

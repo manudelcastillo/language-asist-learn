@@ -79,7 +79,17 @@
   box-sizing: border-box;
 }
 
+/* La ventana no se desplaza: lo hacen las zonas `data-scroll-root`. Así
+   la cabecera, el índice del plan y los botones flotantes quedan quietos
+   sin depender de `position: fixed/sticky` durante el scroll. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
+  overflow: hidden;
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
@@ -124,9 +134,22 @@ code {
 /* --- Marco de la app --- */
 
 .app-shell {
-  min-height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.app-header {
+  flex: none;
+}
+
+/* Zona desplazable bajo la cabecera */
+.app-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .app-header {
@@ -935,6 +958,47 @@ a.button--primary:hover {
   max-width: 76rem;
 }
 
+/* Página del plan en ventana ancha: dos paneles con desplazamiento propio
+   (índice y lectura); la zona común no se mueve. */
+@media (min-width: 801px) {
+  .app-scroll--panes {
+    overflow: hidden;
+  }
+
+  .app-scroll--panes > .app-main--wide {
+    height: 100%;
+    padding-block: var(--space-6) 0;
+  }
+
+  .learning-page {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    /* Una fila que ocupa el alto disponible y no crece con el contenido. */
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--space-8);
+    height: 100%;
+    min-height: 0;
+  }
+
+  .learning-page .section-list {
+    align-self: start;
+    max-height: calc(100% - var(--space-6));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .learning-page__pane {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--space-4) var(--space-8) 0;
+  }
+}
+
+.learning-page__pane {
+  min-width: 0;
+}
+
 .learning-page__header {
   display: flex;
   flex-direction: column;
@@ -946,14 +1010,6 @@ a.button--primary:hover {
   margin: 0;
 }
 
-.learning-page__columns {
-  display: grid;
-  grid-template-columns: 18rem minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-8);
-}
-
-/* Columna de lectura: líneas de longitud cómoda. */
 .learning-page__main {
   display: flex;
   flex-direction: column;
@@ -974,12 +1030,7 @@ a.button--primary:hover {
   font-weight: 600;
 }
 
-/* El índice acompaña al contenido al desplazarse. */
 .section-list {
-  position: sticky;
-  top: var(--space-4);
-  max-height: calc(100vh - 2 * var(--space-4));
-  overflow-y: auto;
   padding: var(--space-4);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -1148,14 +1199,20 @@ a.button--primary:hover {
 }
 
 @media (max-width: 800px) {
-  .learning-page__columns {
-    grid-template-columns: minmax(0, 1fr);
+  /* Apilado: título del plan, índice y lectura, con un único desplazamiento. */
+  .learning-page {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-6);
   }
 
-  .section-list {
-    position: static;
-    max-height: none;
+  .learning-page__pane {
+    display: contents;
+  }
+
+  .learning-page__header {
+    order: -1;
+    margin-bottom: 0;
   }
 
   .learning-page__main {
@@ -1188,6 +1245,7 @@ a.button--primary:hover {
 
 /* Botón flotante para volver al principio de la página */
 .scroll-to-top {
+  /* La ventana no se desplaza, así que queda quieto. */
   position: fixed;
   right: var(--space-6);
   bottom: var(--space-6);
