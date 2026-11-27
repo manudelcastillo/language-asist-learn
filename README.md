@@ -1,39 +1,60 @@
 # language-asist-learn
 
-App de escritorio (Tauri 2 + React) para aprender idiomas con ayuda de IA.
-
-## Estructura
-
-- `crates/learn-core`: núcleo en Rust (`learn_core`), sin dependencias de Tauri.
-- `src-tauri`: app Tauri (crate `language-asist-learn`), expone el núcleo a la UI.
-- `ui`: interfaz React + Vite + TypeScript.
+App de escritorio (Tauri 2 + React) para aprender idiomas con ayuda de IA. Guarda tu
+perfil de aprendizaje en local y se conecta al proveedor de IA que elijas (Anthropic,
+OpenAI o Ollama, este último en modo best-effort). La interfaz está en español e inglés
+y por defecto sigue el idioma del sistema. Este repositorio contiene el hito 1 (base):
+perfil, configuración de IA, Home y Ajustes.
 
 ## Requisitos
 
-Rust, Node ≥ 22, pnpm y las librerías de sistema de Tauri (webkit2gtk-4.1, etc.).
-Compruébalos con:
+- Rust (stable) y Node ≥ 22 con pnpm.
+- Librerías de sistema de Tauri (webkit2gtk-4.1, etc.). Compruébalo con
+  `bash scripts/check-deps.sh`; no instala nada, solo indica qué falta.
+- Un llavero con Secret Service (gnome-keyring, KWallet, ...) para guardar las API keys.
+  Sin llavero la app devuelve un error; no hay alternativa en texto plano.
+- Docker: opcional, solo para hitos posteriores.
 
-```sh
-bash scripts/check-deps.sh
-```
-
-El script no instala nada; si falta algo, muestra el comando para instalarlo.
-
-## Arrancar
+## Desarrollo
 
 ```sh
 pnpm -C ui install
 pnpm -C ui tauri dev
 ```
 
-`tauri dev` arranca el servidor de Vite en http://localhost:5173 y abre la ventana de la app.
-La CLI de Tauri es la dependencia `@tauri-apps/cli` de `ui/`; no hace falta `cargo install tauri-cli`.
+La CLI de Tauri es la dependencia `@tauri-apps/cli` de `ui/`; no hace falta `cargo-tauri`.
 
-## Tests y build
+## Tests
 
 ```sh
-cargo test -p learn-core
-pnpm -C ui test --run
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+pnpm -C ui test
 pnpm -C ui build
-cargo build -p language-asist-learn
 ```
+
+## Empaquetado
+
+```sh
+pnpm -C ui tauri build --bundles deb,appimage
+```
+
+Los paquetes quedan en `target/release/bundle/deb/` y `target/release/bundle/appimage/`.
+
+## Dónde se guardan los datos
+
+- Base de datos SQLite: `~/.local/share/language-asist-learn/app.db`.
+- API keys: solo en el llavero del sistema, servicio `language-asist-learn` y cuenta
+  igual al id del proveedor. Nunca en SQLite, ficheros ni logs.
+
+## Estructura
+
+- `crates/learn-core`: núcleo en Rust (`learn_core`), sin dependencias de Tauri.
+- `src-tauri`: app Tauri; traduce comandos a llamadas del núcleo.
+- `ui`: interfaz React + Vite + TypeScript.
+- `scripts`: utilidades (`check-deps.sh`).
+
+## Documentación
+
+- Diseño: [docs/superpowers/specs/2026-11-26-language-asist-learn-design.md](docs/superpowers/specs/2026-11-26-language-asist-learn-design.md)
+- Plan del hito 1: [docs/superpowers/plans/2026-11-26-hito-1-base.md](docs/superpowers/plans/2026-11-26-hito-1-base.md)
