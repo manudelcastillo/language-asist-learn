@@ -59,13 +59,45 @@
     "testOk": "✓ Connection works. Available models: {{count}}.",
     "testModelMissing": "⚠ Connection works, but the model {{model}} is not in the provider's list.",
     "testNoModel": "⚠ Connection works, but you have not chosen a model.",
-    "save": "Save AI settings"
+    "save": "Save AI settings",
+    "deleteKey": "Delete API key",
+    "errors": {
+      "emptyBaseUrl": "The base URL cannot be empty."
+    }
   },
   "home": {
-    "title": "Home"
+    "title": "Home",
+    "aiNotice": {
+      "title": "Set up the AI",
+      "text": "There is no API key saved yet for the chosen provider.",
+      "link": "Go to Settings"
+    },
+    "learnings": {
+      "title": "My learnings",
+      "empty": "You have no learnings yet. They arrive in milestone 2."
+    },
+    "settingsLink": "Open app settings"
   },
   "settings": {
-    "title": "Settings"
+    "title": "Settings",
+    "saved": "Saved.",
+    "language": {
+      "title": "Language",
+      "ui": "Interface language",
+      "content": "Content language",
+      "sameAsUi": "Same as the interface",
+      "save": "Save language",
+      "names": {
+        "es": "Español",
+        "en": "English"
+      }
+    },
+    "profile": {
+      "title": "Profile"
+    },
+    "ai": {
+      "title": "AI"
+    }
   },
   "errors": {
     "generic": "Something went wrong",

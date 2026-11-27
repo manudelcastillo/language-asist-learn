@@ -59,13 +59,45 @@
     "testOk": "✓ Conexión correcta. Modelos disponibles: {{count}}.",
     "testModelMissing": "⚠ Conexión correcta, pero el modelo {{model}} no aparece en la lista del proveedor.",
     "testNoModel": "⚠ Conexión correcta, pero no has elegido ningún modelo.",
-    "save": "Guardar configuración de IA"
+    "save": "Guardar configuración de IA",
+    "deleteKey": "Borrar API key",
+    "errors": {
+      "emptyBaseUrl": "La URL base no puede estar vacía."
+    }
   },
   "home": {
-    "title": "Inicio"
+    "title": "Inicio",
+    "aiNotice": {
+      "title": "Configura la IA",
+      "text": "Aún no hay una API key guardada para el proveedor elegido.",
+      "link": "Ir a Ajustes"
+    },
+    "learnings": {
+      "title": "Mis aprendizajes",
+      "empty": "Aún no tienes aprendizajes. Llegarán en el hito 2."
+    },
+    "settingsLink": "Abrir ajustes de la app"
   },
   "settings": {
-    "title": "Ajustes"
+    "title": "Ajustes",
+    "saved": "Guardado.",
+    "language": {
+      "title": "Idioma",
+      "ui": "Idioma de la interfaz",
+      "content": "Idioma del contenido",
+      "sameAsUi": "Igual que la interfaz",
+      "save": "Guardar idioma",
+      "names": {
+        "es": "Español",
+        "en": "English"
+      }
+    },
+    "profile": {
+      "title": "Perfil"
+    },
+    "ai": {
+      "title": "IA"
+    }
   },
   "errors": {
     "generic": "Algo ha fallado",

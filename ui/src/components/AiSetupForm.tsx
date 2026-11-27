@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
+import { AppError } from '../api/client'
 import type { AiSettings, AppSettings, ConnectionReport, ModelInfo, ProviderKind } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from './ErrorMessage'
@@ -27,13 +28,15 @@ const needsApiKey = (provider: ProviderKind) => provider !== 'ollama'
 interface Props {
   /** Se llama tras guardar la key (si se escribió) y los ajustes. */
   onDone(): void
+  /** Muestra "Borrar API key" cuando hay una key guardada (p. ej. en Ajustes). */
+  allowDeleteKey?: boolean
 }
 
 /**
  * Configuración del proveedor de IA. Parte de los ajustes actuales. La API
  * key solo va al llavero (`setApiKey`): nunca se guarda en los ajustes.
  */
-export default function AiSetupForm({ onDone }: Props) {
+export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings, setSettings } = useAppState()
@@ -91,6 +94,9 @@ export default function AiSetupForm({ onDone }: Props) {
       setApiKey('')
       setHasApiKey(true)
     }
+    if (baseUrls[BASE_URL_FIELD[provider]].trim() === '') {
+      throw new AppError('invalidInput', t('aiSetup.errors.emptyBaseUrl'))
+    }
     const next: AppSettings = {
       ...settings,
       ai: {
@@ -125,6 +131,19 @@ export default function AiSetupForm({ onDone }: Props) {
       setModels(await api.listModels(provider))
     })
 
+  async function deleteKey() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.deleteApiKey(provider)
+      setHasApiKey(false)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const testConnection = () => {
     setReport(null)
     return run(async () => {
@@ -152,6 +171,7 @@ export default function AiSetupForm({ onDone }: Props) {
         id={urlId}
         type="url"
         value={baseUrls[urlField]}
+        disabled={busy}
         onChange={(e) => setBaseUrls((current) => ({ ...current, [urlField]: e.target.value }))}
       />
     </div>
@@ -183,6 +203,7 @@ export default function AiSetupForm({ onDone }: Props) {
             type="password"
             autoComplete="off"
             value={apiKey}
+            disabled={busy}
             aria-describedby={keyHintId}
             onChange={(e) => setApiKey(e.target.value)}
           />
@@ -207,6 +228,7 @@ export default function AiSetupForm({ onDone }: Props) {
         <select
           id={modelId}
           value={model ?? ''}
+          disabled={busy}
           onChange={(e) => {
             setModel(e.target.value === '' ? null : e.target.value)
             setReport(null)
@@ -229,6 +251,11 @@ export default function AiSetupForm({ onDone }: Props) {
         <button type="button" disabled={busy} onClick={() => void testConnection()}>
           {t('aiSetup.testConnection')}
         </button>
+        {allowDeleteKey && needsApiKey(provider) && hasApiKey === true && (
+          <button type="button" disabled={busy} onClick={() => void deleteKey()}>
+            {t('aiSetup.deleteKey')}
+          </button>
+        )}
       </div>
 
       {report && (

@@ -10,10 +10,13 @@ const KEY_SAVED = 'Hay una API key guardada. Escribe otra solo si quieres sustit
 const KEY_MISSING = 'No hay ninguna API key guardada para este proveedor.'
 
 /** Renderiza el formulario y espera a que cargue el estado de la key. */
-async function renderForm(options: FakeClientOptions = {}) {
+async function renderForm(options: FakeClientOptions = {}, allowDeleteKey = false) {
   const client = new FakeClient(options)
   const onDone = vi.fn()
-  const rendered = await renderWithApp(<AiSetupForm onDone={onDone} />, client)
+  const rendered = await renderWithApp(
+    <AiSetupForm onDone={onDone} allowDeleteKey={allowDeleteKey} />,
+    client,
+  )
   if ((options.settings?.ai?.provider ?? 'anthropic') !== 'ollama') {
     await screen.findByText(options.apiKeys ? KEY_SAVED : KEY_MISSING)
   }
@@ -290,5 +293,68 @@ describe('AiSetupForm', () => {
     expect(screen.getByRole('button', { name: 'Probar conexión' })).toHaveProperty('disabled', true)
     expect(screen.getByLabelText('Proveedor')).toHaveProperty('disabled', true)
     await waitFor(() => expect(load).toHaveProperty('disabled', false))
+  })
+
+  test('todos los controles se deshabilitan mientras hay una petición', async () => {
+    await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
+
+    click('Cargar modelos')
+
+    expect(screen.getByLabelText('API key')).toHaveProperty('disabled', true)
+    expect(screen.getByLabelText('URL base')).toHaveProperty('disabled', true)
+    expect(modelSelect().disabled).toBe(true)
+    await waitFor(() => expect(modelSelect().disabled).toBe(false))
+  })
+
+  test('rechaza una URL base vacía sin guardar nada', async () => {
+    const { client, onDone } = await renderForm({
+      settings: aiSettings({ provider: 'openai' }),
+      apiKeys: { openai: 'sk-oa' },
+    })
+    const saveSettings = vi.spyOn(client, 'saveSettings')
+    fireEvent.change(screen.getByLabelText('URL base'), { target: { value: '   ' } })
+
+    click('Guardar configuración de IA')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('La URL base no puede estar vacía.')
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  describe('allowDeleteKey', () => {
+    test('sin la prop no hay botón de borrar', async () => {
+      await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
+      expect(screen.queryByRole('button', { name: 'Borrar API key' })).toBeNull()
+    })
+
+    test('borra la key guardada y actualiza el aviso', async () => {
+      const { client } = await renderForm({ apiKeys: { anthropic: 'sk-ant' } }, true)
+      const deleteApiKey = vi.spyOn(client, 'deleteApiKey')
+
+      click('Borrar API key')
+
+      await screen.findByText(KEY_MISSING)
+      expect(deleteApiKey).toHaveBeenCalledWith('anthropic')
+      expect(screen.queryByRole('button', { name: 'Borrar API key' })).toBeNull()
+    })
+
+    test('no aparece si no hay key guardada ni con Ollama', async () => {
+      await renderForm({}, true)
+      expect(screen.queryByRole('button', { name: 'Borrar API key' })).toBeNull()
+      selectProvider('ollama')
+      expect(screen.queryByRole('button', { name: 'Borrar API key' })).toBeNull()
+    })
+
+    test('un fallo al borrar se muestra y conserva el estado', async () => {
+      const { client } = await renderForm({ apiKeys: { anthropic: 'sk-ant' } }, true)
+      client.failWith('deleteApiKey', new AppError('secretStoreUnavailable', 'bloqueado'))
+
+      click('Borrar API key')
+
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toContain('llavero')
+      expect(screen.getByText(KEY_SAVED)).toBeTruthy()
+    })
   })
 })
