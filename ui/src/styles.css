@@ -862,23 +862,50 @@ a.button--primary:hover {
   margin-top: var(--space-4);
 }
 
-.tech-list {
+/* Bajo el título del panel: nota, "Volver a detectar" y la lista, sin pegarse. */
+.repo-page > .panel > h2 {
+  margin-bottom: var(--space-4);
+}
+
+.repo-page > .panel > .actions {
   margin-top: var(--space-4);
 }
 
-.tech-list__group + .tech-list__group {
+/* Buscador, filtros y grupos van apilados con aire entre ellos. */
+.tech-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
   margin-top: var(--space-6);
+}
+
+.tech-list > * {
+  margin: 0;
+}
+
+/* Los grupos (Tecnologías, Dudas, Descartadas) se separan algo más entre sí. */
+.tech-list__group + .tech-list__group {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
 }
 
 .tech-list__group h3 {
   font-size: 1rem;
-  margin-top: 0;
+  margin: 0 0 var(--space-4);
+}
+
+.tech-list__group details > summary {
+  font-weight: 600;
+}
+
+.tech-list__group details[open] > summary {
+  margin-bottom: var(--space-4);
 }
 
 .tech-list__items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -887,8 +914,8 @@ a.button--primary:hover {
 .tech-row {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
@@ -897,7 +924,12 @@ a.button--primary:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Los botones de la fila respiran respecto al texto de encima. */
+.tech-row > .actions {
+  margin-top: var(--space-1);
 }
 
 .tech-row__name {
@@ -917,8 +949,11 @@ a.button--primary:hover {
   font-style: italic;
 }
 
+/* Añadir palabra clave: separada de la lista por una línea. */
 .keyword-form {
   margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
 }
 
 .keyword-form .field {
@@ -1274,7 +1309,7 @@ a.button--primary:hover {
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
 }
 
 .pagination__arrow {
@@ -1294,7 +1329,7 @@ a.button--primary:hover {
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-3);
 }
 
 .filter-chips > button {
