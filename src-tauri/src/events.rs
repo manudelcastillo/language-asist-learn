@@ -39,4 +39,13 @@ mod tests {
     fn app_event_name_is_stable() {
         assert_eq!(APP_EVENT, "app-event");
     }
+
+    #[test]
+    fn emit_before_handle_is_dropped_without_panic() {
+        TauriSink::default().emit(AppEvent::SectionDelta {
+            operation_id: uuid::Uuid::new_v4(),
+            section_id: uuid::Uuid::new_v4(),
+            delta: "texto".into(),
+        });
+    }
 }

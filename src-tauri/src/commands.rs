@@ -351,27 +351,71 @@ mod tests {
         assert!(msg.contains("base de datos"));
     }
 
-    /// Los `start_*` necesitan el runtime de tokio: bajo el runtime que usa
-    /// Tauri para los comandos asíncronos no deben devolver el error de
-    /// "sin runtime" (aquí fallan antes por otro motivo: el repo no existe).
-    #[test]
-    fn start_detection_runs_under_tauri_async_runtime() {
+    /// App con un repo con permiso y Ollama configurado (sin key) contra un
+    /// puerto local sin servicio: `prepare_detection` tiene éxito y se llega
+    /// de verdad a la ruta de arranque (`start_operation`).
+    fn app_ready_for_detection(dir: &std::path::Path) -> (App, Uuid) {
+        use learn_core::profile::LearnerProfileInput;
         use learn_core::secrets::MemorySecretStore;
         use learn_core::store::Store;
         use std::sync::Arc;
 
+        let repo_dir = dir.join("repo");
+        std::fs::create_dir(&repo_dir).unwrap();
         let app = App::new(
-            Store::open_in_memory().unwrap(),
+            Store::open(&dir.join("db.sqlite")).unwrap(),
             Arc::new(MemorySecretStore::default()),
         );
-        let under_runtime =
-            tauri::async_runtime::block_on(async { app.start_detection(Uuid::new_v4()) });
-        let outside = app.start_detection(Uuid::new_v4());
+        let mut settings = app.settings().unwrap();
+        settings.ai.provider = ProviderKind::Ollama;
+        settings.ai.model = Some("modelo".into());
+        settings.ai.ollama_base_url = "http://127.0.0.1:1".into();
+        app.save_settings(settings).unwrap();
+        app.save_profile(LearnerProfileInput {
+            known_languages: vec![learn_core::profile::KnownLanguage {
+                name: "Rust".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+        let repo = app
+            .add_repo(repo_dir.to_string_lossy().into_owned())
+            .unwrap();
+        app.grant_repo_permission(repo.id).unwrap();
+        (app, repo.id)
+    }
 
-        let is_no_runtime =
-            |r: &Result<Uuid, Error>| matches!(r, Err(Error::Internal(m)) if m.contains("runtime"));
-        assert!(under_runtime.is_err());
-        assert!(!is_no_runtime(&under_runtime), "{under_runtime:?}");
-        assert!(outside.is_err());
+    /// Los `start_*` lanzan tareas de tokio: bajo el runtime de Tauri
+    /// funcionan; sin runtime devuelven el error y no registran nada.
+    #[test]
+    fn start_detection_needs_and_gets_the_tauri_async_runtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, repo_id) = app_ready_for_detection(dir.path());
+
+        let outside =
+            std::thread::scope(|s| s.spawn(|| app.start_detection(repo_id)).join()).unwrap();
+        assert!(
+            matches!(&outside, Err(Error::Internal(m)) if m.contains("runtime")),
+            "{outside:?}"
+        );
+        assert!(app.operations().is_empty());
+
+        let op_id = tauri::async_runtime::block_on(async { app.start_detection(repo_id) })
+            .expect("bajo el runtime de Tauri debe arrancar");
+        assert!(app.operations().iter().any(|op| op.id == op_id));
+        // Deja que la tarea termine (falla por la red) para no dejarla viva.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while app
+            .operations()
+            .iter()
+            .any(|op| op.id == op_id && op.status == learn_core::ops::OperationStatus::Running)
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "la operación no termina"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
 }
