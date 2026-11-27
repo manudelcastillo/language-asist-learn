@@ -700,3 +700,17 @@ async fn output_is_capped_to_last_200kb() {
     assert!(first_line.contains("se descartó"), "{first_line}");
     assert_no_lal_containers().await;
 }
+
+#[tokio::test]
+#[ignore]
+async fn pulling_a_missing_tag_is_image_not_found() {
+    let rt = runtime();
+    let image = "alpine:this-tag-does-not-exist-123";
+    let result = rt
+        .ensure_image(image, &CancellationToken::new(), &|_| {})
+        .await;
+    assert!(
+        matches!(&result, Err(RunnerError::ImageNotFound(i)) if i == image),
+        "{result:?}"
+    );
+}

@@ -873,6 +873,54 @@ async fn docker_fault_does_not_consume_a_repair() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn missing_image_tag_is_repaired() {
+    let h = harness().await;
+    let mut wrong = spec();
+    wrong["image"] = json!("python:3.99-noexiste");
+    script(&h.server, vec![turn(&wrong), turn(&spec())]).await;
+    h.t.runtime
+        .push_ensure_image(Scripted::Return(Err(RunnerError::ImageNotFound(
+            "python:3.99-noexiste".into(),
+        ))));
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(h.builds().len(), 1);
+    assert_eq!(h.builds()[0].base_image, "python:3.13");
+    let requests = h.requests().await;
+    assert_eq!(requests.len(), 2);
+    let repair = requests[1]["messages"][2]["content"].as_str().unwrap();
+    assert!(
+        repair.contains(
+            "image `python:3.99-noexiste` could not be pulled (tag not found); \
+             choose an existing official tag"
+        ),
+        "{repair}"
+    );
+    assert_eq!(h.usage_rows()[0].3, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_base_image_at_build_is_repaired_and_counts() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec()), turn(&spec())]).await;
+    for _ in 0..3 {
+        h.t.runtime
+            .push_build_env(Scripted::Return(Err(RunnerError::ImageNotFound(
+                "python:3.13".into(),
+            ))));
+    }
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(Harness::op_error_kind(&op), "exerciseUnverifiable");
+    assert_eq!(h.requests().await.len(), 3);
+    let note = h.exercise().note.unwrap();
+    assert!(note.contains("la imagen base no existe"), "{note}");
+    h.assert_no_user_folder();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn unusable_ai_answer_is_not_a_repair() {
     let h = harness().await;
     let mut evil = spec();

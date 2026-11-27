@@ -324,15 +324,24 @@ impl Preparation<'_> {
         self.set_stage(OperationStage::PullingImage, None);
         let operations = self.operations;
         let op_id = self.op_id;
-        self.runtime
+        let pulled = self
+            .runtime
             .ensure_image(&env.image, self.cancel, &|progress| {
                 operations.set_stage(op_id, OperationStage::PullingImage, progress.percent);
             })
-            .await?;
+            .await;
+        // Una etiqueta que no existe es un defecto de la especificación; otro
+        // fallo de la descarga (red, límite, daemon) es un error.
+        match pulled {
+            Err(RunnerError::ImageNotFound(image)) => {
+                return Ok(Some(Failure::MissingImage(image)));
+            }
+            other => other?,
+        }
 
         self.set_stage(OperationStage::Installing, None);
         self.image_built = true;
-        let built = self
+        let built = match self
             .runtime
             .build_env(
                 BuildEnv {
@@ -346,7 +355,13 @@ impl Preparation<'_> {
                 },
                 self.cancel,
             )
-            .await?;
+            .await
+        {
+            Err(RunnerError::ImageNotFound(image)) => {
+                return Ok(Some(Failure::MissingImage(image)));
+            }
+            other => other?,
+        };
         if built.timed_out || built.exit_code != Some(0) {
             let command = env.install_command.clone().unwrap_or_default();
             return Ok(Some(Failure::run(Step::Install, command, built)));
@@ -515,6 +530,8 @@ enum Step {
 enum Failure {
     /// La validación la rechazó (nada se ejecutó).
     Invalid(Vec<String>),
+    /// La imagen base no se pudo descargar porque su etiqueta no existe.
+    MissingImage(String),
     /// Un comando no hizo lo esperado.
     Run {
         step: Step,
@@ -544,6 +561,9 @@ impl Failure {
                     .map(|p| format!("- {p}"))
                     .collect::<Vec<_>>()
                     .join("\n")
+            ),
+            Failure::MissingImage(image) => format!(
+                "image `{image}` could not be pulled (tag not found); choose an existing official tag"
             ),
             Failure::Run {
                 step,
@@ -594,6 +614,8 @@ impl Failure {
         let reason = match self {
             Failure::Invalid(_) if es => "la especificación no pasó la validación",
             Failure::Invalid(_) => "the specification did not pass validation",
+            Failure::MissingImage(_) if es => "la imagen base no existe",
+            Failure::MissingImage(_) => "the base image does not exist",
             Failure::Run { step, output, .. } => match (step, output.timed_out, es) {
                 (Step::Install, true, true) => {
                     "la instalación de dependencias superó el tiempo límite"
@@ -659,6 +681,11 @@ mod tests {
         };
         let cases = [
             (Failure::Invalid(vec![]), "validación", "validation"),
+            (
+                Failure::MissingImage("node:99".into()),
+                "imagen base no existe",
+                "base image does not exist",
+            ),
             (
                 run(Step::Install, Some(1), false),
                 "instalación",

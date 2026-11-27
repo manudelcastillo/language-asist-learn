@@ -374,6 +374,21 @@ fn is_not_found(e: &BollardError) -> bool {
     )
 }
 
+/// Un fallo de descarga que dice que la etiqueta (el manifiesto) no existe:
+/// un 404 del daemon o, si llega dentro del flujo de la descarga, un error
+/// con «manifest unknown» o «manifest for … not found». Otros fallos (red,
+/// límite de descargas, daemon) no lo son.
+fn is_missing_manifest(e: &BollardError) -> bool {
+    match e {
+        BollardError::DockerStreamError { error } => {
+            let error = error.to_ascii_lowercase();
+            error.contains("manifest unknown")
+                || (error.contains("manifest for") && error.contains("not found"))
+        }
+        other => is_not_found(other),
+    }
+}
+
 /// `Err(Cancelled)` si se cancela antes de que `fut` termine; si no, su
 /// resultado tal cual. Si ambas cosas están listas a la vez, gana la
 /// cancelación.
@@ -700,7 +715,7 @@ impl ContainerRuntime for DockerRuntime {
         while let Some(item) = or_cancel(cancel, stream.next()).await? {
             let info = match item {
                 Ok(info) => info,
-                Err(e) if is_not_found(&e) => {
+                Err(e) if is_missing_manifest(&e) => {
                     return Err(RunnerError::ImageNotFound(image.to_owned()));
                 }
                 Err(e) => return Err(e.into()),
@@ -934,6 +949,34 @@ mod tests {
         RunFile {
             path: path.into(),
             bytes: bytes.to_vec(),
+        }
+    }
+
+    #[test]
+    fn missing_manifest_is_told_apart_from_other_pull_errors() {
+        let stream = |error: &str| BollardError::DockerStreamError {
+            error: error.to_owned(),
+        };
+        let server = |status_code: u16, message: &str| BollardError::DockerResponseServerError {
+            status_code,
+            message: message.to_owned(),
+        };
+        for missing in [
+            stream("manifest for node:99 not found: manifest unknown: manifest unknown"),
+            stream("manifest unknown"),
+            server(404, "manifest for alpine:x not found"),
+        ] {
+            assert!(is_missing_manifest(&missing), "{missing:?}");
+        }
+        for other in [
+            stream("toomanyrequests: You have reached your pull rate limit"),
+            stream("Get \"https://registry-1.docker.io/v2/\": dial tcp: lookup failed"),
+            server(
+                500,
+                "Get https://registry-1.docker.io/v2/: net/http: timeout",
+            ),
+        ] {
+            assert!(!is_missing_manifest(&other), "{other:?}");
         }
     }
 
