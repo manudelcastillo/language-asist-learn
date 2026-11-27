@@ -14,11 +14,13 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    NO_PROFILE, Regenerations, cancellable, configured_provider, not_cancelled, profile_block,
-    record_usage_separately, require_plan_idle,
+    NO_PROFILE, Regenerations, configured_provider, not_cancelled, profile_block,
+    record_usage_separately, require_plan_idle, stream_text,
 };
-use crate::ai::json::complete_json;
-use crate::ai::{AiProvider, ChatMessage, ChatRequest, Role, Usage};
+use crate::ai::json::parse_json_lenient;
+use crate::ai::{
+    AiError, AiProvider, ChatMessage, ChatRequest, Role, Usage, is_output_limit_error,
+};
 use crate::exercise_fs::{ExerciseFiles, StagedExercise, create_unique_dir, exercise_dir};
 use crate::exercise_spec::{ExerciseSpec, env_from_spec, exercise_schema, validate_spec};
 use crate::exercises::{Exercise, ExerciseKind, ExerciseRepo, ExerciseStatus, PreparedExercise};
@@ -46,6 +48,10 @@ const REPAIR_OUTPUT_BYTES: usize = 8 * 1024;
 /// Tope de tokens de salida de cada especificación: cabe una con el máximo
 /// de contenido (`MAX_TOTAL_BYTES`) escapado en JSON.
 const EXERCISE_MAX_TOKENS: u32 = 32_000;
+/// Tope con el que se reintenta, una vez, si el proveedor rechaza el
+/// anterior por pasar del máximo de salida del modelo (p. ej. 16 384). Se
+/// mantiene el resto de la operación, correcciones incluidas.
+const EXERCISE_FALLBACK_MAX_TOKENS: u32 = 16_000;
 
 /// Se llama con el id de la operación justo antes de la transacción final,
 /// con la carpeta del usuario ya escrita. Solo lo usan los tests.
@@ -228,7 +234,7 @@ impl Preparation<'_> {
         self.set_stage(OperationStage::Generating, None);
         let mut repairs = 0;
         let spec = loop {
-            let spec = self.ask(req.clone()).await?;
+            let spec = self.ask(&mut req).await?;
             let Some(failure) = self.check(&spec).await? else {
                 break spec;
             };
@@ -286,23 +292,56 @@ impl Preparation<'_> {
         self.operations.add_usage(self.op_id, usage);
     }
 
-    /// Pide una especificación. Una respuesta que no se puede leer (tras el
-    /// reintento de `complete_json`) termina la operación: no es una
-    /// corrección.
-    async fn ask(&mut self, req: ChatRequest) -> Result<ExerciseSpec> {
-        let provider = self.job.provider.as_ref();
-        let answer = cancellable(self.cancel, async {
-            Ok(complete_json::<ExerciseSpec>(provider, req).await)
-        })
-        .await?;
-        match answer {
-            Ok((spec, usage)) => {
-                self.add_usage(usage);
-                Ok(spec)
-            }
-            Err(failure) => {
-                self.add_usage(failure.usage);
-                Err(failure.error.into())
+    /// Pide una especificación. Si el texto no se puede leer como JSON, lo
+    /// pide una vez más en la misma conversación ("solo el JSON"); si
+    /// tampoco, termina la operación con `ai.invalidResponse`: no es una
+    /// corrección. Una respuesta cortada no se reintenta (`ai.truncated`).
+    /// El tope de salida rebajado se queda en `req`.
+    async fn ask(&mut self, req: &mut ChatRequest) -> Result<ExerciseSpec> {
+        let first = self.generate(req).await?;
+        let error = match parse_json_lenient::<ExerciseSpec>(&first) {
+            Ok(spec) => return Ok(spec),
+            Err(AiError::InvalidResponse(error)) => error,
+            Err(other) => return Err(other.into()),
+        };
+        let mut retry = req.clone();
+        retry.messages.push(ChatMessage {
+            role: Role::Assistant,
+            content: first,
+        });
+        retry.messages.push(ChatMessage {
+            role: Role::User,
+            content: format!(
+                "Your answer was not valid JSON ({error}). Reply with only the JSON object."
+            ),
+        });
+        let second = self.generate(&mut retry).await;
+        req.max_tokens = retry.max_tokens;
+        Ok(parse_json_lenient::<ExerciseSpec>(&second?)?)
+    }
+
+    /// Una llamada en streaming (sin timeout total; cancelable entre
+    /// fragmentos) que devuelve el texto completo y suma su uso. Si el
+    /// proveedor rechaza el tope de salida, lo rebaja en `req` a
+    /// [`EXERCISE_FALLBACK_MAX_TOKENS`] y reintenta una sola vez.
+    async fn generate(&mut self, req: &mut ChatRequest) -> Result<String> {
+        loop {
+            let provider = self.job.provider.as_ref();
+            match stream_text(provider, req.clone(), self.cancel, |_| {}).await {
+                Ok(answer) => {
+                    self.add_usage(answer.usage);
+                    if answer.truncated {
+                        return Err(AiError::Truncated.into());
+                    }
+                    return Ok(answer.text);
+                }
+                Err(Error::Ai(err))
+                    if req.max_tokens == Some(EXERCISE_MAX_TOKENS)
+                        && is_output_limit_error(&err) =>
+                {
+                    req.max_tokens = Some(EXERCISE_FALLBACK_MAX_TOKENS);
+                }
+                Err(err) => return Err(err),
             }
         }
     }

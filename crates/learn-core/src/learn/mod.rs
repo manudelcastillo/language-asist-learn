@@ -151,16 +151,25 @@ fn record_usage_separately(
     let _ = store.with_tx(|conn| record_usage(conn, operation, model, scope, usage));
 }
 
-/// Pide `req` en streaming y devuelve el texto completo y el uso, llamando a
-/// `on_delta` con cada fragmento según llega. Entre fragmentos atiende la
-/// cancelación: deja de leer (soltar el stream cierra la respuesta HTTP) y
-/// devuelve `Cancelled`.
+/// Una respuesta completa recibida en streaming.
+#[derive(Debug)]
+struct Streamed {
+    text: String,
+    usage: Usage,
+    /// Se cortó por el tope de tokens de salida.
+    truncated: bool,
+}
+
+/// Pide `req` en streaming y devuelve el texto completo, el uso y si se
+/// cortó, llamando a `on_delta` con cada fragmento según llega. Entre
+/// fragmentos atiende la cancelación: deja de leer (soltar el stream cierra
+/// la respuesta HTTP) y devuelve `Cancelled`.
 async fn stream_text(
     provider: &dyn AiProvider,
     req: ChatRequest,
     cancel: &CancellationToken,
     on_delta: impl Fn(&str),
-) -> Result<(String, Usage)> {
+) -> Result<Streamed> {
     let mut stream = cancellable(cancel, async { Ok(provider.stream(req).await?) }).await?;
     let mut content = String::new();
     loop {
@@ -174,7 +183,13 @@ async fn stream_text(
                 on_delta(&delta);
                 content.push_str(&delta);
             }
-            Some(Ok(StreamEvent::Done(usage))) => return Ok((content, usage)),
+            Some(Ok(StreamEvent::Done { usage, truncated })) => {
+                return Ok(Streamed {
+                    text: content,
+                    usage,
+                    truncated,
+                });
+            }
             Some(Err(err)) => return Err(err.into()),
             None => {
                 return Err(crate::ai::AiError::InvalidResponse(

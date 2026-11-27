@@ -441,7 +441,7 @@ fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, A
             if *finished {
                 return future::ready(None);
             }
-            *finished = matches!(item, Ok(StreamEvent::Done(_)) | Err(_));
+            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
             future::ready(Some(item))
         })
         .boxed()
@@ -452,6 +452,8 @@ fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, A
 struct EventDecoder {
     parser: SseParser,
     usage: Usage,
+    /// `message_delta` trajo `stop_reason: "max_tokens"`.
+    truncated: bool,
 }
 
 impl EventDecoder {
@@ -491,9 +493,15 @@ impl EventDecoder {
                     return Err(AiError::Refusal);
                 }
                 self.usage.output_tokens = data.usage.output_tokens;
+                if data.delta.stop_reason.as_deref() == Some(STOP_REASON_MAX_TOKENS) {
+                    self.truncated = true;
+                }
                 Ok(None)
             }
-            Some("message_stop") => Ok(Some(StreamEvent::Done(self.usage))),
+            Some("message_stop") => Ok(Some(StreamEvent::Done {
+                usage: self.usage,
+                truncated: self.truncated,
+            })),
             Some("error") => {
                 let data: ErrorEvent = parse_event(&event.data)?;
                 Err(AiError::InvalidResponse(data.error.message))

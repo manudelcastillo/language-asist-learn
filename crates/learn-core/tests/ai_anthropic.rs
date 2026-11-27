@@ -330,11 +330,14 @@ async fn stream_yields_deltas_and_usage() {
         vec![
             Ok(StreamEvent::TextDelta("Ho".into())),
             Ok(StreamEvent::TextDelta("la".into())),
-            Ok(StreamEvent::Done(Usage {
-                input_tokens: 5,
-                cached_input_tokens: 0,
-                output_tokens: 2
-            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 5,
+                    cached_input_tokens: 0,
+                    output_tokens: 2
+                },
+                truncated: false
+            }),
         ]
     );
     let body = received_body(&server).await;
@@ -377,11 +380,14 @@ data: {\"type\":\"message_stop\"}
         events,
         vec![
             Ok(StreamEvent::TextDelta("Sí".into())),
-            Ok(StreamEvent::Done(Usage {
-                input_tokens: 3,
-                cached_input_tokens: 0,
-                output_tokens: 4
-            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 3,
+                    cached_input_tokens: 0,
+                    output_tokens: 4
+                },
+                truncated: false
+            }),
         ]
     );
 }
@@ -477,11 +483,14 @@ data: {\"type\":\"message_stop\"}
 
     assert_eq!(
         events,
-        vec![Ok(StreamEvent::Done(Usage {
-            input_tokens: 3,
-            cached_input_tokens: 0,
-            output_tokens: 0
-        }))]
+        vec![Ok(StreamEvent::Done {
+            usage: Usage {
+                input_tokens: 3,
+                cached_input_tokens: 0,
+                output_tokens: 0
+            },
+            truncated: false
+        })]
     );
 }
 
@@ -894,11 +903,14 @@ data: {\"type\":\"message_stop\"}
 
     assert_eq!(
         events,
-        vec![Ok(StreamEvent::Done(Usage {
-            input_tokens: 30,
-            cached_input_tokens: 300,
-            output_tokens: 4
-        }))]
+        vec![Ok(StreamEvent::Done {
+            usage: Usage {
+                input_tokens: 30,
+                cached_input_tokens: 300,
+                output_tokens: 4
+            },
+            truncated: false
+        })]
     );
 }
 
@@ -989,4 +1001,49 @@ async fn complete_flags_a_cut_off_answer() {
     assert_eq!(cut.usage.output_tokens, 2);
     let whole = p.complete(request(vec![user("x")])).await.unwrap();
     assert!(!whole.truncated);
+}
+
+#[tokio::test]
+async fn stream_cut_by_max_tokens_is_truncated() {
+    let body = STREAM_BODY.replace(
+        "\"stop_reason\":\"end_turn\"",
+        "\"stop_reason\":\"max_tokens\"",
+    );
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_response(&body))
+        .mount(&server)
+        .await;
+    let events = collect_stream(&provider(&server), request(vec![user("Hola")])).await;
+    assert!(
+        matches!(
+            events.last(),
+            Some(Ok(StreamEvent::Done {
+                truncated: true,
+                ..
+            }))
+        ),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+async fn stream_output_limit_400_is_recognised_for_a_retry() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "type": "error",
+            "error": {
+                "type": "invalid_request_error",
+                "message": "max_tokens: 32000 > 16384, which is the maximum allowed number of output tokens for claude-x"
+            }
+        })))
+        .mount(&server)
+        .await;
+    let mut req = request(vec![user("Hola")]);
+    req.max_tokens = Some(32_000);
+    let err = provider(&server).stream(req).await.err().unwrap();
+    assert!(learn_core::ai::is_output_limit_error(&err), "{err:?}");
 }

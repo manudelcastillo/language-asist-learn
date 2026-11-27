@@ -289,20 +289,41 @@ fn spec() -> Value {
     })
 }
 
+/// Una respuesta en streaming (SSE de Anthropic) con `text` en dos trozos.
+fn sse_turn(text: &str, stop_reason: &str, output_tokens: u64) -> ResponseTemplate {
+    let event = |name: &str, data: Value| format!("event: {name}\ndata: {data}\n\n");
+    let mid = text
+        .char_indices()
+        .nth(text.chars().count() / 2)
+        .map_or(0, |(i, _)| i);
+    let mut body = event(
+        "message_start",
+        json!({"type": "message_start", "message": {"usage": {"input_tokens": 100}}}),
+    );
+    for part in [&text[..mid], &text[mid..]] {
+        body.push_str(&event(
+            "content_block_delta",
+            json!({"type": "content_block_delta", "index": 0,
+                   "delta": {"type": "text_delta", "text": part}}),
+        ));
+    }
+    body.push_str(&event(
+        "message_delta",
+        json!({"type": "message_delta", "delta": {"stop_reason": stop_reason},
+               "usage": {"output_tokens": output_tokens}}),
+    ));
+    body.push_str(&event("message_stop", json!({"type": "message_stop"})));
+    ResponseTemplate::new(200)
+        .insert_header("content-type", "text/event-stream")
+        .set_body_string(body)
+}
+
 fn turn(body: &Value) -> ResponseTemplate {
-    ResponseTemplate::new(200).set_body_json(json!({
-        "content": [{"type": "text", "text": body.to_string()}],
-        "stop_reason": "end_turn",
-        "usage": {"input_tokens": 100, "output_tokens": 10},
-    }))
+    sse_turn(&body.to_string(), "end_turn", 10)
 }
 
 fn text_turn(text: &str) -> ResponseTemplate {
-    ResponseTemplate::new(200).set_body_json(json!({
-        "content": [{"type": "text", "text": text}],
-        "stop_reason": "end_turn",
-        "usage": {"input_tokens": 100, "output_tokens": 10},
-    }))
+    sse_turn(text, "end_turn", 10)
 }
 
 async fn script(server: &MockServer, turns: Vec<ResponseTemplate>) {
@@ -969,11 +990,7 @@ async fn exercise_without_section_uses_the_no_section_folder() {
 
 /// Una respuesta cortada por el tope de tokens.
 fn cut_turn() -> ResponseTemplate {
-    ResponseTemplate::new(200).set_body_json(json!({
-        "content": [{"type": "text", "text": "{\"statement\": \"# Su"}],
-        "stop_reason": "max_tokens",
-        "usage": {"input_tokens": 100, "output_tokens": 32000},
-    }))
+    sse_turn("{\"statement\": \"# Su", "max_tokens", 32000)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1251,7 +1268,12 @@ fn plan_turn() -> ResponseTemplate {
     let sections: Vec<Value> = (1..=6)
         .map(|i| json!({"title": format!("Nueva {i}"), "goal": "g", "concepts": []}))
         .collect();
-    turn(&json!({ "sections": sections }))
+    // La regeneración del plan no va en streaming.
+    ResponseTemplate::new(200).set_body_json(json!({
+        "content": [{"type": "text", "text": json!({ "sections": sections }).to_string()}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 100, "output_tokens": 10},
+    }))
 }
 
 /// Mientras el plan se regenera no se puede preparar un ejercicio suyo
@@ -1312,4 +1334,222 @@ async fn start_exercise_refused_while_exploring() {
     let op = finished(&h.t, op_id).await;
     assert_eq!(op.status, OperationStatus::Done, "{:?}", op.error);
     assert_eq!(h.t.app.operations().len(), 1);
+}
+
+// ------------------------------------------- generación en streaming (ronda final)
+
+/// Un 400 como el de Anthropic cuando `max_tokens` pasa del máximo del modelo.
+fn output_limit_400() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({
+        "type": "error",
+        "error": {
+            "type": "invalid_request_error",
+            "message": "max_tokens: 32000 > 16384, which is the maximum allowed number of output tokens for this model"
+        }
+    }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn generation_streams_with_a_32k_cap_and_the_schema() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let request = &h.requests().await[0];
+    assert_eq!(request["stream"], true);
+    assert_eq!(request["max_tokens"], 32000);
+    assert!(
+        request["output_config"]["format"]["schema"].is_object(),
+        "{request}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn output_limit_rejection_retries_once_with_16k_and_keeps_it_for_repairs() {
+    let h = harness().await;
+    let mut evil = spec();
+    evil["image"] = json!("evil/img:1");
+    script(
+        &h.server,
+        vec![output_limit_400(), turn(&evil), turn(&spec())],
+    )
+    .await;
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let caps: Vec<Value> = h
+        .requests()
+        .await
+        .iter()
+        .map(|r| r["max_tokens"].clone())
+        .collect();
+    assert_eq!(caps, [json!(32000), json!(16000), json!(16000)]);
+    assert_eq!(h.usage_rows()[0].3, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn output_limit_rejection_is_retried_only_once() {
+    let h = harness().await;
+    script(
+        &h.server,
+        vec![output_limit_400(), output_limit_400(), turn(&spec())],
+    )
+    .await;
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(Harness::op_error_kind(&op), "ai.http");
+    assert_eq!(h.requests().await.len(), 2);
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    h.assert_no_user_folder();
+    assert!(!h.internal_dir().exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_400_is_not_retried() {
+    let h = harness().await;
+    script(
+        &h.server,
+        vec![
+            ResponseTemplate::new(400).set_body_string("messages: field required"),
+            turn(&spec()),
+        ],
+    )
+    .await;
+    let op = h.prepare().await;
+    assert_eq!(Harness::op_error_kind(&op), "ai.http");
+    assert_eq!(h.requests().await.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unparseable_answer_gets_one_json_retry_in_the_same_conversation() {
+    let h = harness().await;
+    script(
+        &h.server,
+        vec![text_turn("Aquí tienes: nada"), turn(&spec())],
+    )
+    .await;
+    verification_passes(&h);
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let requests = h.requests().await;
+    assert_eq!(requests.len(), 2);
+    let messages = requests[1]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[1]["content"], "Aquí tienes: nada");
+    assert!(
+        messages[2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("only the JSON"),
+        "{messages:?}"
+    );
+    assert_eq!(requests[1]["stream"], true);
+    let rows = h.usage_rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].3, 200);
+}
+
+/// Un servidor que manda las cabeceras y el primer fragmento de un stream
+/// de Anthropic y luego se queda callado sin cerrar.
+async fn stalled_stream_server() -> (String, tokio::task::JoinHandle<()>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let uri = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 64 * 1024];
+        let _ = socket.read(&mut buf).await;
+        let event = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":100}}}\n\n\
+                     event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\"statement\\\": \"}}\n\n";
+        let head = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n{event}\r\n",
+            event.len()
+        );
+        socket.write_all(head.as_bytes()).await.unwrap();
+        socket.flush().await.unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    });
+    (uri, task)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_mid_stream_stops_the_generation() {
+    let h = harness().await;
+    let (uri, server) = stalled_stream_server().await;
+    let mut settings = h.t.app.settings().unwrap();
+    settings.ai.anthropic_base_url = uri;
+    h.t.app.save_settings(settings).unwrap();
+
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    wait_for_stage(&h, id, OperationStage::Generating).await;
+    // Ya llegó el primer fragmento: el stream está a medias.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let started = std::time::Instant::now();
+    h.t.app.cancel_operation(id).unwrap();
+    let op = finished(&h.t, id).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(
+        !server.is_finished(),
+        "el servidor sigue con el stream abierto"
+    );
+    assert_eq!(h.t.runtime.calls(), [FakeCall::Status]);
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    h.assert_no_user_folder();
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn openai_output_limit_rejection_is_retried_and_prepares() {
+    let h = harness().await;
+    h.t.app
+        .set_api_key(ProviderKind::OpenAi, "sk-test".into())
+        .unwrap();
+    let mut settings = h.t.app.settings().unwrap();
+    settings.ai.provider = ProviderKind::OpenAi;
+    settings.ai.model = Some("gpt-test".into());
+    settings.ai.openai_base_url = h.server.uri();
+    h.t.app.save_settings(settings).unwrap();
+
+    let chunk = |data: Value| format!("data: {data}\n\n");
+    let text = spec().to_string();
+    let body = [
+        chunk(json!({"choices": [{"delta": {"content": text}, "finish_reason": null}]})),
+        chunk(json!({"choices": [{"delta": {}, "finish_reason": "stop"}]})),
+        chunk(json!({"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 10}})),
+        "data: [DONE]\n\n".to_owned(),
+    ]
+    .concat();
+    let rejection = ResponseTemplate::new(400).set_body_json(json!({"error": {
+        "message": "max_tokens is too large: 32000. This model supports at most 16384 completion tokens, whereas you provided 32000.",
+        "type": "invalid_request_error",
+        "param": "max_completion_tokens",
+        "code": "invalid_value"
+    }}));
+    for template in [
+        rejection,
+        ResponseTemplate::new(200)
+            .insert_header("content-type", "text/event-stream")
+            .set_body_string(body),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(template)
+            .up_to_n_times(1)
+            .mount(&h.server)
+            .await;
+    }
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let caps: Vec<Value> = h
+        .requests()
+        .await
+        .iter()
+        .map(|r| r["max_completion_tokens"].clone())
+        .collect();
+    assert_eq!(caps, [json!(32000), json!(16000)]);
 }

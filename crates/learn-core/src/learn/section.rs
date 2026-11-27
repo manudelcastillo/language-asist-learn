@@ -4,8 +4,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    Regenerations, configured_provider, not_cancelled, profile_block, require_not_exploring,
-    stream_text,
+    Regenerations, Streamed, configured_provider, not_cancelled, profile_block,
+    require_not_exploring, stream_text,
 };
 use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role};
 use crate::learnings::LearningRepo;
@@ -111,7 +111,11 @@ pub(crate) async fn run_section(
         max_tokens: Some(SECTION_MAX_TOKENS),
         json_schema: None,
     };
-    let (content, usage) = stream_text(job.provider.as_ref(), req, cancel, |delta| {
+    let Streamed {
+        text: content,
+        usage,
+        ..
+    } = stream_text(job.provider.as_ref(), req, cancel, |delta| {
         operations.section_delta(op_id, job.section_id, delta);
     })
     .await?;

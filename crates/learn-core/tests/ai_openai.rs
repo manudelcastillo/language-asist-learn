@@ -190,11 +190,14 @@ data: [DONE]\n\n";
 
     assert_eq!(
         events.last().unwrap().as_ref().unwrap(),
-        &StreamEvent::Done(Usage {
-            input_tokens: 0,
-            cached_input_tokens: 0,
-            output_tokens: 2
-        })
+        &StreamEvent::Done {
+            usage: Usage {
+                input_tokens: 0,
+                cached_input_tokens: 0,
+                output_tokens: 2
+            },
+            truncated: false
+        }
     );
 }
 
@@ -333,11 +336,14 @@ data: [DONE]
         vec![
             Ok(StreamEvent::TextDelta("Ho".into())),
             Ok(StreamEvent::TextDelta("la".into())),
-            Ok(StreamEvent::Done(Usage {
-                input_tokens: 5,
-                cached_input_tokens: 0,
-                output_tokens: 2
-            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 5,
+                    cached_input_tokens: 0,
+                    output_tokens: 2
+                },
+                truncated: false
+            }),
         ]
     );
     let body = received_body(&server).await;
@@ -357,7 +363,10 @@ data: [DONE]
         stream_body(body).await,
         vec![
             Ok(StreamEvent::TextDelta("Hi".into())),
-            Ok(StreamEvent::Done(Usage::default())),
+            Ok(StreamEvent::Done {
+                usage: Usage::default(),
+                truncated: false
+            }),
         ]
     );
 }
@@ -369,7 +378,10 @@ async fn stream_done_without_trailing_blank_line() {
         stream_body(body).await,
         vec![
             Ok(StreamEvent::TextDelta("Hi".into())),
-            Ok(StreamEvent::Done(Usage::default())),
+            Ok(StreamEvent::Done {
+                usage: Usage::default(),
+                truncated: false
+            }),
         ]
     );
 }
@@ -397,7 +409,10 @@ data: [DONE]
         stream_body(body).await,
         vec![
             Ok(StreamEvent::TextDelta("Hi".into())),
-            Ok(StreamEvent::Done(Usage::default())),
+            Ok(StreamEvent::Done {
+                usage: Usage::default(),
+                truncated: false
+            }),
         ]
     );
 }
@@ -796,11 +811,14 @@ async fn stream_splits_cached_tokens() {
     let done = events.last().unwrap().as_ref().unwrap();
     assert!(matches!(
         done,
-        StreamEvent::Done(Usage {
-            input_tokens: 6,
-            cached_input_tokens: 4,
-            output_tokens: 2
-        })
+        StreamEvent::Done {
+            usage: Usage {
+                input_tokens: 6,
+                cached_input_tokens: 4,
+                output_tokens: 2
+            },
+            truncated: false
+        }
     ));
 }
 
@@ -926,4 +944,44 @@ async fn complete_flags_a_cut_off_answer() {
     assert_eq!(cut.usage.output_tokens, 2);
     let whole = p.complete(request(vec![user("x")])).await.unwrap();
     assert!(!whole.truncated);
+}
+
+#[tokio::test]
+async fn stream_cut_by_length_is_truncated() {
+    let events = stream_body(concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Ho\"},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n",
+        "data: [DONE]\n\n",
+    ))
+    .await;
+    assert_eq!(
+        events,
+        vec![
+            Ok(StreamEvent::TextDelta("Ho".into())),
+            Ok(StreamEvent::Done {
+                usage: Usage::default(),
+                truncated: true
+            }),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stream_output_limit_400_is_recognised_for_a_retry() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error": {
+            "message": "max_tokens is too large: 32000. This model supports at most 16384 completion tokens, whereas you provided 32000.",
+            "type": "invalid_request_error",
+            "param": "max_tokens",
+            "code": "invalid_value"
+        }})))
+        .mount(&server)
+        .await;
+    let mut req = request(vec![user("Hola")]);
+    req.max_tokens = Some(32_000);
+    let err = provider(&server).stream(req).await.err().unwrap();
+    assert!(learn_core::ai::is_output_limit_error(&err), "{err:?}");
+    assert_eq!(received_body(&server).await["max_completion_tokens"], 32000);
 }

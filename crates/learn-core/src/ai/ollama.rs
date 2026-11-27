@@ -385,7 +385,7 @@ fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, A
             if *finished {
                 return future::ready(None);
             }
-            *finished = matches!(item, Ok(StreamEvent::Done(_)) | Err(_));
+            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
             future::ready(Some(item))
         })
         .boxed()
@@ -404,7 +404,10 @@ fn decode_line(line: &str) -> Option<Result<StreamEvent, AiError>> {
         return Some(Err(AiError::InvalidResponse(error)));
     }
     if line.done {
-        return Some(Ok(StreamEvent::Done(line.usage())));
+        return Some(Ok(StreamEvent::Done {
+            usage: line.usage(),
+            truncated: line.done_reason.as_deref() == Some(DONE_REASON_LENGTH),
+        }));
     }
     line.message
         .map(|message| message.content)

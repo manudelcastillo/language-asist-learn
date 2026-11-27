@@ -89,7 +89,12 @@ pub struct ChatResponse {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamEvent {
     TextDelta(String),
-    Done(Usage),
+    /// Fin de la respuesta, con su uso. `truncated` si se cortó por el tope
+    /// de tokens de salida.
+    Done {
+        usage: Usage,
+        truncated: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,6 +241,26 @@ pub(crate) async fn check_status(resp: reqwest::Response) -> Result<reqwest::Res
     Err(map_status(status.as_u16(), body, retry_after))
 }
 
+/// Si `err` es el rechazo de una petición porque pide más tokens de salida
+/// de los que admite el modelo: un 400 cuyo cuerpo nombra el parámetro del
+/// tope (`max_tokens`, `max_completion_tokens`, `num_predict`) o el límite
+/// de tokens de salida. Quien lo recibe puede reintentar con un tope menor.
+pub fn is_output_limit_error(err: &AiError) -> bool {
+    let AiError::Http { status: 400, body } = err else {
+        return false;
+    };
+    let body = body.to_ascii_lowercase();
+    [
+        "max_tokens",
+        "max_completion_tokens",
+        "num_predict",
+        "output token",
+        "completion tokens",
+    ]
+    .iter()
+    .any(|needle| body.contains(needle))
+}
+
 fn truncate_chars(mut text: String, max_chars: usize) -> String {
     if let Some((byte_index, _)) = text.char_indices().nth(max_chars) {
         text.truncate(byte_index);
@@ -369,6 +394,32 @@ mod tests {
                 long_request: LONG_REQUEST_TIMEOUT,
             }
         );
+    }
+
+    #[test]
+    fn output_limit_errors_are_recognised() {
+        let http = |status, body: &str| AiError::Http {
+            status,
+            body: body.into(),
+        };
+        for yes in [
+            http(
+                400,
+                "max_tokens: 32000 > 16384, which is the maximum allowed number of output tokens",
+            ),
+            http(400, "{\"error\":{\"param\":\"max_completion_tokens\"}}"),
+            http(400, "This model supports at most 16384 completion tokens"),
+            http(400, "invalid num_predict"),
+        ] {
+            assert!(is_output_limit_error(&yes), "{yes:?}");
+        }
+        for no in [
+            http(500, "max_tokens"),
+            http(400, "messages: field required"),
+            AiError::Timeout,
+        ] {
+            assert!(!is_output_limit_error(&no), "{no:?}");
+        }
     }
 
     #[test]

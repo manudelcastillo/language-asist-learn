@@ -444,7 +444,7 @@ fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, A
             if *finished {
                 return future::ready(None);
             }
-            *finished = matches!(item, Ok(StreamEvent::Done(_)) | Err(_));
+            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
             future::ready(Some(item))
         })
         .boxed()
@@ -458,6 +458,8 @@ fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, A
 struct EventDecoder {
     parser: SseParser,
     usage: Usage,
+    /// Un chunk trajo `finish_reason: "length"`.
+    truncated: bool,
 }
 
 impl EventDecoder {
@@ -479,7 +481,10 @@ impl EventDecoder {
 
     fn decode(&mut self, event: SseEvent) -> Result<Option<StreamEvent>, AiError> {
         if event.data.trim() == STREAM_DONE_MARKER {
-            return Ok(Some(StreamEvent::Done(self.usage)));
+            return Ok(Some(StreamEvent::Done {
+                usage: self.usage,
+                truncated: self.truncated,
+            }));
         }
         let chunk: StreamChunk = serde_json::from_str(&event.data)
             .map_err(|err| AiError::InvalidResponse(format!("evento SSE no válido: {err}")))?;
@@ -489,9 +494,13 @@ impl EventDecoder {
         if let Some(usage) = chunk.usage {
             self.usage = usage.into();
         }
-        let Some(delta) = chunk.choices.into_iter().next().map(|choice| choice.delta) else {
+        let Some(choice) = chunk.choices.into_iter().next() else {
             return Ok(None);
         };
+        if choice.finish_reason.as_deref() == Some(FINISH_REASON_LENGTH) {
+            self.truncated = true;
+        }
+        let delta = choice.delta;
         if delta.refusal.is_some() {
             return Err(AiError::Refusal);
         }
@@ -512,10 +521,13 @@ struct StreamChunk {
 
 #[derive(Deserialize)]
 struct StreamChoice {
+    #[serde(default)]
     delta: StreamDelta,
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct StreamDelta {
     content: Option<String>,
     refusal: Option<String>,

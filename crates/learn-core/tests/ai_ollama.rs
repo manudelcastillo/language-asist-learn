@@ -213,11 +213,14 @@ async fn stream_deltas_then_done() {
         vec![
             delta("Ho"),
             delta("la"),
-            Ok(StreamEvent::Done(Usage {
-                input_tokens: 4,
-                cached_input_tokens: 0,
-                output_tokens: 3
-            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 4,
+                    cached_input_tokens: 0,
+                    output_tokens: 3
+                },
+                truncated: false
+            }),
         ]
     );
 }
@@ -232,7 +235,13 @@ async fn stream_final_line_without_newline() {
 
     assert_eq!(
         stream_body(body).await,
-        vec![delta("a"), Ok(StreamEvent::Done(Usage::default()))]
+        vec![
+            delta("a"),
+            Ok(StreamEvent::Done {
+                usage: Usage::default(),
+                truncated: false
+            })
+        ]
     );
 }
 
@@ -331,11 +340,14 @@ async fn stream_ndjson_split_lines() {
         vec![
             delta("Ho"),
             delta("á"),
-            Ok(StreamEvent::Done(Usage {
-                input_tokens: 0,
-                cached_input_tokens: 0,
-                output_tokens: 2
-            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 0,
+                    cached_input_tokens: 0,
+                    output_tokens: 2
+                },
+                truncated: false
+            }),
         ]
     );
 }
@@ -718,4 +730,49 @@ async fn complete_flags_a_cut_off_answer() {
     assert!(cut.truncated);
     assert_eq!(cut.usage.output_tokens, 2);
     assert!(!p.complete(request()).await.unwrap().truncated);
+}
+
+#[tokio::test]
+async fn stream_cut_by_length_is_truncated() {
+    let events = stream_body(concat!(
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"Ho\"},\"done\":false}\n",
+        "{\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"done\":true,\"done_reason\":\"length\",\"prompt_eval_count\":3,\"eval_count\":7}\n",
+    ))
+    .await;
+    assert_eq!(
+        events,
+        vec![
+            delta("Ho"),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 3,
+                    cached_input_tokens: 0,
+                    output_tokens: 7
+                },
+                truncated: true
+            }),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stream_output_limit_400_is_recognised_for_a_retry() {
+    // Ollama no suele rechazar `num_predict`, pero un servidor o proxy
+    // delante puede hacerlo con un 400 que lo nombra.
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/chat"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(
+            json!({"error": "num_predict 32000 exceeds the model's maximum output tokens"}),
+        ))
+        .mount(&server)
+        .await;
+    let mut req = request();
+    req.max_tokens = Some(32_000);
+    let err = provider(&server).stream(req).await.err().unwrap();
+    assert!(learn_core::ai::is_output_limit_error(&err), "{err:?}");
+    assert_eq!(
+        received_body(&server).await["options"]["num_predict"],
+        32000
+    );
 }

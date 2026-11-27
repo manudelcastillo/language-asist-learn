@@ -19,7 +19,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    configured_provider, not_cancelled, profile_block, record_usage_separately, stream_text,
+    Streamed, configured_provider, not_cancelled, profile_block, record_usage_separately,
+    stream_text,
 };
 use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role};
 use crate::exercise_fs::{ExerciseFiles, RunFile};
@@ -233,7 +234,7 @@ pub(crate) async fn run_tutor(
         repo_id: learning.repo_id,
         learning_id: Some(learning.id),
     };
-    let (text, usage) = stream_text(job.provider.as_ref(), req, cancel, |delta| {
+    let Streamed { text, usage, .. } = stream_text(job.provider.as_ref(), req, cancel, |delta| {
         operations.text_delta(op_id, delta);
     })
     .await?;
