@@ -34,3 +34,21 @@ fn in_memory_has_tables() {
         .unwrap();
     assert_eq!(n, 0);
 }
+
+#[test]
+fn migration_0002_creates_tables() {
+    let store = Store::open_in_memory().unwrap();
+    for table in [
+        "repos",
+        "technologies",
+        "learnings",
+        "sections",
+        "file_reads",
+        "ai_usage",
+    ] {
+        let n: i64 = store
+            .with_conn(|c| c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(n, 0, "{table}");
+    }
+}
