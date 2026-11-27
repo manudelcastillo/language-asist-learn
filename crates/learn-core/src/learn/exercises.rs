@@ -82,6 +82,10 @@ pub(crate) async fn propose_exercises(
         ));
     }
     let learning_id = section.learning_id;
+    // Ventana aceptada: si la regeneración o la exploración empieza justo
+    // después de esta comprobación, no se detecta al guardar el plan nuevo.
+    // Sin daño: los esquemas quedan sin sección si la suya desaparece, o no
+    // se guardan (`NotFound`) si ya no estaba.
     require_plan_idle(operations, regenerations, learning_id)?;
     let learning = LearningRepo::get(store, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?.filter(|n| !n.trim().is_empty());

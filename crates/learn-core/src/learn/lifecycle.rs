@@ -8,6 +8,7 @@
 //! ejercicio quita las filas, su carpeta interna y su imagen de entorno.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use uuid::Uuid;
 
@@ -26,6 +27,11 @@ use crate::{Error, Result};
 const NOT_PREPARED: &str = "el ejercicio aún no está preparado";
 const NO_SOLUTION: &str = "este ejercicio no tiene solución de referencia";
 const BUSY: &str = "el ejercicio tiene una operación en curso (preparar, ejecutar o comprobar): espera a que termine o cancélala";
+/// Lo que espera como mucho un borrado a que terminen las operaciones que
+/// canceló.
+pub(crate) const DELETE_WAIT: Duration = Duration::from_secs(10);
+/// Cada cuánto se mira si ya terminaron.
+const SETTLE_POLL: Duration = Duration::from_millis(20);
 /// Dónde está la descripción del sistema para sugerir comandos.
 const OS_RELEASE: &str = "/etc/os-release";
 
@@ -118,21 +124,28 @@ pub(crate) fn reset_exercise(
     with_exercise_files(store, paths, exercise_id, ExerciseFiles::reset)
 }
 
-/// Borra el ejercicio: cancela sus operaciones, borra sus filas (intentos,
-/// mensajes y revisiones incluidos) en una transacción, y después su
-/// carpeta interna y su imagen de entorno. La carpeta del usuario no se
-/// toca. Una operación que aún esté terminando ya no puede escribir: está
-/// cancelada y las filas no existen (`NotFound`); una preparación limpia lo
-/// que haya creado.
+/// Borra el ejercicio: cancela sus operaciones y espera (como mucho
+/// `wait`, volviendo a cancelar las que empiecen entretanto) a que
+/// terminen; borra sus filas (intentos, mensajes y revisiones incluidos) en
+/// una transacción, y después su carpeta interna y su imagen de entorno. La
+/// carpeta del usuario no se toca. Una operación que aún siga terminando ya
+/// no puede escribir: está cancelada y las filas no existen (`NotFound`);
+/// una preparación o una reconstrucción quita lo que haya creado.
 pub(crate) async fn delete_exercise(
     store: &Store,
     operations: &Operations,
     runtime: &dyn ContainerRuntime,
     paths: Option<&AppPaths>,
     exercise_id: Uuid,
+    wait: Duration,
 ) -> Result<()> {
     ExerciseRepo::get(store, exercise_id)?;
     cancel_exercise_operations(operations, exercise_id);
+    settle(wait, || {
+        cancel_exercise_operations(operations, exercise_id);
+        operations.running_for_exercise(exercise_id).is_empty()
+    })
+    .await;
     ExerciseRepo::delete(store, exercise_id)?;
     remove_leftovers(runtime, paths, &[exercise_id]).await
 }
@@ -147,9 +160,15 @@ pub(crate) async fn delete_learning(
     runtime: &dyn ContainerRuntime,
     paths: Option<&AppPaths>,
     learning_id: Uuid,
+    wait: Duration,
 ) -> Result<()> {
     LearningRepo::get(store, learning_id)?;
     cancel_learning_operations(operations, learning_id);
+    settle(wait, || {
+        cancel_learning_operations(operations, learning_id);
+        operations.running_for_learning(learning_id).is_empty()
+    })
+    .await;
     let exercises = store.with_tx(|conn| {
         let ids: Vec<Uuid> = ExerciseRepo::list_for_learning_in(conn, learning_id)?
             .into_iter()
@@ -159,6 +178,15 @@ pub(crate) async fn delete_learning(
         Ok(ids)
     })?;
     remove_leftovers(runtime, paths, &exercises).await
+}
+
+/// Espera, como mucho `wait`, a que `done()` sea cierto, mirándolo cada
+/// poco.
+async fn settle(wait: Duration, done: impl Fn() -> bool) {
+    let deadline = tokio::time::Instant::now() + wait;
+    while !done() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(SETTLE_POLL).await;
+    }
 }
 
 /// Quita las carpetas internas y las imágenes de entorno de ejercicios ya
@@ -224,20 +252,26 @@ pub(crate) async fn env_images_usage(runtime: &dyn ContainerRuntime) -> ImagesUs
     }
 }
 
-/// Borra todas las imágenes de entorno y deja todos los ejercicios con el
-/// entorno sin preparar (se reconstruye al volver a usarlo). Devuelve
-/// cuántas imágenes se borraron. Sin Docker es `DockerUnavailable`.
+/// Borra todas las imágenes de entorno y deja sin entorno listo los
+/// ejercicios cuya imagen se borró (se reconstruye al volver a usarlo).
+/// Devuelve cuántas se borraron. Sin Docker (no se pueden ni listar), o si
+/// no se pudo borrar ninguna de las que había, es un error
+/// (`DockerUnavailable` si Docker dejó de responder).
 pub(crate) async fn remove_env_images(
     store: &Store,
     runtime: &dyn ContainerRuntime,
 ) -> Result<u32> {
     let images = runtime.env_images().await?;
-    let mut removed: u32 = 0;
+    let mut removed = Vec::new();
     let mut failure = None;
     for image in images {
         match runtime.remove_image(&image.tag).await {
-            Ok(()) => removed += 1,
+            Ok(()) => removed.push(image.tag),
             Err(err) => {
+                eprintln!(
+                    "language-asist-learn: no se pudo borrar la imagen {}: {err}",
+                    image.tag
+                );
                 let unavailable = matches!(err, RunnerError::Unavailable(_));
                 failure.get_or_insert(err);
                 if unavailable {
@@ -246,9 +280,14 @@ pub(crate) async fn remove_env_images(
             }
         }
     }
-    ExerciseRepo::clear_env_ready(store)?;
+    let exercises: Vec<Uuid> = removed
+        .iter()
+        .filter_map(|tag| tag.strip_prefix(ENV_IMAGE_PREFIX))
+        .filter_map(|id| Uuid::parse_str(id).ok())
+        .collect();
+    ExerciseRepo::clear_env_ready(store, &exercises)?;
     match failure {
-        Some(err) => Err(err.into()),
-        None => Ok(removed),
+        Some(err) if removed.is_empty() => Err(err.into()),
+        _ => Ok(u32::try_from(removed.len()).unwrap_or(u32::MAX)),
     }
 }

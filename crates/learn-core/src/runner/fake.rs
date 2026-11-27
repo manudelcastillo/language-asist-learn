@@ -24,6 +24,9 @@ pub enum Scripted<T> {
     BlockUntilCancelled,
     /// Entra en pánico con este mensaje.
     Panic(&'static str),
+    /// Espera a que se avise a `Notify` (sin atender la cancelación, como un
+    /// `commit` de Docker que no se corta) y devuelve el valor.
+    WaitFor(std::sync::Arc<tokio::sync::Notify>, T),
 }
 
 type Queue<T> = VecDeque<Scripted<Result<T, RunnerError>>>;
@@ -34,9 +37,12 @@ struct State {
     ensure_image: Queue<()>,
     build_env: Queue<RunOutput>,
     run: Queue<RunOutput>,
+    remove_image: Queue<()>,
     sweep: Queue<u32>,
     /// Imágenes existentes y su tamaño.
     images: BTreeMap<String, u64>,
+    /// Si lo hay, la siguiente llamada a `status` espera a que se avise.
+    status_gate: Option<std::sync::Arc<tokio::sync::Notify>>,
     /// Llamadas guionizadas con `BlockUntilCancelled` que vieron la
     /// cancelación.
     cancellations: usize,
@@ -67,8 +73,10 @@ impl FakeRuntime {
                 ensure_image: VecDeque::new(),
                 build_env: VecDeque::new(),
                 run: VecDeque::new(),
+                remove_image: VecDeque::new(),
                 sweep: VecDeque::new(),
                 images: BTreeMap::new(),
+                status_gate: None,
                 cancellations: 0,
             }),
         }
@@ -82,6 +90,11 @@ impl FakeRuntime {
         self.state().status = status;
     }
 
+    /// La siguiente llamada a `status` espera a que se avise a `gate`.
+    pub fn gate_status(&self, gate: std::sync::Arc<tokio::sync::Notify>) {
+        self.state().status_gate = Some(gate);
+    }
+
     pub fn push_ensure_image(&self, result: Scripted<Result<(), RunnerError>>) {
         self.state().ensure_image.push_back(result);
     }
@@ -92,6 +105,10 @@ impl FakeRuntime {
 
     pub fn push_run(&self, result: Scripted<Result<RunOutput, RunnerError>>) {
         self.state().run.push_back(result);
+    }
+
+    pub fn push_remove_image(&self, result: Scripted<Result<(), RunnerError>>) {
+        self.state().remove_image.push_back(result);
     }
 
     pub fn push_sweep(&self, result: Scripted<Result<u32, RunnerError>>) {
@@ -150,6 +167,10 @@ impl FakeRuntime {
                 Err(RunnerError::Cancelled)
             }
             Some(Scripted::Panic(message)) => panic!("{message}"),
+            Some(Scripted::WaitFor(gate, result)) => {
+                gate.notified().await;
+                result
+            }
         }
     }
 }
@@ -165,6 +186,10 @@ fn success() -> RunOutput {
 impl ContainerRuntime for FakeRuntime {
     async fn status(&self) -> DockerStatus {
         self.record(FakeCall::Status);
+        let gate = self.state().status_gate.take();
+        if let Some(gate) = gate {
+            gate.notified().await;
+        }
         self.state().status.clone()
     }
 
@@ -213,6 +238,8 @@ impl ContainerRuntime for FakeRuntime {
     async fn remove_image(&self, tag: &str) -> Result<(), RunnerError> {
         self.record(FakeCall::RemoveImage(tag.to_owned()));
         self.require_ready()?;
+        let script = self.state().remove_image.pop_front();
+        self.play(script, || (), &CancellationToken::new()).await?;
         self.state().images.remove(tag);
         Ok(())
     }

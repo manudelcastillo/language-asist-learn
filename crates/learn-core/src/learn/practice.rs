@@ -7,9 +7,11 @@
 //! transacción con la comprobación de cancelación dentro: una operación
 //! cancelada no guarda nada.
 
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use futures::FutureExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -142,7 +144,43 @@ pub(crate) async fn prepare_practice(
 /// entorno (pudieron cambiar entretanto), toma los archivos de la carpeta
 /// del usuario (que nunca se crea de nuevo si ya no está) y hace lo que
 /// pide `job`.
+///
+/// Una reconstrucción, al acabar de cualquier modo (también bien, o con un
+/// pánico), vuelve a mirar si el ejercicio existe: si se borró mientras
+/// tanto, quita la imagen de entorno, que su `commit` pudo dejar después de
+/// la limpieza del borrado. "Ejecutar" y "Comprobar" no crean imágenes (sus
+/// contenedores se eliminan siempre), así que no dejan nada.
 pub(crate) async fn run_practice(
+    store: &Store,
+    operations: &Operations,
+    runtime: &dyn ContainerRuntime,
+    op_id: Uuid,
+    cancel: &CancellationToken,
+    job: PracticeJob,
+) -> Result<()> {
+    let rebuild = job.practice == Practice::Rebuild;
+    let exercise_id = job.exercise_id;
+    let outcome = AssertUnwindSafe(practise(store, operations, runtime, op_id, cancel, job))
+        .catch_unwind()
+        .await;
+    if rebuild
+        && matches!(
+            ExerciseRepo::get(store, exercise_id),
+            Err(Error::NotFound(_))
+        )
+    {
+        // Si falla, lo recoge el siguiente borrado de imágenes de Ajustes.
+        let _ = runtime
+            .remove_image(&format!("{ENV_IMAGE_PREFIX}{exercise_id}"))
+            .await;
+    }
+    match outcome {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+async fn practise(
     store: &Store,
     operations: &Operations,
     runtime: &dyn ContainerRuntime,

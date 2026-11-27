@@ -1144,6 +1144,9 @@ async fn deleting_during_preparation_leaves_nothing_behind() {
     let files = user_content(&h);
     script(&h.server, vec![turn(&spec())]).await;
     verification_passes(&h);
+    // La preparación queda parada en el gancho hasta que acabe el borrado:
+    // que este no la espere los 10 s.
+    h.t.app.set_delete_wait(Duration::from_millis(20));
     let app = h.t.app.clone();
     let id = h.exercise.id;
     let folder = h.expected_dir();
@@ -1155,6 +1158,7 @@ async fn deleting_during_preparation_leaves_nothing_behind() {
         // La tarea de la preparación espera aquí a que termine el borrado.
         std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
+                .enable_all()
                 .build()
                 .unwrap()
                 .block_on(app.delete_exercise(id))

@@ -101,6 +101,10 @@ pub(crate) async fn prepare_exercise(
 ) -> Result<PrepareJob> {
     let exercise = ExerciseRepo::get(store, exercise_id)?;
     require_preparable(&exercise)?;
+    // Ventana aceptada: si la regeneración o la exploración empieza justo
+    // después de esta comprobación, no se detecta al guardar el plan nuevo.
+    // Solo es estético (la carpeta toma el nombre de la sección anterior y
+    // el ejercicio queda sin sección).
     require_plan_idle(operations, regenerations, exercise.learning_id)?;
     let settings = SettingsRepo::load(store)?;
     let (provider, model) = configured_provider(&settings, secrets, http)?;

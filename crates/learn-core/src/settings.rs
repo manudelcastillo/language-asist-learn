@@ -138,14 +138,29 @@ impl AppSettings {
     /// Los ajustes listos para guardar: una carpeta de trabajo en blanco
     /// pasa a `None`; si no, se valida y se crea (ver
     /// [`validate_workspace_dir`]).
-    pub(crate) fn validated(mut self, data_dir: Option<&Path>) -> Result<AppSettings> {
-        let value = self.workspace_dir.as_deref().map(str::trim).unwrap_or("");
-        if value.is_empty() {
-            self.workspace_dir = None;
-        } else {
+    ///
+    /// Si la carpeta no cambia respecto a `stored` (los ajustes guardados)
+    /// no se vuelve a validar ni a crear: guardar otro ajuste no debe
+    /// recrear una carpeta que el usuario borró.
+    pub(crate) fn validated(
+        mut self,
+        stored: &AppSettings,
+        data_dir: Option<&Path>,
+    ) -> Result<AppSettings> {
+        let trimmed = |s: &AppSettings| {
+            s.workspace_dir
+                .as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        };
+        let value = trimmed(&self);
+        if let Some(value) = &value
+            && value.as_str() != trimmed(stored).as_deref().unwrap_or_default()
+        {
             validate_workspace_dir(value, data_dir)?;
-            self.workspace_dir = Some(value.to_owned());
         }
+        self.workspace_dir = value;
         Ok(self)
     }
 

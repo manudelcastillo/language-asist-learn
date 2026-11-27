@@ -5,6 +5,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::TestApp;
@@ -16,7 +17,7 @@ use learn_core::exercises::{
 };
 use learn_core::learnings::{LearningRepo, SectionDraft};
 use learn_core::ops::{Operation, OperationStatus};
-use learn_core::runner::{DockerStatus, FakeCall, Scripted, help_commands};
+use learn_core::runner::{DockerStatus, FakeCall, RunOutput, RunnerError, Scripted, help_commands};
 use learn_core::settings::UiLanguage;
 use learn_core::store::Store;
 use uuid::Uuid;
@@ -652,4 +653,154 @@ async fn docker_status_reports_commands() {
         report.commands,
         help_commands(&DockerStatus::NotInstalled, &os_release)
     );
+}
+
+// ------------------------------------- borrar con una reconstrucción en curso
+
+/// Una reconstrucción cuyo `build_env` no termina hasta avisar a `gate` (y
+/// no atiende la cancelación, como el `commit` de Docker); sale bien y deja
+/// la imagen. Espera a que llegue al motor.
+async fn gated_rebuild(h: &Harness, id: Uuid, gate: &Arc<tokio::sync::Notify>) -> Uuid {
+    h.t.runtime.push_build_env(Scripted::WaitFor(
+        gate.clone(),
+        Ok(RunOutput {
+            exit_code: Some(0),
+            ..RunOutput::default()
+        }),
+    ));
+    let op = h.t.app.start_rebuild(id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !h
+            .t
+            .runtime
+            .calls()
+            .iter()
+            .any(|c| matches!(c, FakeCall::BuildEnv(_)))
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("la reconstrucción no llegó al motor");
+    op
+}
+
+fn assert_nothing_left(h: &Harness, id: Uuid, workspace: &Path, before: &[(String, String)]) {
+    assert!(!h.t.runtime.has_image(&tag(id)));
+    assert!(!h.internal(id).exists());
+    assert_eq!(snapshot(workspace), before);
+    assert!(
+        h.t.app
+            .operations()
+            .iter()
+            .all(|op| op.status != OperationStatus::Running)
+    );
+    assert_eq!(h.rows("exercises"), 0);
+}
+
+/// Borrar espera (con un tope) a que la reconstrucción termine antes de
+/// quitar la imagen: no queda la que deja su `commit`.
+#[tokio::test(flavor = "multi_thread")]
+async fn delete_waits_for_a_winding_down_rebuild() {
+    let h = harness();
+    let (id, workspace) = h.prepared(None, "Suma");
+    let before = snapshot(&workspace);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let op = gated_rebuild(&h, id, &gate).await;
+
+    let app = h.t.app.clone();
+    let deleting = tokio::spawn(async move { app.delete_exercise(id).await });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        !deleting.is_finished(),
+        "el borrado no esperó a la operación"
+    );
+    gate.notify_one();
+    deleting.await.unwrap().unwrap();
+
+    assert_eq!(finished(&h.t, op).await.status, OperationStatus::Cancelled);
+    assert_nothing_left(&h, id, &workspace, &before);
+}
+
+/// Si la reconstrucción termina después de la limpieza (se agotó la espera,
+/// o empezó después de cancelar), ella misma quita la imagen que dejó.
+#[tokio::test(flavor = "multi_thread")]
+async fn rebuild_finishing_after_deletion_removes_its_image() {
+    let h = harness();
+    let (id, workspace) = h.prepared(None, "Suma");
+    let before = snapshot(&workspace);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let op = gated_rebuild(&h, id, &gate).await;
+    h.t.app.set_delete_wait(Duration::from_millis(20));
+
+    h.t.app.delete_exercise(id).await.unwrap();
+    assert!(!h.t.runtime.has_image(&tag(id)));
+    gate.notify_one();
+
+    finished(&h.t, op).await;
+    assert_nothing_left(&h, id, &workspace, &before);
+}
+
+/// Una reconstrucción que se pidió antes de borrar pero se registra después
+/// (esperaba al estado de Docker) no llega a construir nada.
+#[tokio::test(flavor = "multi_thread")]
+async fn rebuild_registered_after_deletion_builds_nothing() {
+    let h = harness();
+    let (id, workspace) = h.prepared(None, "Suma");
+    let before = snapshot(&workspace);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    h.t.runtime.gate_status(gate.clone());
+    let app = h.t.app.clone();
+    let starting = tokio::spawn(async move { app.start_rebuild(id).await });
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !h.t.runtime.calls().contains(&FakeCall::Status) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    h.t.app.delete_exercise(id).await.unwrap();
+    gate.notify_one();
+    if let Ok(op) = starting.await.unwrap() {
+        finished(&h.t, op).await;
+    }
+
+    assert!(
+        !h.t.runtime
+            .calls()
+            .iter()
+            .any(|c| matches!(c, FakeCall::BuildEnv(_)))
+    );
+    assert_nothing_left(&h, id, &workspace, &before);
+}
+
+/// Si Docker deja de responder a mitad, cuenta lo borrado y solo esos
+/// ejercicios pierden el entorno.
+#[tokio::test(flavor = "multi_thread")]
+async fn remove_env_images_counts_partial_removal() {
+    let h = harness();
+    let (a, _) = h.prepared(None, "Uno");
+    let (b, _) = h.prepared(None, "Dos");
+    // Las imágenes se recorren por etiqueta.
+    let (first, second) = if tag(a) < tag(b) { (a, b) } else { (b, a) };
+    h.t.runtime.push_remove_image(Scripted::Return(Ok(())));
+    h.t.runtime
+        .push_remove_image(Scripted::Return(Err(RunnerError::Unavailable(
+            DockerStatus::NotRunning,
+        ))));
+
+    assert_eq!(h.t.app.remove_env_images().await.unwrap(), 1);
+    assert!(!h.t.app.exercise(first).unwrap().exercise.env_ready);
+    assert!(h.t.app.exercise(second).unwrap().exercise.env_ready);
+    assert!(h.t.runtime.has_image(&tag(second)));
+
+    // Si no se pudo borrar ninguna, es un error.
+    h.t.runtime
+        .push_remove_image(Scripted::Return(Err(RunnerError::Unavailable(
+            DockerStatus::NotRunning,
+        ))));
+    let err = h.t.app.remove_env_images().await.unwrap_err();
+    assert_eq!(err.kind(), "dockerUnavailable", "{err:?}");
+    assert!(h.t.app.exercise(second).unwrap().exercise.env_ready);
 }

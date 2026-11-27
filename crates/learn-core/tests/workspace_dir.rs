@@ -73,6 +73,26 @@ fn workspace_dir_validation() {
     app.save_settings(with_workspace(&absolute.to_string_lossy()))
         .unwrap();
 
+    // Guardar otros ajustes con la misma carpeta no la vuelve a validar ni
+    // a crear: el usuario pudo borrarla, o guardarse antes una que hoy no
+    // valdría.
+    let kept = "~/estudio/ejercicios";
+    app.save_settings(with_workspace(kept)).unwrap();
+    std::fs::remove_dir_all(home_path.join("estudio")).unwrap();
+    let mut other = with_workspace(&format!("  {kept} "));
+    other.ui_language = learn_core::settings::UiLanguage::En;
+    app.save_settings(other).unwrap();
+    assert!(!home_path.join("estudio").exists());
+    assert_eq!(
+        app.settings().unwrap().ui_language,
+        learn_core::settings::UiLanguage::En
+    );
+    let store = learn_core::store::Store::open(&t.paths.db_path).unwrap();
+    learn_core::settings::SettingsRepo::save(&store, &with_workspace("relativa")).unwrap();
+    app.save_settings(with_workspace("relativa")).unwrap();
+    // Cambiarla sí se valida.
+    assert!(app.save_settings(with_workspace("otra/relativa")).is_err());
+
     // En blanco se guarda como `None` (la de por defecto).
     app.save_settings(with_workspace("   ")).unwrap();
     assert_eq!(app.settings().unwrap().workspace_dir, None);

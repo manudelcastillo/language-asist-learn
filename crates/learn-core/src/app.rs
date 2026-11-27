@@ -59,6 +59,9 @@ struct AppInner {
     /// `None` si el sistema no da una carpeta de datos: las operaciones de
     /// ejercicios fallan entonces (nunca se cae a una carpeta temporal).
     paths: Option<AppPaths>,
+    /// Cuánto espera un borrado a que terminen las operaciones canceladas
+    /// del ejercicio o del plan antes de quitar lo que dejan.
+    delete_wait: std::sync::Mutex<std::time::Duration>,
     /// Gancho de los tests antes de guardar una preparación.
     #[cfg(any(test, feature = "test-util"))]
     prepare_commit_hook: std::sync::Mutex<Option<learn::CommitHook>>,
@@ -123,6 +126,7 @@ impl App {
                 regenerations: Regenerations::default(),
                 runtime,
                 paths,
+                delete_wait: std::sync::Mutex::new(learn::DELETE_WAIT),
                 #[cfg(any(test, feature = "test-util"))]
                 prepare_commit_hook: std::sync::Mutex::new(None),
             }),
@@ -139,6 +143,20 @@ impl App {
     #[cfg(any(test, feature = "test-util"))]
     pub fn set_prepare_commit_hook(&self, hook: impl Fn(Uuid) + Send + Sync + 'static) {
         *self.inner.prepare_commit_hook.lock().unwrap() = Some(Arc::new(hook));
+    }
+
+    /// Solo tests: cambia la espera de los borrados (10 s por defecto).
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn set_delete_wait(&self, wait: std::time::Duration) {
+        *self.inner.delete_wait.lock().unwrap() = wait;
+    }
+
+    fn delete_wait(&self) -> std::time::Duration {
+        *self
+            .inner
+            .delete_wait
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     /// Las rutas de datos; `Error::Io` si el sistema no dio carpeta de datos.
@@ -209,11 +227,13 @@ impl App {
     /// `None` (la de por defecto); si no, tras expandir `~` debe ser absoluta,
     /// no ser la raíz, la carpeta personal en sí ni estar dentro de la
     /// carpeta de datos de la app, y existir o poder crearse (se crea). Si no
-    /// vale es `InvalidInput` y no se guarda nada. Los ejercicios ya
-    /// preparados conservan su carpeta.
+    /// vale es `InvalidInput` y no se guarda nada. Solo se valida (y se
+    /// crea) si cambia respecto a la guardada. Los ejercicios ya preparados
+    /// conservan su carpeta.
     pub fn save_settings(&self, settings: AppSettings) -> Result<()> {
         let data_dir = self.inner.paths.as_ref().map(|p| p.data_dir.as_path());
-        SettingsRepo::save(&self.inner.store, &settings.validated(data_dir)?)
+        let stored = SettingsRepo::load(&self.inner.store)?;
+        SettingsRepo::save(&self.inner.store, &settings.validated(&stored, data_dir)?)
     }
 
     pub fn profile(&self) -> Result<Option<LearnerProfile>> {
@@ -440,6 +460,7 @@ impl App {
             self.runtime().as_ref(),
             inner.paths.as_ref(),
             id,
+            self.delete_wait(),
         )
         .await
     }
@@ -777,6 +798,7 @@ impl App {
             self.runtime().as_ref(),
             inner.paths.as_ref(),
             id,
+            self.delete_wait(),
         )
         .await
     }

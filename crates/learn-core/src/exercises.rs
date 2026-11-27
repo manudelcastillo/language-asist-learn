@@ -473,15 +473,17 @@ impl ExerciseRepo {
         require_changed(changed, id)
     }
 
-    /// Ningún ejercicio tiene ya su entorno listo (se borraron todas las
-    /// imágenes de entorno). Una sola sentencia.
-    pub fn clear_env_ready(store: &Store) -> Result<()> {
+    /// Los ejercicios dados dejan de tener el entorno listo (se borró su
+    /// imagen), en una transacción. Los que no existen se ignoran.
+    pub fn clear_env_ready(store: &Store, ids: &[Uuid]) -> Result<()> {
         let ts = now()?;
-        store.with_conn(|conn| {
-            conn.execute(
-                "UPDATE exercises SET env_ready = 0, updated_at = ?1 WHERE env_ready <> 0",
-                [ts],
+        store.with_tx(|conn| {
+            let mut stmt = conn.prepare(
+                "UPDATE exercises SET env_ready = 0, updated_at = ?1 WHERE id = ?2 AND env_ready <> 0",
             )?;
+            for id in ids {
+                stmt.execute(params![ts, id.to_string()])?;
+            }
             Ok(())
         })
     }
