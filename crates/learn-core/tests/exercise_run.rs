@@ -776,13 +776,34 @@ mod real {
                 "if grep -qx 42 answer.txt; then echo PASA; else echo NO-PASA; exit 1; fi\n"}],
             "solutionFiles": [{"path": "answer.txt", "content": "42\n"}]
         });
+        // La preparación pide la especificación en streaming.
+        let event =
+            |name: &str, data: serde_json::Value| format!("event: {name}\ndata: {data}\n\n");
+        let body = [
+            event(
+                "message_start",
+                json!({"type": "message_start", "message": {"usage": {"input_tokens": 100}}}),
+            ),
+            event(
+                "content_block_delta",
+                json!({"type": "content_block_delta", "index": 0,
+                       "delta": {"type": "text_delta", "text": spec.to_string()}}),
+            ),
+            event(
+                "message_delta",
+                json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"},
+                       "usage": {"output_tokens": 10}}),
+            ),
+            event("message_stop", json!({"type": "message_stop"})),
+        ]
+        .concat();
         Mock::given(method("POST"))
             .and(path("/v1/messages"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "content": [{"type": "text", "text": spec.to_string()}],
-                "stop_reason": "end_turn",
-                "usage": {"input_tokens": 100, "output_tokens": 10},
-            })))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", "text/event-stream")
+                    .set_body_string(body),
+            )
             .mount(&server)
             .await;
 
