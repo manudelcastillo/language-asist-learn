@@ -408,7 +408,8 @@
       "deleteConfirm": "Se borra el ejercicio de la app. La carpeta de archivos se conserva.",
       "deleteConfirmPath": "Se borra el ejercicio de la app. La carpeta de archivos se conserva en {{path}}.",
       "deleted": "Ejercicio borrado"
-    }
+    },
+    "dockerLater": "Puedes pedir los ejercicios, pero prepararlos necesitará Docker."
   },
   "exercise": {
     "title": "Ejercicio",

@@ -408,7 +408,8 @@
       "deleteConfirm": "The exercise is deleted from the app. The files folder is kept.",
       "deleteConfirmPath": "The exercise is deleted from the app. The files folder is kept at {{path}}.",
       "deleted": "Exercise deleted"
-    }
+    },
+    "dockerLater": "You can ask for exercises, but preparing them will need Docker."
   },
   "exercise": {
     "title": "Exercise",

@@ -23,6 +23,12 @@ interface Props {
   inline?: boolean
   /** Se llama cada vez que Docker pasa a estar listo (también en la primera comprobación). */
   onReady?: () => void
+  /**
+   * Solo en línea, para lo que no necesita Docker ahora pero sí después: la
+   * frase que va tras el estado en el aviso. Mientras se comprueba no se
+   * muestra nada.
+   */
+  later?: string
   children: ReactNode | ((docker: DockerReadiness) => ReactNode)
 }
 
@@ -43,7 +49,7 @@ export default function DockerGate(props: Props) {
   return <Gate docker={shared} {...props} />
 }
 
-function Gate({ docker, inline = false, onReady, children }: Props & { docker: DockerReadiness }) {
+function Gate({ docker, inline = false, onReady, later, children }: Props & { docker: DockerReadiness }) {
   useReadyCallback(docker.ready, onReady)
   const content = typeof children === 'function' ? children(docker) : children
 
@@ -51,7 +57,7 @@ function Gate({ docker, inline = false, onReady, children }: Props & { docker: D
     return (
       <>
         {content}
-        <InlineNote docker={docker} />
+        <InlineNote docker={docker} later={later} />
       </>
     )
   }
@@ -84,13 +90,13 @@ function Checking() {
 }
 
 /** Aviso breve junto a lo que Docker deja deshabilitado. */
-function InlineNote({ docker }: { docker: DockerReadiness }) {
+function InlineNote({ docker, later }: { docker: DockerReadiness; later?: string }) {
   const { t } = useTranslation()
   if (docker.ready) return null
-  if (docker.state === 'checking') return <Checking />
+  if (docker.state === 'checking') return later === undefined ? <Checking /> : null
   return (
     <p className="docker-gate__note">
-      {t(`docker.${docker.state}.short`)}{' '}
+      {t(`docker.${docker.state}.short`)} {later !== undefined && `${later} `}
       <Link to={{ pathname: '/settings', hash: DOCKER_SETTINGS_SECTION }}>{t('docker.fix')}</Link>
     </p>
   )

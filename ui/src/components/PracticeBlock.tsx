@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { Exercise, Section } from '../api/types'
+import DockerGate from './DockerGate'
 import ErrorMessage from './ErrorMessage'
 import ExerciseStatusChip, { DifficultyChip } from './ExerciseStatusChip'
 
@@ -25,7 +26,8 @@ interface Props {
 /**
  * Práctica de una sección con contenido: sus ejercicios (enlazados a su
  * página) y "Practicar" / "Otros ejercicios", que esperan a la IA. Preparar
- * un ejercicio (con Docker) se hace en su página, no aquí.
+ * un ejercicio (con Docker) se hace en su página, no aquí; sin Docker se
+ * avisa ya, para no descubrirlo después de pagar los esquemas.
  */
 export default function PracticeBlock({
   section,
@@ -79,22 +81,24 @@ export default function PracticeBlock({
         </ul>
       )}
       {error !== null && <ErrorMessage error={error} />}
-      <div className="actions">
-        <button
-          type="button"
-          className={exercises.length === 0 ? 'button--primary' : undefined}
-          disabled={locked || proposing}
-          aria-busy={proposing}
-          onClick={() => void propose()}
-        >
-          {proposing && <span className="spinner" aria-hidden="true" />}
-          {proposing
-            ? t('practice.preparing')
-            : exercises.length === 0
-              ? t('practice.start')
-              : t('practice.more')}
-        </button>
-      </div>
+      <DockerGate inline later={t('practice.dockerLater')}>
+        <div className="actions">
+          <button
+            type="button"
+            className={exercises.length === 0 ? 'button--primary' : undefined}
+            disabled={locked || proposing}
+            aria-busy={proposing}
+            onClick={() => void propose()}
+          >
+            {proposing && <span className="spinner" aria-hidden="true" />}
+            {proposing
+              ? t('practice.preparing')
+              : exercises.length === 0
+                ? t('practice.start')
+                : t('practice.more')}
+          </button>
+        </div>
+      </DockerGate>
     </section>
   )
 }

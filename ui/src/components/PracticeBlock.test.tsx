@@ -49,6 +49,28 @@ async function setup({ content = '# Texto', locked = false } = {}) {
 }
 
 describe('PracticeBlock', () => {
+  test('sin Docker avisa junto a "Practicar" de que preparar lo necesitará, sin impedir proponer', async () => {
+    const { client, render } = await setup()
+    client.setDocker({ state: 'notRunning', commands: ['sudo systemctl enable --now docker'] })
+    await render()
+    const note = await screen.findByText(/prepararlos necesitará Docker/)
+    expect(note.textContent).toContain('Docker no está en marcha.')
+    expect(within(note).getByRole('link', { name: 'Ver cómo arreglarlo' }).getAttribute('href')).toBe(
+      '/settings#settings-exercises',
+    )
+    const practice = screen.getByRole('button', { name: 'Practicar' }) as HTMLButtonElement
+    expect(practice.disabled).toBe(false)
+    await act(async () => user.click(practice))
+    expect(await screen.findByRole('list', { name: 'Ejercicios de la sección' })).toBeTruthy()
+  })
+
+  test('con Docker listo no hay aviso de Docker', async () => {
+    const { render } = await setup()
+    await render()
+    await act(async () => {})
+    expect(screen.queryByText(/Docker/)).toBeNull()
+  })
+
   test('sin contenido en la sección no aparece', async () => {
     const { section } = await setup()
     const { container } = await renderWithApp(
