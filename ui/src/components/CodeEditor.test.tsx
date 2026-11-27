@@ -68,6 +68,42 @@ describe('CodeEditor sin Monaco', () => {
     expect(textarea.readOnly).toBe(true)
   })
 
+  test('un eco tardío de lo emitido no pisa lo que se sigue escribiendo', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<CodeEditor path="a.py" value="" onChange={onChange} />)
+    const textarea = screen.getByRole('textbox', { name: 'a.py' }) as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'a' } })
+    fireEvent.change(textarea, { target: { value: 'ab' } })
+    // El padre devuelve "a" cuando el usuario ya va por "ab".
+    rerender(<CodeEditor path="a.py" value="a" onChange={onChange} />)
+    expect(textarea.value).toBe('ab')
+    rerender(<CodeEditor path="a.py" value="ab" onChange={onChange} />)
+    expect(textarea.value).toBe('ab')
+    expect(onChange.mock.calls).toEqual([['a'], ['ab']])
+  })
+
+  test('un cambio de fuera se aplica aunque haya tecleos sin eco, sin llamar a onChange', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<CodeEditor path="a.py" value="" onChange={onChange} />)
+    const textarea = screen.getByRole('textbox', { name: 'a.py' }) as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: 'mío' } })
+    rerender(<CodeEditor path="a.py" value="de disco" onChange={onChange} />)
+    expect(textarea.value).toBe('de disco')
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  test('al cambiar de archivo muestra el texto del nuevo aunque llegue un render tarde', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<CodeEditor path="a.py" value="texto de a" onChange={onChange} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'a.py' }), { target: { value: 'a2' } })
+    // Un render con el path nuevo y aún el texto de a, y después el bueno.
+    rerender(<CodeEditor path="b.py" value="a2" onChange={onChange} />)
+    rerender(<CodeEditor path="b.py" value="texto de b" onChange={onChange} />)
+    const textarea = screen.getByRole('textbox', { name: 'b.py' }) as HTMLTextAreaElement
+    expect(textarea.value).toBe('texto de b')
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
   test('un valor nuevo desde fuera se muestra', () => {
     const { rerender } = render(<CodeEditor path="a.py" value="uno" onChange={() => {}} />)
     rerender(<CodeEditor path="a.py" value="dos" onChange={() => {}} />)
@@ -103,6 +139,12 @@ function fakeMonaco() {
       return null
     }
     pushStackElement() {}
+    /** Como Monaco: sustituye el texto y borra el historial de deshacer. */
+    setValue(text: string) {
+      this.text = text
+      this.edits = []
+      for (const editor of editors) if (editor.model === this) editor.changed()
+    }
     /** Lo que hace Monaco cuando el usuario escribe. */
     type(text: string) {
       this.text = text
@@ -120,7 +162,9 @@ function fakeMonaco() {
     commands: { keybinding: number; run: () => void }[] = []
     options: Record<string, unknown>
     disposed = false
+    createOptions: Record<string, unknown>
     constructor(options: Record<string, unknown>) {
+      this.createOptions = { ...options }
       this.options = options
       editors.push(this)
     }
@@ -219,6 +263,41 @@ describe('CodeEditor con Monaco', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  test('un eco tardío no pisa lo que se sigue escribiendo', async () => {
+    const onChange = vi.fn()
+    const { rerender, models } = await renderWithFake(
+      <CodeEditor path="a.py" value="" onChange={onChange} />,
+    )
+    act(() => models[0].type('a'))
+    act(() => models[0].type('ab'))
+    rerender(<CodeEditor path="a.py" value="a" onChange={onChange} />)
+    expect(models[0].text).toBe('ab')
+    rerender(<CodeEditor path="a.py" value="ab" onChange={onChange} />)
+    expect(models[0].text).toBe('ab')
+    expect(onChange.mock.calls).toEqual([['a'], ['ab']])
+
+    // Un cambio de fuera con tecleos aún sin eco: gana el de fuera.
+    act(() => models[0].type('abc'))
+    rerender(<CodeEditor path="a.py" value="de disco" onChange={onChange} />)
+    expect(models[0].text).toBe('de disco')
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  test('cambiar de archivo con el texto del anterior un render no deja deshacer hacia él', async () => {
+    const onChange = vi.fn()
+    const { rerender, models, editors } = await renderWithFake(
+      <CodeEditor path="a.py" value="texto de a" onChange={onChange} />,
+    )
+    rerender(<CodeEditor path="b.py" value="texto de a" onChange={onChange} />)
+    rerender(<CodeEditor path="b.py" value="texto de b" onChange={onChange} />)
+    const b = models[1]
+    expect(editors[0].model).toBe(b)
+    expect(b.text).toBe('texto de b')
+    // La carga no queda en el historial: deshacer no trae el texto de a.
+    expect(b.edits).toEqual([])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   test('Ctrl+S llama a onSave y readOnly llega al editor', async () => {
     const onSave = vi.fn()
     const { rerender, editors } = await renderWithFake(
@@ -231,6 +310,14 @@ describe('CodeEditor con Monaco', () => {
     expect(editor.options.readOnly).toBe(false)
     rerender(<CodeEditor path="a.py" value="" onChange={() => {}} onSave={onSave} readOnly />)
     expect(editor.options.readOnly).toBe(true)
+  })
+
+  test('readOnly va ya al crear el editor', async () => {
+    const { editors } = await renderWithFake(
+      <CodeEditor path="a.py" value="" onChange={() => {}} readOnly />,
+    )
+    // Opciones de creación, antes de cualquier updateOptions.
+    expect(editors[0].createOptions.readOnly).toBe(true)
   })
 
   test('al desmontar se liberan el editor y todos sus modelos', async () => {
