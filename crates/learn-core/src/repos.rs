@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::Row;
+use rusqlite::{Connection, Row};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -179,6 +179,8 @@ impl RepoRepo {
                 clean.push(e.to_owned());
             }
         }
+        // Un patrón no válido guardado haría fallar toda exploración del repo.
+        crate::repo_fs::check_exclusions(&clean)?;
         let json = serde_json::to_string(&clean)
             .map_err(|e| Error::InvalidInput(format!("exclusiones no serializables: {e}")))?;
         Self::update(store, id, "exclusions", Some(json))
@@ -205,22 +207,31 @@ impl RepoRepo {
         operation: &str,
         paths: &[String],
     ) -> Result<()> {
+        store.with_tx(|conn| Self::log_reads_in(conn, repo_id, operation, paths))
+    }
+
+    /// [`RepoRepo::log_reads`] sobre una conexión dada (p. ej. dentro de una
+    /// transacción).
+    pub(crate) fn log_reads_in(
+        conn: &Connection,
+        repo_id: Uuid,
+        operation: &str,
+        paths: &[String],
+    ) -> Result<()> {
         let ts = now()?;
-        store.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                "INSERT INTO file_reads(id, repo_id, path, operation, read_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?;
-            for path in paths {
-                stmt.execute((
-                    Uuid::new_v4().to_string(),
-                    repo_id.to_string(),
-                    path,
-                    operation,
-                    &ts,
-                ))?;
-            }
-            Ok(())
-        })
+        let mut stmt = conn.prepare(
+            "INSERT INTO file_reads(id, repo_id, path, operation, read_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for path in paths {
+            stmt.execute((
+                Uuid::new_v4().to_string(),
+                repo_id.to_string(),
+                path,
+                operation,
+                &ts,
+            ))?;
+        }
+        Ok(())
     }
 
     pub fn reads(store: &Store, repo_id: Uuid) -> Result<Vec<FileRead>> {

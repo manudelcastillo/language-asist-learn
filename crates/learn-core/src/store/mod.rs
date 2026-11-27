@@ -48,4 +48,17 @@ impl Store {
             .map_err(|_| Error::Db("conexión envenenada".into()))?;
         Ok(f(&conn)?)
     }
+
+    /// Ejecuta `f` en una transacción: se confirma si `f` acaba bien y se
+    /// deshace entera si falla.
+    pub(crate) fn with_tx<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| Error::Db("conexión envenenada".into()))?;
+        let tx = conn.unchecked_transaction()?;
+        let value = f(&tx)?;
+        tx.commit()?;
+        Ok(value)
+    }
 }

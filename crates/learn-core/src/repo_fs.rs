@@ -182,6 +182,13 @@ impl Patterns {
     }
 }
 
+/// Comprueba que las exclusiones del usuario se pueden usar, compilándolas
+/// igual que [`RepoFs::new`]. Un patrón no válido es `InvalidInput` con el
+/// patrón en el mensaje.
+pub(crate) fn check_exclusions(user_exclusions: &[String]) -> Result<()> {
+    Patterns::new(user_exclusions.iter().map(String::as_str)).map(|_| ())
+}
+
 pub struct RepoFs {
     root: PathBuf,
     patterns: Patterns,

@@ -110,6 +110,19 @@ fn set_exclusions_trims_and_dedups() {
 }
 
 #[test]
+fn set_exclusions_rejects_invalid_glob_and_keeps_previous() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let repo = RepoRepo::add(&store, tmp.path()).unwrap();
+    RepoRepo::set_exclusions(&store, repo.id, vec!["docs".into()]).unwrap();
+    match RepoRepo::set_exclusions(&store, repo.id, vec!["*.log".into(), "src/[ab".into()]) {
+        Err(Error::InvalidInput(msg)) => assert!(msg.contains("src/[ab"), "{msg}"),
+        other => panic!("inesperado: {other:?}"),
+    }
+    assert_eq!(RepoRepo::get(&store, repo.id).unwrap().exclusions, ["docs"]);
+}
+
+#[test]
 fn default_exclusions_cover_secrets() {
     for p in [".env", ".env.*", "*.pem", "*.key", "id_rsa*", "secrets.*"] {
         assert!(DEFAULT_EXCLUSIONS.contains(&p), "{p}");
