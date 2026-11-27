@@ -1,7 +1,8 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::lenient;
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -59,6 +60,8 @@ impl Default for UiLanguage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AiSettings {
+    /// Un proveedor desconocido (de una versión más nueva) cae al por defecto.
+    #[serde(deserialize_with = "provider_or_default")]
     pub provider: ProviderKind,
     pub model: Option<String>,
     pub anthropic_base_url: String,
@@ -78,6 +81,12 @@ impl Default for AiSettings {
     }
 }
 
+fn provider_or_default<'de, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<ProviderKind, D::Error> {
+    lenient::or_else(d, || AiSettings::default().provider)
+}
+
 impl AiSettings {
     pub fn effective_model(&self) -> Option<String> {
         self.model
@@ -89,9 +98,25 @@ impl AiSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
+    /// Un idioma desconocido cae al del sistema.
+    #[serde(deserialize_with = "ui_language_or_default")]
     pub ui_language: UiLanguage,
+    /// Un idioma desconocido cae a `None` (sigue a la interfaz).
+    #[serde(deserialize_with = "content_language_or_none")]
     pub content_language: Option<UiLanguage>,
     pub ai: AiSettings,
+}
+
+fn ui_language_or_default<'de, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<UiLanguage, D::Error> {
+    lenient::or_else(d, UiLanguage::default)
+}
+
+fn content_language_or_none<'de, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<UiLanguage>, D::Error> {
+    lenient::or_else(d, || None)
 }
 
 impl AppSettings {
@@ -115,11 +140,15 @@ impl SettingsRepo {
                 Err(e) => Err(e),
             }
         })?;
-        match raw {
-            None => Ok(AppSettings::default()),
-            Some(json) => serde_json::from_str(&json)
-                .map_err(|e| Error::InvalidInput(format!("ajustes corruptos: {e}"))),
-        }
+        let Some(json) = raw else {
+            return Ok(AppSettings::default());
+        };
+        // Unos ajustes ilegibles no deben impedir arrancar: se usan los de
+        // por defecto y el siguiente guardado los sobrescribe.
+        Ok(serde_json::from_str(&json).unwrap_or_else(|e| {
+            eprintln!("language-asist-learn: ajustes ilegibles, se usan los de por defecto: {e}");
+            AppSettings::default()
+        }))
     }
 
     pub fn save(store: &Store, s: &AppSettings) -> Result<()> {

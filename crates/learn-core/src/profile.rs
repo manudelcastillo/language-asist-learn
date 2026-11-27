@@ -1,8 +1,9 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
+use crate::lenient;
 use crate::settings::UiLanguage;
 use crate::store::Store;
 use crate::{Error, Result};
@@ -36,7 +37,13 @@ impl Level {
 #[serde(default, rename_all = "camelCase")]
 pub struct KnownLanguage {
     pub name: String,
+    /// Un nivel desconocido (de una versión más nueva) cae a `Intermediate`.
+    #[serde(deserialize_with = "level_or_intermediate")]
     pub level: Level,
+}
+
+fn level_or_intermediate<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Level, D::Error> {
+    lenient::or_else(d, || Level::Intermediate)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -112,10 +119,6 @@ fn now() -> Result<String> {
         .map_err(|e| Error::InvalidInput(e.to_string()))
 }
 
-fn parse_id(id: &str) -> Result<Uuid> {
-    Uuid::parse_str(id).map_err(|e| Error::InvalidInput(format!("id de perfil corrupto: {e}")))
-}
-
 fn validate(input: &LearnerProfileInput) -> Result<()> {
     if input.known_languages.is_empty() {
         return Err(Error::InvalidInput(
@@ -147,19 +150,34 @@ impl ProfileRepo {
                 Err(e) => Err(e),
             }
         })?;
-        row.map(|(id, data, updated_at)| {
-            Ok(LearnerProfile {
-                id: parse_id(&id)?,
-                data: serde_json::from_str(&data)
-                    .map_err(|e| Error::InvalidInput(format!("perfil corrupto: {e}")))?,
+        let Some((id, data, updated_at)) = row else {
+            return Ok(None);
+        };
+        // Un perfil ilegible no debe impedir arrancar: se trata como si no
+        // hubiera y el onboarding lo sobrescribe (`save` no lee los datos).
+        let parsed = Uuid::parse_str(&id)
+            .map_err(|e| format!("id no válido: {e}"))
+            .and_then(|id| {
+                serde_json::from_str(&data)
+                    .map(|data| (id, data))
+                    .map_err(|e| e.to_string())
+            });
+        match parsed {
+            Ok((id, data)) => Ok(Some(LearnerProfile {
+                id,
+                data,
                 updated_at,
-            })
-        })
-        .transpose()
+            })),
+            Err(e) => {
+                eprintln!("language-asist-learn: perfil ilegible, se ignora: {e}");
+                Ok(None)
+            }
+        }
     }
 
     /// Id del perfil más reciente, sin leer sus datos: así un perfil
-    /// guardado corrupto se puede sobrescribir.
+    /// guardado corrupto se puede sobrescribir. Si el id tampoco es válido,
+    /// `None`: se crea un perfil nuevo, que pasa a ser el más reciente.
     fn latest_id(store: &Store) -> Result<Option<Uuid>> {
         let id: Option<String> = store.with_conn(|conn| {
             match conn.query_row(
@@ -172,7 +190,7 @@ impl ProfileRepo {
                 Err(e) => Err(e),
             }
         })?;
-        id.map(|id| parse_id(&id)).transpose()
+        Ok(id.and_then(|id| Uuid::parse_str(&id).ok()))
     }
 
     pub fn save(store: &Store, mut input: LearnerProfileInput) -> Result<LearnerProfile> {
