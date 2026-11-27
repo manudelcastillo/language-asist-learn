@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { FakeClient } from '../api/fakeClient'
 import type { LearningDetail } from '../api/types'
@@ -36,6 +36,13 @@ async function setup({
 const items = () =>
   within(screen.getByRole('navigation', { name: 'Secciones' })).getAllByRole('listitem')
 
+/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve la fila. */
+function openMenu(row: HTMLElement) {
+  const trigger = within(row).getByRole('button', { name: /^Opciones de la sección/ })
+  if (trigger.getAttribute('aria-expanded') !== 'true') user.click(trigger)
+  return row
+}
+
 describe('SectionList', () => {
   test('numera las secciones, marca las hechas, resalta la elegida y muestra el progreso', async () => {
     await setup()
@@ -58,12 +65,24 @@ describe('SectionList', () => {
     expect(onSelect).toHaveBeenCalledWith(detail.sections[4].id)
   })
 
+  test('el menú "⋯" está cerrado hasta pulsarlo y se cierra con Escape', async () => {
+    await setup()
+    const row = items()[2]
+    expect(within(row).queryByRole('button', { name: 'Subir' })).toBeNull()
+
+    openMenu(row)
+    expect(within(row).getByRole('button', { name: 'Subir' })).toBeTruthy()
+    expect(within(row).getByRole('button', { name: 'Quitar' })).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await vi.waitFor(() => expect(within(row).queryByRole('button', { name: 'Subir' })).toBeNull())
+  })
+
   test('"Subir" llama a moveSection y entrega el detalle nuevo', async () => {
     const { client, detail, onChange } = await setup()
     const move = vi.spyOn(client, 'moveSection')
     const row = items()[2]
-    user.click(within(row).getByLabelText('Opciones de Tres'))
-    user.click(within(row).getByRole('button', { name: 'Subir' }))
+    user.click(within(openMenu(row)).getByRole('button', { name: 'Subir' }))
     expect(move).toHaveBeenCalledWith(detail.sections[2].id, 'up')
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
     expect(onChange.mock.calls[0][0].sections[1].title).toBe('Tres')
@@ -72,16 +91,16 @@ describe('SectionList', () => {
   test('"Subir" está deshabilitado en la primera y "Bajar" en la última', async () => {
     await setup()
     const rows = items()
-    expect((within(rows[0]).getByRole('button', { name: 'Subir' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((within(rows[7]).getByRole('button', { name: 'Bajar' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((within(rows[3]).getByRole('button', { name: 'Bajar' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(openMenu(rows[0])).getByRole('button', { name: 'Subir' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(openMenu(rows[7])).getByRole('button', { name: 'Bajar' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(openMenu(rows[3])).getByRole('button', { name: 'Bajar' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   test('"Quitar" pide confirmación y entrega el detalle con el id quitado', async () => {
     const { client, detail, onChange } = await setup()
     const remove = vi.spyOn(client, 'removeSection')
     const row = items()[3]
-    user.click(within(row).getByRole('button', { name: 'Quitar' }))
+    user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
     expect(remove).not.toHaveBeenCalled()
     const group = within(row).getByRole('group', { name: 'Quitar' })
     expect(group.textContent).toContain('Cuatro')
@@ -94,15 +113,15 @@ describe('SectionList', () => {
 
   test('con una sola sección "Quitar" está deshabilitado', async () => {
     await setup({ titles: ['Única'], done: [], selected: 0 })
-    const remove = within(items()[0]).getByRole('button', { name: 'Quitar' }) as HTMLButtonElement
+    const remove = within(openMenu(items()[0])).getByRole('button', { name: 'Quitar' }) as HTMLButtonElement
     expect(remove.disabled).toBe(true)
   })
 
   test('deshabilitada no deja reordenar ni quitar, pero sí elegir', async () => {
     const { detail, onSelect } = await setup({ disabled: true })
     const row = items()[3]
-    expect((within(row).getByRole('button', { name: 'Subir' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((within(row).getByRole('button', { name: 'Quitar' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(openMenu(row)).getByRole('button', { name: 'Subir' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(openMenu(row)).getByRole('button', { name: 'Quitar' }) as HTMLButtonElement).disabled).toBe(true)
     user.click(within(row).getByRole('button', { name: /Cuatro/ }))
     expect(onSelect).toHaveBeenCalledWith(detail.sections[3].id)
   })

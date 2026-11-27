@@ -5,6 +5,7 @@ import { useApi } from '../api/ApiContext'
 import type { Direction, LearningDetail, Section } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
+import SectionMenu from './SectionMenu'
 
 interface Props {
   /** Ordenadas por `position`. */
@@ -20,7 +21,7 @@ interface Props {
 /**
  * Índice del plan: secciones numeradas con su marca de hecha, la elegida
  * resaltada (`aria-current`), "hechas/total" al pie y, por sección, un menú
- * para subirla, bajarla o quitarla (con confirmación).
+ * flotante para subirla, bajarla o quitarla (con confirmación).
  */
 export default function SectionList({ sections, selectedId, onSelect, onChange, disabled = false }: Props) {
   const { t } = useTranslation()
@@ -76,33 +77,38 @@ export default function SectionList({ sections, selectedId, onSelect, onChange, 
                   </span>
                 )}
               </button>
-              <details className="section-list__menu">
-                <summary aria-label={t('learning.sections.options', { title: section.title })}>
-                  ⋯
-                </summary>
-                <div className="section-list__menu-body">
-                  <button
-                    type="button"
-                    disabled={locked || index === 0}
-                    onClick={() => move(section, 'up')}
-                  >
-                    {t('learning.sections.up')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={locked || index === sections.length - 1}
-                    onClick={() => move(section, 'down')}
-                  >
-                    {t('learning.sections.down')}
-                  </button>
-                  <ConfirmButton
-                    label={t('learning.sections.remove')}
-                    message={t('learning.sections.removeConfirm', { title: section.title })}
-                    disabled={locked || sections.length === 1}
-                    onConfirm={() => remove(section)}
-                  />
-                </div>
-              </details>
+              <SectionMenu label={t('learning.sections.options', { position: section.position })}>
+                {(close) => (
+                  <>
+                    <button
+                      type="button"
+                      disabled={locked || index === 0}
+                      onClick={() => {
+                        close()
+                        move(section, 'up')
+                      }}
+                    >
+                      {t('learning.sections.up')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked || index === sections.length - 1}
+                      onClick={() => {
+                        close()
+                        move(section, 'down')
+                      }}
+                    >
+                      {t('learning.sections.down')}
+                    </button>
+                    <ConfirmButton
+                      label={t('learning.sections.remove')}
+                      message={t('learning.sections.removeConfirm', { title: section.title })}
+                      disabled={locked || sections.length === 1}
+                      onConfirm={() => remove(section)}
+                    />
+                  </>
+                )}
+              </SectionMenu>
             </li>
           )
         })}

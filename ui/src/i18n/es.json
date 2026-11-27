@@ -250,7 +250,7 @@
       "title": "Secciones",
       "progress": "{{done}}/{{total}} hechas",
       "done": "Hecha",
-      "options": "Opciones de {{title}}",
+      "options": "Opciones de la sección {{position}}",
       "up": "Subir",
       "down": "Bajar",
       "remove": "Quitar",

@@ -82,6 +82,13 @@ async function lastSectionOp(spy: { mock: { results: { value: unknown }[] } }) {
   return (await spy.mock.results.at(-1)!.value) as string
 }
 
+/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve la fila. */
+function openMenu(row: HTMLElement) {
+  const trigger = within(row).getByRole('button', { name: /^Opciones de la sección/ })
+  if (trigger.getAttribute('aria-expanded') !== 'true') user.click(trigger)
+  return row
+}
+
 describe('LearningPage', () => {
   test('muestra el plan y, sin ?s, elige la primera sección no hecha', async () => {
     const { client, learning } = setup({
@@ -115,7 +122,7 @@ describe('LearningPage', () => {
     const { client, learning } = setup()
     await renderPage(client, `/learnings/${learning.id}`)
     const row = within(nav()).getAllByRole('listitem')[0]
-    user.click(within(row).getByRole('button', { name: 'Quitar' }))
+    user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
     user.click(within(row).getByRole('button', { name: 'Confirmar' }))
     await vi.waitFor(() => expect(current().textContent).toContain('Préstamos'))
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
@@ -296,7 +303,7 @@ describe('LearningPage', () => {
     const { client, learning } = setup()
     await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[1].id}`)
     const row = within(nav()).getAllByRole('listitem')[1]
-    user.click(within(row).getByRole('button', { name: 'Quitar' }))
+    user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
     user.click(within(row).getByRole('button', { name: 'Confirmar' }))
     await vi.waitFor(() => expect(current().textContent).toContain('Traits'))
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
@@ -378,7 +385,7 @@ describe('LearningPage', () => {
     expect(await screen.findByRole('progressbar', { name: 'Explorando el repositorio…' })).toBeTruthy()
     expect(button('Regenerar').disabled).toBe(true)
     expect(button('Regenerar plan').disabled).toBe(true)
-    expect(within(nav()).getAllByRole('button', { name: 'Quitar' })[0]).toHaveProperty('disabled', true)
+    expect(within(openMenu(within(nav()).getAllByRole('listitem')[0])).getByRole('button', { name: 'Quitar' })).toHaveProperty('disabled', true)
 
     act(() => client.completeOperation(opId))
     expect(await within(nav()).findByText('Rust: parte 1')).toBeTruthy()

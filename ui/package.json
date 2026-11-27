@@ -13,6 +13,7 @@
     "tauri": "TAURI_APP_PATH=../src-tauri TAURI_FRONTEND_PATH=. tauri"
   },
   "dependencies": {
+    "@floating-ui/react": "^0.27.20",
     "@tauri-apps/api": "^2.12.5",
     "i18next": "^27.2.9",
     "react": "^19.3.1",
