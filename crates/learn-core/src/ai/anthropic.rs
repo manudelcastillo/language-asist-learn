@@ -226,16 +226,23 @@ async fn parse_json<T: DeserializeOwned>(response: Response) -> Result<T, AiErro
 /// emite un error.
 fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, AiError>> {
     let mut decoder = EventDecoder::default();
-    let truncated = vec![Err(AiError::InvalidResponse(
-        "el stream terminó sin message_stop".into(),
-    ))];
     response
         .bytes_stream()
+        .map(Some)
+        .chain(stream::once(future::ready(None)))
         .map(move |chunk| match chunk {
-            Ok(chunk) => decoder.push(&chunk),
-            Err(err) => vec![Err(err.into())],
+            Some(Ok(chunk)) => decoder.push(&chunk),
+            Some(Err(err)) => vec![Err(err.into())],
+            // Fin del cuerpo: último evento sin línea en blanco y, si no hubo
+            // `Done` (el `scan` corta tras él), el stream estaba truncado.
+            None => {
+                let mut tail = decoder.finish();
+                tail.push(Err(AiError::InvalidResponse(
+                    "el stream terminó sin message_stop".into(),
+                )));
+                tail
+            }
         })
-        .chain(stream::once(future::ready(truncated)))
         .flat_map(stream::iter)
         .scan(false, |finished, item| {
             if *finished {
@@ -258,6 +265,14 @@ impl EventDecoder {
     fn push(&mut self, chunk: &[u8]) -> Vec<Result<StreamEvent, AiError>> {
         self.parser
             .push(chunk)
+            .into_iter()
+            .filter_map(|event| self.decode(event).transpose())
+            .collect()
+    }
+
+    fn finish(&mut self) -> Vec<Result<StreamEvent, AiError>> {
+        self.parser
+            .finish()
             .into_iter()
             .filter_map(|event| self.decode(event).transpose())
             .collect()

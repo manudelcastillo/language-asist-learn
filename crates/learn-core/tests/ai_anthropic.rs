@@ -454,6 +454,33 @@ data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_d
 }
 
 #[tokio::test]
+async fn stream_message_stop_without_trailing_blank_line_is_done() {
+    let body = "\
+event: message_start
+data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3}}}
+
+event: message_stop
+data: {\"type\":\"message_stop\"}
+";
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_response(body))
+        .mount(&server)
+        .await;
+
+    let events = collect_stream(&provider(&server), request(vec![user("Hola")])).await;
+
+    assert_eq!(
+        events,
+        vec![Ok(StreamEvent::Done(Usage {
+            input_tokens: 3,
+            output_tokens: 0
+        }))]
+    );
+}
+
+#[tokio::test]
 async fn stream_401_is_auth() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

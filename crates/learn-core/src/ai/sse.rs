@@ -37,6 +37,20 @@ impl SseParser {
         events
     }
 
+    /// Llamar cuando la entrada terminó: vacía la línea pendiente y emite el
+    /// último evento aunque falte la línea en blanco final.
+    pub fn finish(&mut self) -> Vec<SseEvent> {
+        let mut events = Vec::new();
+        if !self.buffer.is_empty() {
+            let buffer = std::mem::take(&mut self.buffer);
+            let line = buffer.strip_suffix(b"\r").unwrap_or(&buffer);
+            let line = String::from_utf8_lossy(line).into_owned();
+            events.extend(self.process_line(&line));
+        }
+        events.extend(self.process_line(""));
+        events
+    }
+
     fn process_line(&mut self, line: &str) -> Option<SseEvent> {
         if line.is_empty() {
             let event = self.event.take();
@@ -130,5 +144,40 @@ mod tests {
                 data: "a\nb".into()
             }]
         );
+    }
+
+    #[test]
+    fn finish_flushes_event_without_trailing_blank_line() {
+        let mut parser = SseParser::default();
+        assert!(parser.push(b"event: x\ndata: fin\n").is_empty());
+        assert_eq!(
+            parser.finish(),
+            vec![SseEvent {
+                event: Some("x".into()),
+                data: "fin".into()
+            }]
+        );
+        assert!(parser.finish().is_empty());
+    }
+
+    #[test]
+    fn finish_flushes_pending_partial_line() {
+        let mut parser = SseParser::default();
+        assert!(parser.push(b"data: a\ndata: b").is_empty());
+        assert_eq!(
+            parser.finish(),
+            vec![SseEvent {
+                event: None,
+                data: "a\nb".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn finish_without_pending_data_is_empty() {
+        let mut parser = SseParser::default();
+        assert!(parser.finish().is_empty());
+        assert_eq!(parser.push(b"data: ok\n\n").len(), 1);
+        assert!(parser.finish().is_empty());
     }
 }
