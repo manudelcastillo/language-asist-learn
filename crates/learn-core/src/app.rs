@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
+use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, ModelInfo, http_client};
@@ -76,16 +78,49 @@ impl App {
         self.inner.operations.cancel(id)
     }
 
-    /// Ejecuta `fut` en el runtime de tokio actual y termina la operación `id`
-    /// con su resultado. Si `fut` entra en pánico, la operación acaba
-    /// `Failed` (nunca se queda `Running`). Debe llamarse dentro de un
-    /// runtime de tokio.
-    pub(crate) fn spawn_operation<F>(&self, id: Uuid, fut: F) -> tokio::task::JoinHandle<()>
+    /// Registra una operación y lanza su tarea (`task(id, token)`) en el
+    /// runtime de tokio actual. Comprueba el runtime antes de registrar: fuera
+    /// de él devuelve `Error::Internal` y no queda ninguna operación colgada
+    /// en `Running`. Es el camino de todos los `start_*`.
+    pub(crate) fn start_operation<F>(
+        &self,
+        kind: OperationKind,
+        repo_id: Option<Uuid>,
+        learning_id: Option<Uuid>,
+        section_id: Option<Uuid>,
+        task: impl FnOnce(Uuid, CancellationToken) -> F,
+    ) -> Result<Uuid>
+    where
+        F: Future<Output = Result<()>> + Send + 'static,
+    {
+        let runtime = Handle::try_current().map_err(|_| {
+            Error::Internal(
+                "las operaciones en segundo plano deben lanzarse dentro del runtime de tokio"
+                    .into(),
+            )
+        })?;
+        let (id, cancel) = self
+            .inner
+            .operations
+            .start(kind, repo_id, learning_id, section_id)?;
+        self.spawn_operation(&runtime, id, task(id, cancel));
+        Ok(id)
+    }
+
+    /// Ejecuta `fut` en `runtime` y termina la operación `id` con su
+    /// resultado. Si `fut` entra en pánico, la operación acaba `Failed`
+    /// (nunca se queda `Running`).
+    pub(crate) fn spawn_operation<F>(
+        &self,
+        runtime: &Handle,
+        id: Uuid,
+        fut: F,
+    ) -> tokio::task::JoinHandle<()>
     where
         F: Future<Output = Result<()>> + Send + 'static,
     {
         let app = self.clone();
-        tokio::spawn(async move {
+        runtime.spawn(async move {
             let result = AssertUnwindSafe(fut)
                 .catch_unwind()
                 .await
@@ -219,8 +254,11 @@ impl App {
 
     /// Lanza la detección de tecnologías del repo en segundo plano y devuelve
     /// el id de la operación. Los fallos previos (repo, permiso, modelo, key)
-    /// salen aquí, sin crear la operación. Debe llamarse dentro de un runtime
-    /// de tokio multihilo.
+    /// salen aquí, sin crear la operación.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo), es decir,
+    /// desde un comando asíncrono de Tauri; fuera de él devuelve
+    /// `Error::Internal` sin registrar nada.
     pub fn start_detection(&self, repo_id: Uuid) -> Result<Uuid> {
         let inner = &self.inner;
         let job = learn::prepare_detection(
@@ -229,16 +267,17 @@ impl App {
             inner.http.clone(),
             repo_id,
         )?;
-        let (id, cancel) =
-            inner
-                .operations
-                .start(OperationKind::Detect, Some(repo_id), None, None)?;
         let app = self.clone();
-        self.spawn_operation(id, async move {
-            let inner = &app.inner;
-            learn::run_detection(&inner.store, &inner.operations, id, &cancel, job).await
-        });
-        Ok(id)
+        self.start_operation(
+            OperationKind::Detect,
+            Some(repo_id),
+            None,
+            None,
+            move |id, cancel| async move {
+                let inner = &app.inner;
+                learn::run_detection(&inner.store, &inner.operations, id, &cancel, job).await
+            },
+        )
     }
 
     fn provider(&self, ai: &AiSettings, api_key: Option<&str>) -> Result<Box<dyn AiProvider>> {
@@ -289,11 +328,42 @@ mod tests {
         app.inner.operations.get(id).unwrap().status
     }
 
+    #[test]
+    fn start_operation_outside_runtime_registers_nothing() {
+        let (_dir, app) = app();
+        let result = app.start_operation(OperationKind::Detect, None, None, None, |_, _| async {
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
+        assert!(app.operations().is_empty());
+    }
+
+    #[tokio::test]
+    async fn start_operation_runs_the_task() {
+        let (_dir, app) = app();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let id = app
+            .start_operation(
+                OperationKind::Detect,
+                None,
+                None,
+                None,
+                move |id, _| async move {
+                    tx.send(id).unwrap();
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(rx.await.unwrap(), id);
+    }
+
     #[tokio::test]
     async fn spawned_operation_success_is_done() {
         let (_dir, app) = app();
         let id = start(&app);
-        app.spawn_operation(id, async { Ok(()) }).await.unwrap();
+        app.spawn_operation(&Handle::current(), id, async { Ok(()) })
+            .await
+            .unwrap();
         assert_eq!(status(&app, id), OperationStatus::Done);
     }
 
@@ -301,9 +371,11 @@ mod tests {
     async fn spawned_operation_error_is_failed() {
         let (_dir, app) = app();
         let id = start(&app);
-        app.spawn_operation(id, async { Err(Error::Ai(crate::ai::AiError::Auth)) })
-            .await
-            .unwrap();
+        app.spawn_operation(&Handle::current(), id, async {
+            Err(Error::Ai(crate::ai::AiError::Auth))
+        })
+        .await
+        .unwrap();
         let op = app.inner.operations.get(id).unwrap();
         assert_eq!(op.status, OperationStatus::Failed);
         assert_eq!(op.error.unwrap().kind, "ai.auth");
@@ -313,7 +385,7 @@ mod tests {
     async fn spawned_operation_panic_is_failed() {
         let (_dir, app) = app();
         let id = start(&app);
-        app.spawn_operation(id, async {
+        app.spawn_operation(&Handle::current(), id, async {
             if true {
                 panic!("boom");
             }
@@ -336,7 +408,7 @@ mod tests {
             .operations
             .start(OperationKind::Explore, Some(Uuid::new_v4()), None, None)
             .unwrap();
-        let handle = app.spawn_operation(id, async move {
+        let handle = app.spawn_operation(&Handle::current(), id, async move {
             token.cancelled().await;
             Err(Error::Cancelled)
         });

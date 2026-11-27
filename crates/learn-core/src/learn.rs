@@ -30,7 +30,7 @@ const NO_PROFILE: &str = "(no profile yet)";
 
 /// Una detección comprobada y lista para lanzar.
 pub(crate) struct Detection {
-    repo: Repo,
+    repo_id: Uuid,
     provider: Box<dyn AiProvider>,
     model: String,
     system: String,
@@ -70,13 +70,15 @@ pub(crate) fn prepare_detection(
     Ok(Detection {
         system: prompts::detect_system(&profile, lang),
         task: prompts::detect_task(&repo.name),
-        repo,
+        repo_id,
         provider,
         model,
     })
 }
 
-/// La tarea de la operación `op_id`: explora el repo, y si no se ha
+/// La tarea de la operación `op_id`: vuelve a leer el repo y su permiso
+/// (pudo retirarse o borrarse entre la comprobación previa y el registro de
+/// la operación, sin nada que cancelar), explora el repo, y si no se ha
 /// cancelado, guarda en una sola transacción las tecnologías, las lecturas y
 /// el uso. Ante cualquier error o cancelación no guarda nada, así que la
 /// lista anterior queda intacta.
@@ -91,8 +93,10 @@ pub(crate) async fn run_detection(
     cancel: &CancellationToken,
     job: Detection,
 ) -> Result<()> {
-    let repo_id = job.repo.id;
-    let fs = RepoFs::new(Path::new(&job.repo.path), &job.repo.exclusions)?;
+    let repo_id = job.repo_id;
+    let repo = RepoRepo::get(store, repo_id)?;
+    require_permission(&repo)?;
+    let fs = RepoFs::new(Path::new(&repo.path), &repo.exclusions)?;
     let outcome = explore(
         job.provider.as_ref(),
         &fs,

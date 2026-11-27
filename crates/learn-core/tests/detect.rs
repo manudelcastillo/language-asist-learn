@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use learn_core::ops::{AppEvent, EventSink, Operation, OperationStatus};
 use learn_core::profile::{KnownLanguage, LearnerProfileInput, Level};
-use learn_core::repos::Repo;
+use learn_core::repos::{Repo, RepoRepo};
 use learn_core::secrets::{MemorySecretStore, SecretStore};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind, UiLanguage};
 use learn_core::store::Store;
@@ -515,4 +515,55 @@ async fn set_repo_exclusions_rejects_invalid_glob() {
         .unwrap();
     assert_eq!(repo.exclusions, ["docs"]);
     assert_eq!(h.app.repo(h.repo.id).unwrap().exclusions, ["docs"]);
+}
+
+/// Un permiso retirado (o un repo borrado) entre `start_detection` y el
+/// arranque de la tarea, sin pasar por la app (como cuando la cancelación
+/// llega antes de registrar la operación). En el runtime de un hilo la
+/// tarea no corre hasta que el test cede, así que el orden es fijo.
+async fn change_before_task_runs(change: impl FnOnce(&Store, Uuid)) -> (Harness, Operation) {
+    let mut h = harness().await;
+    script(&h.server, vec![finish_turn(json!([]))]).await;
+    let id = h.app.start_detection(h.repo.id).unwrap();
+    change(&h.store(), h.repo.id);
+    let (op, _) = h.finished(id).await;
+    (h, op)
+}
+
+#[tokio::test]
+async fn permission_revoked_before_task_runs_reads_nothing() {
+    let (h, op) = change_before_task_runs(|store, id| {
+        RepoRepo::revoke_permission(store, id).unwrap();
+    })
+    .await;
+
+    assert_eq!(op.status, OperationStatus::Failed);
+    let error = op.error.unwrap();
+    assert_eq!(error.kind, "invalidInput");
+    assert!(error.message.contains("sin permiso"), "{}", error.message);
+    assert!(h.server.received_requests().await.unwrap().is_empty());
+    assert_eq!(count(&h.store(), "SELECT COUNT(*) FROM file_reads"), 0);
+}
+
+#[tokio::test]
+async fn repo_removed_before_task_runs_fails_not_found() {
+    let (h, op) = change_before_task_runs(|store, id| {
+        RepoRepo::remove(store, id).unwrap();
+    })
+    .await;
+
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.error.unwrap().kind, "notFound");
+    assert!(h.server.received_requests().await.unwrap().is_empty());
+}
+
+#[test]
+fn start_detection_outside_runtime_is_internal_and_registers_nothing() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let h = runtime.block_on(harness());
+    match h.app.start_detection(h.repo.id) {
+        Err(Error::Internal(msg)) => assert!(msg.contains("runtime"), "{msg}"),
+        other => panic!("inesperado: {other:?}"),
+    }
+    assert_no_operations(&h.app);
 }
