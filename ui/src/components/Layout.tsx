@@ -4,6 +4,16 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAppState } from '../appState'
 import ScrollToTop from './ScrollToTop'
 
+/** El elemento al que apunta el hash de la URL; `null` si no hay, no existe o el hash está mal formado. */
+function hashTarget(hash: string): HTMLElement | null {
+  if (hash.length <= 1) return null
+  try {
+    return document.getElementById(decodeURIComponent(hash.slice(1)))
+  } catch {
+    return null
+  }
+}
+
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */
 export default function Layout() {
   const { t } = useTranslation()
@@ -20,7 +30,7 @@ export default function Layout() {
     if (!root) return
     const changedPage = lastPathname.current !== pathname
     lastPathname.current = pathname
-    const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null
+    const target = hashTarget(hash)
     if (target && root.contains(target)) target.scrollIntoView({ block: 'start' })
     else if (changedPage) root.scrollTop = 0
   }, [pathname, hash, key])

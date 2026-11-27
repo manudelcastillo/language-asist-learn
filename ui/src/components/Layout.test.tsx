@@ -12,6 +12,8 @@ function Page({ name }: { name: string }) {
       <p>{name}</p>
       <div id="target">destino</div>
       <Link to="/a#target">ir al destino</Link>
+      <Link to="/a#%E0%A4%A">hash mal formado</Link>
+      <Link to="/a#no-existe">hash sin elemento</Link>
       <Link to="/b">ir a otra página</Link>
     </>
   )
@@ -62,5 +64,16 @@ describe('Layout: desplazamiento al cambiar de ruta', () => {
     act(() => user.click(link('ir al destino')))
     act(() => user.click(link('ir al destino')))
     expect(scrollIntoView).toHaveBeenCalledTimes(2)
+  })
+
+  test.each(['hash mal formado', 'hash sin elemento'])('un %s no rompe la página y la lleva arriba', async (name) => {
+    const { root, link, scrollIntoView } = await setup()
+    root.scrollTop = 120
+    act(() => user.click(link('ir a otra página')))
+    root.scrollTop = 120
+    act(() => user.click(link(name)))
+    expect(root.scrollTop).toBe(0)
+    expect(link('ir al destino')).toBeTruthy()
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 })
