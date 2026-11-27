@@ -140,7 +140,7 @@ impl From<reqwest::Error> for AiError {
         if err.is_timeout() {
             return AiError::Timeout;
         }
-        let url = err.url().map(|url| url.to_string());
+        let url = err.url().map(redact_url);
         let is_decode = err.is_decode();
         let err = err.without_url();
         // El Display de reqwest es genérico ("error sending request"); la causa
@@ -161,6 +161,18 @@ impl From<reqwest::Error> for AiError {
             AiError::Network(message)
         }
     }
+}
+
+/// URL apta para mensajes de error: sin usuario, contraseña, query ni
+/// fragmento, que pueden llevar credenciales.
+fn redact_url(url: &reqwest::Url) -> String {
+    let mut url = url.clone();
+    // Solo falla con URLs sin host (p. ej. `data:`), que no tienen userinfo.
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url.set_query(None);
+    url.set_fragment(None);
+    url.to_string()
 }
 
 /// Mapea un estado HTTP no exitoso al error correspondiente.
@@ -277,5 +289,29 @@ mod tests {
             AiError::Network(msg) => assert!(msg.contains("127.0.0.1:9"), "{msg}"),
             other => panic!("inesperado: {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn reqwest_error_url_hides_credentials_and_query() {
+        let err = http_client()
+            .get("http://usuario:clave-secreta@127.0.0.1:9/v1/models?key=token-secreto#frag")
+            .send()
+            .await
+            .unwrap_err();
+        match AiError::from(err) {
+            AiError::Network(msg) => {
+                assert!(msg.contains("http://127.0.0.1:9/v1/models)"), "{msg}");
+                for leaked in ["usuario", "clave-secreta", "token-secreto", "key=", "frag"] {
+                    assert!(!msg.contains(leaked), "{leaked} en {msg}");
+                }
+            }
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn redact_url_strips_userinfo_query_and_fragment() {
+        let url = reqwest::Url::parse("https://u:p@api.example.com:8443/v1/models?key=s#f").unwrap();
+        assert_eq!(redact_url(&url), "https://api.example.com:8443/v1/models");
     }
 }
