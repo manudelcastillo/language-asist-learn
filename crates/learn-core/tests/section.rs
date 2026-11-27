@@ -158,6 +158,7 @@ async fn harness_with(profile: Option<LearnerProfileInput>) -> Harness {
             anthropic_base_url: server.uri(),
             ..AiSettings::default()
         },
+        workspace_dir: None,
     })
     .unwrap();
     if let Some(profile) = profile {

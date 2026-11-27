@@ -244,7 +244,7 @@ pub struct LearningRepo;
 
 /// Marca de tiempo RFC 3339 UTC con microsegundos de ancho fijo, para que
 /// ordenar por texto sea ordenar por tiempo.
-fn now() -> Result<String> {
+pub(crate) fn now() -> Result<String> {
     let t = OffsetDateTime::now_utc();
     if !(0..=9999).contains(&t.year()) {
         return Err(Error::Internal(format!("año fuera de rango: {}", t.year())));
@@ -261,16 +261,16 @@ fn now() -> Result<String> {
     ))
 }
 
-fn unreadable(index: usize, msg: String) -> rusqlite::Error {
+pub(crate) fn unreadable(index: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, msg.into())
 }
 
-fn uuid_at(r: &Row, index: usize) -> rusqlite::Result<Uuid> {
+pub(crate) fn uuid_at(r: &Row, index: usize) -> rusqlite::Result<Uuid> {
     let raw: String = r.get(index)?;
     Uuid::parse_str(&raw).map_err(|e| unreadable(index, format!("id ilegible ({raw}): {e}")))
 }
 
-fn opt_uuid_at(r: &Row, index: usize) -> rusqlite::Result<Option<Uuid>> {
+pub(crate) fn opt_uuid_at(r: &Row, index: usize) -> rusqlite::Result<Option<Uuid>> {
     let raw: Option<String> = r.get(index)?;
     raw.map(|raw| {
         Uuid::parse_str(&raw).map_err(|e| unreadable(index, format!("id ilegible ({raw}): {e}")))
@@ -278,7 +278,7 @@ fn opt_uuid_at(r: &Row, index: usize) -> rusqlite::Result<Option<Uuid>> {
     .transpose()
 }
 
-fn count_at(r: &Row, index: usize) -> rusqlite::Result<u32> {
+pub(crate) fn count_at(r: &Row, index: usize) -> rusqlite::Result<u32> {
     let n: i64 = r.get(index)?;
     Ok(u32::try_from(n).unwrap_or(u32::MAX))
 }

@@ -91,6 +91,7 @@ fn settings(server: &MockServer) -> AppSettings {
             anthropic_base_url: server.uri(),
             ..AiSettings::default()
         },
+        workspace_dir: None,
     }
 }
 

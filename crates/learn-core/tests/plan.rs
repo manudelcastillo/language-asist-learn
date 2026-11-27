@@ -138,6 +138,7 @@ async fn harness() -> Harness {
             anthropic_base_url: server.uri(),
             ..AiSettings::default()
         },
+        workspace_dir: None,
     })
     .unwrap();
     app.save_profile(LearnerProfileInput {

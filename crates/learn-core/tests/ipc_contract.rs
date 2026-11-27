@@ -27,6 +27,7 @@ fn app_settings_keys_match_ui_types() {
             openai_base_url: "https://o.test/v1".into(),
             ollama_base_url: "http://l.test:11434".into(),
         },
+        workspace_dir: Some("~/estudio".into()),
     };
     assert_eq!(
         serde_json::to_value(&settings).unwrap(),
@@ -39,7 +40,8 @@ fn app_settings_keys_match_ui_types() {
                 "anthropicBaseUrl": "https://a.test",
                 "openaiBaseUrl": "https://o.test/v1",
                 "ollamaBaseUrl": "http://l.test:11434"
-            }
+            },
+            "workspaceDir": "~/estudio"
         })
     );
     let unset = AppSettings {

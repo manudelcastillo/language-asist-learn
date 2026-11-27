@@ -52,3 +52,19 @@ fn migration_0002_creates_tables() {
         assert_eq!(n, 0, "{table}");
     }
 }
+
+#[test]
+fn migration_0003_creates_tables() {
+    let store = Store::open_in_memory().unwrap();
+    for table in [
+        "exercises",
+        "exercise_attempts",
+        "exercise_messages",
+        "exercise_reviews",
+    ] {
+        let n: i64 = store
+            .with_conn(|c| c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(n, 0, "{table}");
+    }
+}

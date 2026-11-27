@@ -125,3 +125,45 @@ fn known_enum_values_still_deserialize() {
     let store = store_with_settings_json(r#"{"contentLanguage":null}"#);
     assert_eq!(SettingsRepo::load(&store).unwrap().content_language, None);
 }
+
+#[test]
+fn effective_workspace_dir_default_and_tilde() {
+    let home = directories::BaseDirs::new()
+        .unwrap()
+        .home_dir()
+        .to_path_buf();
+    let mut s = AppSettings::default();
+    assert_eq!(
+        s.effective_workspace_dir(),
+        home.join("language-asist-learn")
+    );
+    s.workspace_dir = Some("  ".into());
+    assert_eq!(
+        s.effective_workspace_dir(),
+        home.join("language-asist-learn")
+    );
+    s.workspace_dir = Some("~/estudio/rust".into());
+    assert_eq!(s.effective_workspace_dir(), home.join("estudio/rust"));
+    s.workspace_dir = Some("/opt/ejercicios".into());
+    assert_eq!(
+        s.effective_workspace_dir(),
+        std::path::PathBuf::from("/opt/ejercicios")
+    );
+}
+
+#[test]
+fn settings_without_workspace_dir_still_load() {
+    let store = Store::open_in_memory().unwrap();
+    store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO settings(key, value, updated_at) VALUES ('app', ?1, 'x')",
+                [r#"{"uiLanguage":"en","ai":{"provider":"ollama"}}"#],
+            )
+        })
+        .unwrap();
+    let s = SettingsRepo::load(&store).unwrap();
+    assert_eq!(s.ui_language, UiLanguage::En);
+    assert_eq!(s.ai.provider, ProviderKind::Ollama);
+    assert_eq!(s.workspace_dir, None);
+}

@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use uuid::Uuid;
+
 use directories::ProjectDirs;
 
 use crate::{Error, Result};
@@ -21,6 +23,14 @@ impl AppPaths {
     pub fn at(data_dir: PathBuf) -> AppPaths {
         let db_path = data_dir.join("app.db");
         AppPaths { data_dir, db_path }
+    }
+
+    /// Carpeta de datos propios de un ejercicio (tests ocultos, solución y
+    /// copia del código de partida).
+    pub fn exercise_data_dir(&self, exercise_id: Uuid) -> PathBuf {
+        self.data_dir
+            .join("exercises")
+            .join(exercise_id.to_string())
     }
 
     pub fn ensure_dirs(&self) -> Result<()> {
