@@ -1,6 +1,7 @@
 //! Prompts de las operaciones de IA. Los textos viven en archivos `.md` (en
 //! inglés) con huecos `{{nombre}}` que se rellenan al usarlos.
 
+use crate::learnings::Section;
 use crate::settings::UiLanguage;
 
 const DETECT_SYSTEM: &str = include_str!("detect_system.md");
@@ -9,6 +10,8 @@ const PLAN_SYSTEM: &str = include_str!("plan_system.md");
 const PLAN_TASK: &str = include_str!("plan_task.md");
 const EXPLORE_SYSTEM: &str = include_str!("explore_system.md");
 const EXPLORE_TASK: &str = include_str!("explore_task.md");
+const SECTION_SYSTEM: &str = include_str!("section_system.md");
+const SECTION_TASK: &str = include_str!("section_task.md");
 
 /// Nombre en inglés del idioma en que debe responder el modelo.
 pub(crate) fn language_name(lang: UiLanguage) -> &'static str {
@@ -70,6 +73,81 @@ pub(crate) fn explore_task(technology: &str, repo_name: &str) -> String {
     render(
         EXPLORE_TASK,
         &[("technology", technology), ("repo_name", repo_name)],
+    )
+}
+
+/// Prompt de sistema del contenido de una sección: el bloque de perfil (si
+/// hay perfil), el idioma del plan y, si el plan tiene notas del repo, la
+/// instrucción de citar sus ejemplos con su ruta.
+pub(crate) fn section_system(profile: Option<&str>, lang: UiLanguage, with_repo: bool) -> String {
+    let profile = profile
+        .map(|profile| format!("\nAbout the learner:\n{profile}\n"))
+        .unwrap_or_default();
+    let repo_rule = if with_repo {
+        "- The learner works on a repository that uses this technology. When one of its \
+         examples in the notes illustrates a point, quote it briefly and cite its path (and \
+         line range when the notes give one), so they can find it in the learner's repository.\n"
+    } else {
+        ""
+    };
+    render(
+        SECTION_SYSTEM,
+        &[
+            ("profile", &profile),
+            ("repo_rule", repo_rule),
+            ("language", language_name(lang)),
+        ],
+    )
+}
+
+/// Prompt de tarea del contenido de `sections[current]` en el plan de
+/// `technology`: la sección con sus conceptos, la lista de todas (título y
+/// objetivo, sin su contenido) con la actual marcada y las notas del repo.
+pub(crate) fn section_task(
+    technology: &str,
+    sections: &[Section],
+    current: usize,
+    repo_notes: Option<&str>,
+) -> String {
+    let section = &sections[current];
+    let list = sections
+        .iter()
+        .enumerate()
+        .map(|(index, s)| {
+            let mark = if index == current {
+                "  <- write this one"
+            } else {
+                ""
+            };
+            format!("{}. {} — {}{mark}", index + 1, s.title, s.goal)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let concepts = if section.concepts.is_empty() {
+        "(none listed)".to_owned()
+    } else {
+        section.concepts.join(", ")
+    };
+    let notes = repo_notes
+        .map(str::trim)
+        .filter(|notes| !notes.is_empty())
+        .map(|notes| {
+            format!(
+                "\nNotes on how the learner's repository uses {technology}; base the repository \
+                 examples on them:\n\n<repository-notes>\n{notes}\n</repository-notes>\n"
+            )
+        })
+        .unwrap_or_default();
+    render(
+        SECTION_TASK,
+        &[
+            ("title", &section.title),
+            ("technology", technology),
+            ("goal", &section.goal),
+            ("concepts", &concepts),
+            ("sections", &list),
+            ("repo_notes", &notes),
+        ],
     )
 }
 
@@ -143,6 +221,52 @@ mod tests {
             task.contains("NOTAS {{x}}") && task.contains("THIS repository"),
             "{task}"
         );
+    }
+
+    fn section(position: u32, concepts: &[&str]) -> Section {
+        Section {
+            id: uuid::Uuid::new_v4(),
+            learning_id: uuid::Uuid::new_v4(),
+            position,
+            title: format!("T{position}"),
+            goal: format!("G{position}"),
+            concepts: concepts.iter().map(|c| (*c).to_owned()).collect(),
+            content: Some("CONTENIDO-PREVIO".into()),
+            done: false,
+        }
+    }
+
+    #[test]
+    fn section_prompts_have_no_placeholders_left() {
+        let system = section_system(Some("PERFIL {{language}}"), UiLanguage::Es, true);
+        assert!(
+            system.contains("About the learner:\nPERFIL {{language}}"),
+            "{system}"
+        );
+        assert!(system.contains("Spanish") && system.contains("cite its path"));
+        assert!(!system.contains("{{profile}}") && !system.contains("{{repo_rule}}"));
+        let system = section_system(None, UiLanguage::En, false);
+        assert!(system.contains("English"), "{system}");
+        assert!(!system.contains("About the learner") && !system.contains("repository"));
+        assert!(!system.contains("{{"), "{system}");
+
+        let sections = [section(1, &["a"]), section(2, &["b", "c"]), section(3, &[])];
+        let task = section_task("Tauri", &sections, 1, Some(" NOTAS "));
+        assert!(
+            task.contains("\"T2\"") && task.contains("\"Tauri\""),
+            "{task}"
+        );
+        assert!(task.contains("Key concepts: b, c"), "{task}");
+        assert!(task.contains("2. T2 — G2  <- write this one"), "{task}");
+        assert!(task.contains("1. T1 — G1\n") && task.contains("3. T3 — G3"));
+        assert!(task.contains("<repository-notes>\nNOTAS\n</repository-notes>"));
+        assert!(
+            !task.contains("CONTENIDO-PREVIO") && !task.contains("{{"),
+            "{task}"
+        );
+        let task = section_task("Tauri", &sections, 2, Some("  "));
+        assert!(task.contains("Key concepts: (none listed)"), "{task}");
+        assert!(!task.contains("repository-notes"), "{task}");
     }
 
     #[test]

@@ -695,15 +695,45 @@ impl LearningRepo {
     }
 
     pub fn set_section_content(store: &Store, section_id: Uuid, content: &str) -> Result<()> {
-        Self::with_section(store, section_id, |conn, learning_id, _| {
-            let ts = now()?;
-            conn.execute(
-                "UPDATE sections SET content = ?1, updated_at = ?2 WHERE id = ?3",
-                (content, &ts, section_id.to_string()),
-            )?;
-            Self::touch(conn, learning_id, &ts)
-        })
-        .map(|_| ())
+        store.with_tx(|conn| Self::set_section_content_in(conn, section_id, content))
+    }
+
+    /// [`LearningRepo::set_section_content`] sobre una conexión dada (dentro
+    /// de una transacción): guarda el contenido y marca la actividad de la
+    /// sección y del plan. `NotFound` si la sección no existe.
+    pub(crate) fn set_section_content_in(
+        conn: &Connection,
+        section_id: Uuid,
+        content: &str,
+    ) -> Result<()> {
+        let learning_id = conn
+            .query_row(
+                "SELECT learning_id FROM sections WHERE id = ?1",
+                [section_id.to_string()],
+                |r| uuid_at(r, 0),
+            )
+            .optional()?
+            .ok_or_else(|| not_found_section(section_id))?;
+        let ts = now()?;
+        conn.execute(
+            "UPDATE sections SET content = ?1, updated_at = ?2 WHERE id = ?3",
+            (content, &ts, section_id.to_string()),
+        )?;
+        Self::touch(conn, learning_id, &ts)
+    }
+
+    /// Una sección suelta.
+    pub fn section(store: &Store, section_id: Uuid) -> Result<Section> {
+        store
+            .with_conn(|conn| {
+                conn.query_row(
+                    &format!("SELECT {SECTION_COLUMNS} FROM sections WHERE id = ?1"),
+                    [section_id.to_string()],
+                    section_from_row,
+                )
+                .optional()
+            })?
+            .ok_or_else(|| not_found_section(section_id))
     }
 
     /// Guarda una fila de uso del plan (`operation` es `"plan"`, `"explore"`…).

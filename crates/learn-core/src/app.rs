@@ -388,6 +388,40 @@ impl App {
         .await
     }
 
+    /// Genera (o vuelve a generar) el contenido de la sección en una
+    /// operación `Section` en segundo plano y devuelve su id. Cada fragmento
+    /// llega como evento `SectionDelta`; el contenido completo se guarda al
+    /// terminar bien, y hasta entonces se conserva el anterior (si falla o se
+    /// cancela, no cambia nada). Los fallos previos (sección, modelo, key)
+    /// salen aquí sin crear la operación; con el plan explorándose o
+    /// regenerándose, o con otra generación de la misma sección en curso, es
+    /// `InvalidInput`.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo), es decir,
+    /// desde un comando asíncrono de Tauri; fuera de él devuelve
+    /// `Error::Internal` sin registrar nada.
+    pub fn start_section(&self, section_id: Uuid) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job = learn::prepare_section(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            &inner.operations,
+            &inner.regenerations,
+            section_id,
+        )?;
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(
+            OperationKind::Section,
+            target,
+            move |id, cancel| async move {
+                let inner = &app.inner;
+                learn::run_section(&inner.store, &inner.operations, id, &cancel, job).await
+            },
+        )
+    }
+
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
     /// secciones. Devuelve el id de la operación. Con una regeneración del

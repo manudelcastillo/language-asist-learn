@@ -3,10 +3,12 @@
 //! La fachada [`crate::App`] solo reparte sus piezas a estas funciones.
 //!
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
-//! [`detect`] (tecnologías del repo) y [`plan`] (planes de estudio).
+//! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio) y
+//! [`section`] (contenido de una sección).
 
 mod detect;
 mod plan;
+mod section;
 
 use std::future::Future;
 
@@ -19,7 +21,7 @@ use crate::ops::{Operation, OperationStatus, Operations};
 use crate::profile::ProfileRepo;
 use crate::repos::{Repo, RepoRepo};
 use crate::secrets::SecretStore;
-use crate::settings::{SettingsRepo, UiLanguage};
+use crate::settings::{AppSettings, SettingsRepo, UiLanguage};
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -28,6 +30,7 @@ pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,
 };
+pub(crate) use section::{prepare_section, run_section};
 
 /// Lo que se usa en el bloque de perfil si el usuario aún no tiene perfil.
 const NO_PROFILE: &str = "(no profile yet)";
@@ -49,20 +52,34 @@ fn ai_context(
     http: reqwest::Client,
 ) -> Result<AiContext> {
     let settings = SettingsRepo::load(store)?;
-    let model = settings.ai.effective_model().ok_or_else(|| {
-        Error::InvalidInput("no hay modelo configurado: elige uno en los ajustes".into())
-    })?;
-    let provider = build_provider(&settings.ai, None, secrets, http)?;
+    let (provider, model) = configured_provider(&settings, secrets, http)?;
     let lang = settings.effective_content_language();
-    let profile = ProfileRepo::current(store)?
-        .map(|p| p.to_prompt_block(lang))
-        .unwrap_or_else(|| NO_PROFILE.to_owned());
+    let profile = profile_block(store, lang)?.unwrap_or_else(|| NO_PROFILE.to_owned());
     Ok(AiContext {
         provider,
         model,
         lang,
         profile,
     })
+}
+
+/// El proveedor y el modelo de los ajustes: falla si no hay modelo, o si el
+/// proveedor no se puede construir (p. ej. falta su key).
+fn configured_provider(
+    settings: &AppSettings,
+    secrets: &dyn SecretStore,
+    http: reqwest::Client,
+) -> Result<(Box<dyn AiProvider>, String)> {
+    let model = settings.ai.effective_model().ok_or_else(|| {
+        Error::InvalidInput("no hay modelo configurado: elige uno en los ajustes".into())
+    })?;
+    let provider = build_provider(&settings.ai, None, secrets, http)?;
+    Ok((provider, model))
+}
+
+/// El bloque de perfil del aprendiz en `lang`; `None` si aún no tiene perfil.
+fn profile_block(store: &Store, lang: UiLanguage) -> Result<Option<String>> {
+    Ok(ProfileRepo::current(store)?.map(|p| p.to_prompt_block(lang)))
 }
 
 /// Falla con `InvalidInput` si el repo no tiene permiso de lectura vigente.
