@@ -4,6 +4,7 @@ mod error;
 mod lenient;
 pub mod paths;
 pub mod profile;
+pub mod repo_fs;
 pub mod repos;
 pub mod secrets;
 pub mod settings;

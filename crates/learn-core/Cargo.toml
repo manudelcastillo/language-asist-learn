@@ -10,7 +10,10 @@ name = "learn_core"
 async-trait = "0.1.92"
 directories = "6.0.0"
 futures = "0.3.34"
+globset = "0.4.22"
+ignore = "0.4.35"
 keyring = { version = "3.6.3", features = ["linux-native-sync-persistent", "crypto-rust"] }
+regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "stream"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
