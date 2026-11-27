@@ -874,3 +874,31 @@ async fn tools_length_finish_reason_is_truncated() {
         assert_eq!(response.truncated, truncated, "{finish_reason}");
     }
 }
+
+#[tokio::test]
+async fn arguments_as_json_object_are_accepted() {
+    let server = MockServer::start().await;
+    mount_tools(
+        &server,
+        tool_message_response(
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "read_file", "arguments": {"path": "a.rs"}}
+                }]
+            }),
+            json!({"prompt_tokens": 5, "completion_tokens": 2}),
+        ),
+    )
+    .await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.tool_calls, vec![tool_call("call_1", "a.rs")]);
+}

@@ -349,14 +349,22 @@ struct WireToolCall {
 #[derive(Deserialize)]
 struct WireFunction {
     name: String,
-    /// Cadena JSON; el modelo puede devolverla mal formada.
-    arguments: String,
+    /// Normalmente una cadena JSON, que el modelo puede devolver mal
+    /// formada; algunos servidores compatibles mandan ya el objeto.
+    #[serde(default)]
+    arguments: serde_json::Value,
 }
 
 impl From<WireToolCall> for ToolCall {
     fn from(call: WireToolCall) -> Self {
-        let input = serde_json::from_str(&call.function.arguments)
-            .unwrap_or_else(|_| json!({"_invalid_arguments": call.function.arguments}));
+        let input = match call.function.arguments {
+            serde_json::Value::String(text) => {
+                serde_json::from_str(&text).unwrap_or_else(|_| json!({"_invalid_arguments": text}))
+            }
+            serde_json::Value::Null => json!({}),
+            object @ serde_json::Value::Object(_) => object,
+            other => json!({"_invalid_arguments": other.to_string()}),
+        };
         ToolCall {
             id: call.id,
             name: call.function.name,
