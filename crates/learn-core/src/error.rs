@@ -26,6 +26,10 @@ pub enum Error {
     DockerUnavailable(String),
     #[error("error de Docker: {0}")]
     Docker(String),
+    /// La IA no logró un ejercicio que pase la verificación tras las
+    /// correcciones; el mensaje es la nota que se guarda en el ejercicio.
+    #[error("{0}")]
+    ExerciseUnverifiable(String),
     /// Fallo inesperado del propio núcleo (p. ej. una tarea que entró en pánico).
     #[error("error interno: {0}")]
     Internal(String),
@@ -88,6 +92,7 @@ impl Error {
             Error::Cancelled => "cancelled",
             Error::DockerUnavailable(_) => "dockerUnavailable",
             Error::Docker(_) => "docker",
+            Error::ExerciseUnverifiable(_) => "exerciseUnverifiable",
             Error::Internal(_) => "internal",
             Error::Ai(ai) => return format!("ai.{}", ai.kind()),
         };

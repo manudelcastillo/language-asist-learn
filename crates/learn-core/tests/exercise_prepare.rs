@@ -150,11 +150,20 @@ impl Harness {
             .collect()
     }
 
-    /// Ninguna carpeta de ejercicio bajo la carpeta de trabajo.
+    /// Nada bajo la carpeta de trabajo: ni archivos ni carpetas vacías.
     fn assert_no_user_folder(&self) {
         let root = self.workspace_root();
-        let files: Vec<_> = walk(&root);
-        assert!(files.is_empty(), "{files:?}");
+        let entries: Vec<_> = std::fs::read_dir(&root)
+            .map(|d| d.map(|e| e.unwrap().path()).collect())
+            .unwrap_or_default();
+        assert!(entries.is_empty(), "{entries:?}");
+    }
+
+    fn op_error_kind(op: &Operation) -> String {
+        op.error
+            .as_ref()
+            .map(|e| e.kind.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -467,6 +476,7 @@ async fn prepare_happy_path() {
     }
     assert!(!sent.contains("{{"), "{sent}");
     assert!(requests[0]["output_config"].is_object());
+    assert_eq!(requests[0]["max_tokens"], 32_000);
 
     let rows = h.usage_rows();
     assert_eq!(
@@ -655,12 +665,12 @@ async fn gives_up_after_two_repairs() {
     let op = h.prepare().await;
     assert_eq!(op.status, OperationStatus::Failed);
     let error = op.error.unwrap();
-    assert_eq!(error.kind, "ai.invalidResponse");
+    assert_eq!(error.kind, "exerciseUnverifiable");
     let exercise = h.exercise();
     assert_eq!(exercise.status, ExerciseStatus::Failed);
     let note = exercise.note.unwrap();
     assert!(note.contains("la solución no pasa los tests"), "{note}");
-    assert!(error.message.contains(&note), "{}", error.message);
+    assert_eq!(error.message, note);
     assert_eq!(exercise.workspace_path, None);
     assert!(!exercise.env_ready);
 
@@ -905,4 +915,222 @@ async fn exercise_without_section_uses_the_no_section_folder() {
         .canonicalize()
         .unwrap();
     assert_eq!(folder, expected);
+}
+
+// ----------------------------------------------------- ronda de arreglos 1
+
+/// Una respuesta cortada por el tope de tokens.
+fn cut_turn() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "content": [{"type": "text", "text": "{\"statement\": \"# Su"}],
+        "stop_reason": "max_tokens",
+        "usage": {"input_tokens": 100, "output_tokens": 32000},
+    }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn truncated_answer_fails_without_repair_or_json_retry() {
+    let h = harness().await;
+    ExerciseRepo::set_failed(&h.store(), h.exercise.id, "nota previa").unwrap();
+    script(&h.server, vec![cut_turn(), turn(&spec())]).await;
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(Harness::op_error_kind(&op), "ai.truncated");
+    assert_eq!(h.requests().await.len(), 1);
+    let exercise = h.exercise();
+    assert_eq!(exercise.status, ExerciseStatus::Failed);
+    assert_eq!(exercise.note.as_deref(), Some("nota previa"));
+    assert_eq!(h.t.runtime.calls(), [FakeCall::Status]);
+    h.assert_no_user_folder();
+    assert!(!h.internal_dir().exists());
+    let rows = h.usage_rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].0, "exercise");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn truncated_repair_fails_and_cleans_up() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), cut_turn()]).await;
+    h.t.runtime.push_run(exit(1, "falla"));
+    let op = h.prepare().await;
+    assert_eq!(Harness::op_error_kind(&op), "ai.truncated");
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert!(h.removed_images().contains(&h.tag()));
+    assert!(!h.internal_dir().exists());
+    h.assert_no_user_folder();
+    assert_eq!(h.usage_rows()[0].3, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn panic_during_verification_cleans_up() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    h.t.runtime.push_run(Scripted::Panic("el doble explotó"));
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    let error = op.error.unwrap();
+    assert_eq!(error.kind, "internal");
+    assert!(
+        error.message.contains("el doble explotó"),
+        "{}",
+        error.message
+    );
+    assert!(h.removed_images().contains(&h.tag()));
+    assert!(!h.internal_dir().exists());
+    h.assert_no_user_folder();
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert_eq!(h.usage_rows().len(), 1);
+}
+
+/// La carpeta de trabajo con cosas del usuario que nada debe tocar: una
+/// carpeta hermana del plan, otra de otra sección y un archivo suelto.
+fn user_content(h: &Harness) -> Vec<PathBuf> {
+    let root = h.workspace_root();
+    let files = [
+        root.join("notas.txt"),
+        root.join("python/01-x/01-y/main.py"),
+        root.join("rust/02-genericos/01-otro/lib.rs"),
+    ];
+    for file in &files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "del usuario").unwrap();
+    }
+    files.to_vec()
+}
+
+fn assert_user_content_intact(h: &Harness, files: &[PathBuf]) {
+    for file in files {
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "del usuario");
+    }
+    let mut left: Vec<PathBuf> = walk(&h.workspace_root());
+    left.sort();
+    let mut expected = files.to_vec();
+    expected.sort();
+    assert_eq!(left, expected);
+    // La carpeta de la sección la creó la operación: ya no está. La del
+    // plan existía antes (tiene otra sección): sigue.
+    assert!(!h.workspace_root().join("rust/01-traits").exists());
+    assert!(h.workspace_root().join("rust").is_dir());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_commit_removes_only_the_new_folder() {
+    let h = harness().await;
+    let files = user_content(&h);
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let store = h.store();
+    let id = h.exercise.id;
+    let folder = h.expected_dir();
+    h.t.app.set_prepare_commit_hook(move |_| {
+        assert!(
+            folder.join("README.md").is_file(),
+            "la carpeta aún no existe"
+        );
+        ExerciseRepo::delete(&store, id).unwrap();
+    });
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(Harness::op_error_kind(&op), "notFound");
+    assert!(!h.expected_dir().exists());
+    assert_user_content_intact(&h, &files);
+    assert!(!h.internal_dir().exists());
+    assert!(h.removed_images().contains(&h.tag()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_before_commit_removes_only_the_new_folder() {
+    let h = harness().await;
+    let files = user_content(&h);
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let app = h.t.app.clone();
+    let folder = h.expected_dir();
+    h.t.app.set_prepare_commit_hook(move |op| {
+        assert!(
+            folder.join("README.md").is_file(),
+            "la carpeta aún no existe"
+        );
+        app.cancel_operation(op).unwrap();
+    });
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(!h.expected_dir().exists());
+    assert_user_content_intact(&h, &files);
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert!(!h.internal_dir().exists());
+    assert_eq!(h.usage_rows().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_commit_removes_the_parents_it_created() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    std::fs::create_dir_all(h.workspace_root()).unwrap();
+    let store = h.store();
+    let id = h.exercise.id;
+    h.t.app.set_prepare_commit_hook(move |_| {
+        ExerciseRepo::delete(&store, id).unwrap();
+    });
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    // La carpeta de trabajo existía: se queda, vacía.
+    assert!(h.workspace_root().is_dir());
+    h.assert_no_user_folder();
+}
+
+async fn wait_for_stage(h: &Harness, id: Uuid, stage: OperationStage) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !h.stages(id).contains(&stage) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("la fase no llegó");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_while_generating_changes_nothing() {
+    let h = harness().await;
+    script(
+        &h.server,
+        vec![turn(&spec()).set_delay(Duration::from_secs(5))],
+    )
+    .await;
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    wait_for_stage(&h, id, OperationStage::Generating).await;
+    h.t.app.cancel_operation(id).unwrap();
+    let op = finished(&h.t, id).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert_eq!(h.t.runtime.calls(), [FakeCall::Status]);
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert!(!h.internal_dir().exists());
+    h.assert_no_user_folder();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_while_installing_cleans_up() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    h.t.runtime.push_build_env(Scripted::BlockUntilCancelled);
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    wait_for_stage(&h, id, OperationStage::Installing).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while h.builds().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    h.t.app.cancel_operation(id).unwrap();
+    let op = finished(&h.t, id).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(h.removed_images().contains(&h.tag()));
+    assert!(h.runs().is_empty());
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert!(!h.internal_dir().exists());
+    h.assert_no_user_folder();
+    assert_eq!(h.usage_rows().len(), 1);
 }

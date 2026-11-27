@@ -22,6 +22,8 @@ pub enum Scripted<T> {
     Return(T),
     /// Se queda esperando hasta que se cancele y entonces da `Cancelled`.
     BlockUntilCancelled,
+    /// Entra en pánico con este mensaje.
+    Panic(&'static str),
 }
 
 type Queue<T> = VecDeque<Scripted<Result<T, RunnerError>>>;
@@ -122,6 +124,7 @@ async fn play<T>(
             cancel.cancelled().await;
             Err(RunnerError::Cancelled)
         }
+        Some(Scripted::Panic(message)) => panic!("{message}"),
     }
 }
 

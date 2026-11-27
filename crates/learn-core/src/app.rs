@@ -58,6 +58,9 @@ struct AppInner {
     /// `None` si el sistema no da una carpeta de datos: las operaciones de
     /// ejercicios fallan entonces (nunca se cae a una carpeta temporal).
     paths: Option<AppPaths>,
+    /// Gancho de los tests antes de guardar una preparación.
+    #[cfg(any(test, feature = "test-util"))]
+    prepare_commit_hook: std::sync::Mutex<Option<learn::CommitHook>>,
 }
 
 /// Error de las operaciones que necesitan la carpeta de datos cuando no la hay.
@@ -119,12 +122,22 @@ impl App {
                 regenerations: Regenerations::default(),
                 runtime,
                 paths,
+                #[cfg(any(test, feature = "test-util"))]
+                prepare_commit_hook: std::sync::Mutex::new(None),
             }),
         }
     }
 
     pub(crate) fn runtime(&self) -> &Arc<dyn ContainerRuntime> {
         &self.inner.runtime
+    }
+
+    /// Solo tests: `hook(id de la operación)` se llama en cada preparación
+    /// justo antes de la transacción final, con la carpeta del usuario ya
+    /// escrita.
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn set_prepare_commit_hook(&self, hook: impl Fn(Uuid) + Send + Sync + 'static) {
+        *self.inner.prepare_commit_hook.lock().unwrap() = Some(Arc::new(hook));
     }
 
     /// Las rutas de datos; `Error::Io` si el sistema no dio carpeta de datos.
@@ -514,7 +527,8 @@ impl App {
     /// Debe llamarse desde dentro del runtime de tokio (multihilo).
     pub async fn start_exercise(&self, exercise_id: Uuid) -> Result<Uuid> {
         let inner = &self.inner;
-        let job = learn::prepare_exercise(
+        #[allow(unused_mut)]
+        let mut job = learn::prepare_exercise(
             &inner.store,
             inner.secrets.as_ref(),
             inner.http.clone(),
@@ -523,6 +537,10 @@ impl App {
             exercise_id,
         )
         .await?;
+        #[cfg(any(test, feature = "test-util"))]
+        {
+            job.before_commit = inner.prepare_commit_hook.lock().unwrap().clone();
+        }
         let target = job.target();
         let app = self.clone();
         self.start_operation(

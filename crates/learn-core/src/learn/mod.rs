@@ -35,6 +35,8 @@ pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,
 };
+#[cfg(any(test, feature = "test-util"))]
+pub(crate) use prepare::CommitHook;
 pub(crate) use prepare::{prepare_exercise, run_prepare};
 pub(crate) use section::{prepare_section, run_section};
 

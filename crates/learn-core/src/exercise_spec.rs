@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::exercise_fs::{
-    BACKUP_PREFIX, FileSpec, SOLUTION_DIR, is_reserved_root, is_valid_relative_path,
+    BACKUP_PREFIX, FileSpec, README, SOLUTION_DIR, is_reserved_root, is_valid_relative_path,
 };
 use crate::exercises::{Difficulty, ExerciseEnv, ExerciseKind};
 
@@ -40,9 +40,11 @@ pub const ALLOWED_IMAGES: &[&str] = &[
 ];
 
 /// Archivos como mucho por lista.
-pub const MAX_FILES_PER_LIST: usize = 30;
-/// Bytes de contenido como mucho, sumando las tres listas.
-pub const MAX_TOTAL_BYTES: usize = 200 * 1024;
+pub const MAX_FILES_PER_LIST: usize = 20;
+/// Bytes de contenido como mucho, sumando las tres listas: con el escapado
+/// JSON, la especificación entera cabe en la respuesta de la IA
+/// (`max_tokens` de la preparación).
+pub const MAX_TOTAL_BYTES: usize = 80 * 1024;
 /// Caracteres como mucho de un comando.
 pub const MAX_COMMAND_CHARS: usize = 2_000;
 /// Caracteres como mucho de la carpeta de trabajo del contenedor.
@@ -117,7 +119,11 @@ pub struct ExerciseSpec {
 fn file_list_schema(description: &str) -> Value {
     json!({
         "type": "array",
-        "description": description,
+        "description": format!(
+            "{description} At most {MAX_FILES_PER_LIST} files; the three lists together hold at \
+             most {} KB of content.",
+            MAX_TOTAL_BYTES / 1024
+        ),
         "items": {
             "type": "object",
             "additionalProperties": false,
@@ -355,6 +361,19 @@ fn check_list<'a>(
             ));
             continue;
         }
+        if path.split('/').rev().skip(1).any(|part| part == README) {
+            problems.push(format!(
+                "{list}: path `{path}` uses `{README}` as a folder; `{README}` must be a file"
+            ));
+            continue;
+        }
+        if path == README && list != LISTS[0] {
+            problems.push(format!(
+                "{list}: path `{path}` is reserved; `{README}` at the root is the statement \
+                 shown to the learner: put it only in starterFiles (it is replaced by the statement)"
+            ));
+            continue;
+        }
         if TOOLING_ROOTS.contains(&first) {
             problems.push(format!(
                 "{list}: path `{path}` starts with `{first}`, which editors and tools on the \
@@ -415,8 +434,9 @@ pub fn validate_spec(spec: &ExerciseSpec) -> Result<(), Vec<String>> {
         .sum();
     if total > MAX_TOTAL_BYTES {
         problems.push(format!(
-            "the files total {total} bytes; the limit is {MAX_TOTAL_BYTES} bytes (200 KB) across \
-             starterFiles, testFiles and solutionFiles"
+            "the files total {total} bytes; the limit is {MAX_TOTAL_BYTES} bytes ({} KB) across \
+             starterFiles, testFiles and solutionFiles",
+            MAX_TOTAL_BYTES / 1024
         ));
     }
     for path in starter.intersection(&tests) {
@@ -641,12 +661,12 @@ mod tests {
     #[test]
     fn spec_rejects_too_many_files() {
         let spec = ExerciseSpec {
-            starter_files: (0..31).map(|i| file(&format!("f{i}.py"), "x")).collect(),
+            starter_files: (0..21).map(|i| file(&format!("f{i}.py"), "x")).collect(),
             ..tested()
         };
-        assert_mentions(&spec, "starterFiles has 31 files");
+        assert_mentions(&spec, "starterFiles has 21 files; at most 20");
         let spec = ExerciseSpec {
-            starter_files: (0..30).map(|i| file(&format!("f{i}.py"), "x")).collect(),
+            starter_files: (0..20).map(|i| file(&format!("f{i}.py"), "x")).collect(),
             ..tested()
         };
         assert_eq!(validate_spec(&spec), Ok(()));
@@ -659,7 +679,26 @@ mod tests {
             ..tested()
         };
         assert_mentions(&spec, "bytes");
-        // La suma de las tres listas cuenta.
+        // La suma de las tres listas cuenta: 80 KB justos pasan, uno más no.
+        let quarter = "x".repeat(20 * 1024);
+        let spec = ExerciseSpec {
+            starter_files: vec![file("a.txt", &quarter)],
+            test_files: vec![file("t.txt", &quarter)],
+            solution_files: vec![
+                file("a.txt", &format!("{}y", &quarter[1..])),
+                file("b.txt", &quarter),
+            ],
+            ..tested()
+        };
+        assert_eq!(validate_spec(&spec), Ok(()));
+        let spec = ExerciseSpec {
+            solution_files: vec![
+                file("a.txt", &format!("{quarter}y")),
+                file("b.txt", &quarter),
+            ],
+            ..spec
+        };
+        assert_mentions(&spec, "limit is 81920 bytes (80 KB)");
         let third = "x".repeat(70 * 1024);
         let spec = ExerciseSpec {
             starter_files: vec![file("a.txt", &third)],
@@ -953,6 +992,62 @@ mod tests {
         assert_eq!(spec.starter_files.len(), 1);
         assert!(spec.test_files.is_empty() && spec.solution_files.is_empty());
         assert_eq!(spec.timeout_seconds, None);
+    }
+
+    #[test]
+    fn spec_readme_rules() {
+        // Un README.md de partida en la raíz vale (el enunciado lo sustituye).
+        let spec = ExerciseSpec {
+            starter_files: vec![file("README.md", "x"), file("add.py", "y")],
+            ..tested()
+        };
+        assert_eq!(validate_spec(&spec), Ok(()));
+        let spec = ExerciseSpec {
+            starter_files: vec![file("docs/README.md", "x"), file("add.py", "y")],
+            ..tested()
+        };
+        assert_eq!(validate_spec(&spec), Ok(()));
+        // En la raíz de los tests o de la solución, no.
+        let spec = ExerciseSpec {
+            test_files: vec![file("README.md", "x"), file("test_add.py", "y")],
+            ..tested()
+        };
+        assert_mentions(&spec, "testFiles: path `README.md` is reserved");
+        let spec = ExerciseSpec {
+            solution_files: vec![file("README.md", "x"), file("add.py", "z")],
+            ..tested()
+        };
+        assert_mentions(&spec, "solutionFiles: path `README.md` is reserved");
+        // Como carpeta, en ninguna lista.
+        for list in 0..3 {
+            let mut spec = tested();
+            let bad = file("README.md/x.py", "x");
+            match list {
+                0 => spec.starter_files.push(bad),
+                1 => spec.test_files.push(bad),
+                _ => spec.solution_files.push(bad),
+            }
+            assert_mentions(&spec, "`README.md/x.py`");
+        }
+        let spec = ExerciseSpec {
+            starter_files: vec![file("src/README.md/a.py", "x"), file("add.py", "y")],
+            ..tested()
+        };
+        assert_mentions(&spec, "`src/README.md/a.py`");
+    }
+
+    #[test]
+    fn spec_limits_fit_one_answer() {
+        assert_eq!(MAX_FILES_PER_LIST, 20);
+        assert_eq!(MAX_TOTAL_BYTES, 80 * 1024);
+        let description = exercise_schema()["properties"]["testFiles"]["description"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            description.contains("At most 20 files") && description.contains("80 KB"),
+            "{description}"
+        );
     }
 
     #[test]

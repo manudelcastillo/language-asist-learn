@@ -535,14 +535,15 @@ mod tests {
             "`_solucion/`, `_copia-*`, `.git`",
             "`.husky`",
             "`/work`",
-            "30 files",
-            "200 KB",
+            "20 files",
+            "80 KB",
             "300 bytes",
             "1 to 300",
             "null means 120",
             "No network",
             "same dependencies",
             "reviewOnly",
+            "`README.md` at the root is replaced by the statement",
         ] {
             assert!(system.contains(needle), "{needle}: {system}");
         }

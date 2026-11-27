@@ -103,7 +103,8 @@ const TEMP_SUFFIX: &str = ".tmp";
 const SLUG_MAX_CHARS: usize = 60;
 const SLUG_EMPTY: &str = "ejercicio";
 const NO_SECTION_DIR: &str = "00-sin-seccion";
-const README: &str = "README.md";
+/// Archivo de la carpeta de trabajo con el enunciado.
+pub(crate) const README: &str = "README.md";
 const GIT_DIR: &str = ".git";
 /// Intentos de `-2`, `-3`… al buscar un nombre de carpeta libre.
 const MAX_NAME_ATTEMPTS: u32 = 1_000;

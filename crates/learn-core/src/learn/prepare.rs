@@ -3,8 +3,12 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::panic::AssertUnwindSafe;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
+
+use futures::FutureExt;
 
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -14,7 +18,7 @@ use super::{
     record_usage_separately,
 };
 use crate::ai::json::complete_json;
-use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role, Usage};
+use crate::ai::{AiProvider, ChatMessage, ChatRequest, Role, Usage};
 use crate::exercise_fs::{ExerciseFiles, StagedExercise, create_unique_dir, exercise_dir};
 use crate::exercise_spec::{ExerciseSpec, env_from_spec, exercise_schema, validate_spec};
 use crate::exercises::{Exercise, ExerciseKind, ExerciseRepo, ExerciseStatus, PreparedExercise};
@@ -39,6 +43,13 @@ const MAX_REPAIRS: usize = 2;
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(600);
 /// Bytes finales de la salida de un comando que se devuelven a la IA.
 const REPAIR_OUTPUT_BYTES: usize = 8 * 1024;
+/// Tope de tokens de salida de cada especificación: cabe una con el máximo
+/// de contenido (`MAX_TOTAL_BYTES`) escapado en JSON.
+const EXERCISE_MAX_TOKENS: u32 = 32_000;
+
+/// Se llama con el id de la operación justo antes de la transacción final,
+/// con la carpeta del usuario ya escrita. Solo lo usan los tests.
+pub(crate) type CommitHook = Arc<dyn Fn(Uuid) + Send + Sync>;
 
 /// Una preparación de ejercicio comprobada y lista para lanzar.
 pub(crate) struct PrepareJob {
@@ -48,6 +59,7 @@ pub(crate) struct PrepareJob {
     learning_id: Uuid,
     /// Carpeta interna del ejercicio (tests ocultos, solución, partida).
     internal_dir: PathBuf,
+    pub(crate) before_commit: Option<CommitHook>,
 }
 
 impl PrepareJob {
@@ -97,6 +109,7 @@ pub(crate) async fn prepare_exercise(
         exercise_id,
         learning_id: exercise.learning_id,
         internal_dir: paths.exercise_data_dir(exercise_id),
+        before_commit: None,
     })
 }
 
@@ -132,13 +145,19 @@ pub(crate) async fn run_prepare(
         staged: false,
         image_built: false,
         workspace: None,
+        created_parents: Vec::new(),
     };
-    let result = run.run().await;
-    if result.is_err() {
+    // Un pánico también limpia: después se relanza para que la operación
+    // acabe `Failed` con su mensaje.
+    let outcome = AssertUnwindSafe(run.run()).catch_unwind().await;
+    if !matches!(outcome, Ok(Ok(()))) {
         run.clean_up().await;
         record_usage_separately(store, EXERCISE, &run.job.model, run.scope, run.usage);
     }
-    result
+    match outcome {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
 }
 
 /// El estado de una preparación en curso: lo gastado y lo creado.
@@ -160,6 +179,9 @@ struct Preparation<'a> {
     image_built: bool,
     /// La carpeta del usuario que creó esta operación.
     workspace: Option<PathBuf>,
+    /// Las carpetas padre de `workspace` que no existían y creó esta
+    /// operación, de la más profunda a la más alta.
+    created_parents: Vec<PathBuf>,
 }
 
 /// Lo que se le da a la IA para preparar el ejercicio.
@@ -190,7 +212,7 @@ impl Preparation<'_> {
                     notes.as_deref(),
                 ),
             }],
-            max_tokens: None,
+            max_tokens: Some(EXERCISE_MAX_TOKENS),
             json_schema: Some(exercise_schema()),
         };
 
@@ -379,7 +401,7 @@ impl Preparation<'_> {
             not_cancelled(self.cancel)?;
             ExerciseRepo::set_failed_in(conn, self.job.exercise_id, &note)
         })?;
-        Err(AiError::InvalidResponse(note).into())
+        Err(Error::ExerciseUnverifiable(note))
     }
 
     /// Crea la carpeta del usuario (nunca una que ya exista), escribe el
@@ -399,6 +421,7 @@ impl Preparation<'_> {
             inputs.exercise.position,
             &inputs.exercise.title,
         );
+        self.created_parents = missing_parents(&inputs.workspace_root, &wanted);
         let folder = create_unique_dir(&wanted)?;
         self.workspace = Some(folder.clone());
         ExerciseFiles::new(folder.clone(), self.job.internal_dir.clone())?
@@ -418,6 +441,9 @@ impl Preparation<'_> {
             env: tested.then(|| env_from_spec(spec)),
             workspace_path: folder.to_string_lossy().into_owned(),
         };
+        if let Some(hook) = &self.job.before_commit {
+            hook(self.op_id);
+        }
         self.store.with_tx(|conn| {
             not_cancelled(self.cancel)?;
             ExerciseRepo::set_prepared_in(conn, self.job.exercise_id, &prepared)?;
@@ -436,13 +462,30 @@ impl Preparation<'_> {
         if let Some(folder) = self.workspace.take() {
             let _ = fs::remove_dir_all(folder);
         }
+        // Solo si siguen vacías: otra operación pudo crear algo dentro.
+        for parent in self.created_parents.drain(..) {
+            let _ = fs::remove_dir(parent);
+        }
         if self.staged {
             let _ = remove_dir_if_exists(&self.job.internal_dir);
         }
     }
 }
 
-fn remove_dir_if_exists(dir: &std::path::Path) -> Result<()> {
+/// Las carpetas entre `root` (sin incluirla) y la que contendrá `wanted`
+/// que aún no existen, de la más profunda a la más alta.
+fn missing_parents(root: &Path, wanted: &Path) -> Vec<PathBuf> {
+    wanted
+        .parent()
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .take_while(|dir| *dir != root && dir.starts_with(root))
+        .filter(|dir| fs::symlink_metadata(dir).is_err())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+fn remove_dir_if_exists(dir: &Path) -> Result<()> {
     match fs::remove_dir_all(dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
