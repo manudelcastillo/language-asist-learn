@@ -180,11 +180,28 @@ fn truncate_chars(mut text: String, max_chars: usize) -> String {
     text
 }
 
+/// Timeout de conexión del cliente HTTP compartido.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Timeout de inactividad entre lecturas del cliente HTTP compartido.
+const READ_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Timeout total por petición que los proveedores deben aplicar con
+/// `RequestBuilder::timeout` en las llamadas **sin streaming** (`complete`,
+/// `list_models`). Nunca se aplica en `stream`: una respuesta larga en
+/// streaming puede durar más que esto sin estar colgada.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// Cliente HTTP compartido por todos los proveedores.
+///
+/// Tiene timeout de conexión (5 s) y timeout de inactividad entre lecturas
+/// (120 s), pero **no** timeout total, para no cortar los streams largos.
+/// Cada llamada sin streaming debe añadir su propio timeout total con
+/// `.timeout(REQUEST_TIMEOUT)`; las de streaming no lo añaden.
 pub fn http_client() -> reqwest::Client {
     reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(120))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
         .user_agent(concat!("language-asist-learn/", env!("CARGO_PKG_VERSION")))
         .build()
         .expect("configuración estática del cliente HTTP válida")
@@ -193,6 +210,13 @@ pub fn http_client() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timeouts_contract() {
+        assert_eq!(REQUEST_TIMEOUT, Duration::from_secs(120));
+        assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(5));
+        assert_eq!(READ_TIMEOUT, Duration::from_secs(120));
+    }
 
     #[test]
     fn map_status_401_is_auth() {
