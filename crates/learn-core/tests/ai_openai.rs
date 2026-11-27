@@ -141,6 +141,60 @@ async fn complete_without_usage_is_zero() {
 }
 
 #[tokio::test]
+async fn complete_with_partial_usage_fills_missing_with_zero() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"content": "Hola"}}],
+            "usage": {"prompt_tokens": 5}
+        })))
+        .mount(&server)
+        .await;
+
+    let response = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        response.usage,
+        Usage {
+            input_tokens: 5,
+            output_tokens: 0
+        }
+    );
+}
+
+#[tokio::test]
+async fn stream_with_partial_usage_fills_missing_with_zero() {
+    let server = MockServer::start().await;
+    let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Ho\"}}]}\n\n\
+data: {\"choices\":[],\"usage\":{\"completion_tokens\":2}}\n\n\
+data: [DONE]\n\n";
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
+        .mount(&server)
+        .await;
+
+    let events: Vec<_> = provider(&server)
+        .stream(request(vec![user("Hola")]))
+        .await
+        .unwrap()
+        .collect()
+        .await;
+
+    assert_eq!(
+        events.last().unwrap().as_ref().unwrap(),
+        &StreamEvent::Done(Usage {
+            input_tokens: 0,
+            output_tokens: 2
+        })
+    );
+}
+
+#[tokio::test]
 async fn complete_401_is_auth() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

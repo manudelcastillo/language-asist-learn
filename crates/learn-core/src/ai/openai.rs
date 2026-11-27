@@ -200,7 +200,10 @@ struct ChoiceMessage {
     refusal: Option<String>,
 }
 
-#[derive(Deserialize)]
+/// Algunos servidores compatibles mandan `usage` incompleto: lo que falte
+/// cuenta como 0 en vez de invalidar la respuesta.
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct WireUsage {
     prompt_tokens: u64,
     completion_tokens: u64,
