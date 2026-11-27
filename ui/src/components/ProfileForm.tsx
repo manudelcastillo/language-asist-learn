@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
@@ -43,6 +43,8 @@ export default function ProfileForm({ initial, onSaved }: Props) {
       : [{ key: 0, name: '', level: 'beginner' }],
   )
   const [years, setYears] = useState(initial?.yearsExperience?.toString() ?? '')
+  const yearsRef = useRef<HTMLInputElement>(null)
+  const [yearsInvalid, setYearsInvalid] = useState(false)
   const [projectKinds, setProjectKinds] = useState(initial?.projectKinds ?? '')
   const [learningPreferences, setLearningPreferences] = useState(
     initial?.learningPreferences ?? '',
@@ -55,16 +57,22 @@ export default function ProfileForm({ initial, onSaved }: Props) {
   const updateRow = (key: number, change: Partial<LanguageRow>) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)))
 
+  /** Años como `u8`, `null` si está vacío o `undefined` si no son válidos. */
+  function parseYears(): number | null | undefined {
+    // Con texto no numérico el navegador deja `value` en '' y marca
+    // `badInput`: sin esta comprobación se guardaría `null` en silencio.
+    if (yearsRef.current?.validity.badInput) return undefined
+    if (years.trim() === '') return null
+    const value = Number(years)
+    return Number.isInteger(value) && value >= 0 && value <= 255 ? value : undefined
+  }
+
   /** Devuelve la entrada para el core, o el texto del primer error de validación. */
   function validate(): LearnerProfileInput | string {
     if (rows.length === 0) return t('profile.errors.noLanguages')
     if (rows.some((row) => row.name.trim() === '')) return t('profile.errors.emptyName')
-    let yearsExperience: number | null = null
-    if (years.trim() !== '') {
-      const value = Number(years)
-      if (!Number.isInteger(value) || value < 0 || value > 255) return t('profile.errors.years')
-      yearsExperience = value
-    }
+    const yearsExperience = parseYears()
+    if (yearsExperience === undefined) return t('profile.errors.years')
     return {
       knownLanguages: rows.map((row) => ({ name: row.name.trim(), level: row.level })),
       yearsExperience,
@@ -78,6 +86,7 @@ export default function ProfileForm({ initial, onSaved }: Props) {
     event.preventDefault()
     setSubmitted(true)
     const input = validate()
+    setYearsInvalid(parseYears() === undefined)
     if (typeof input === 'string') {
       setError(new AppError('invalidInput', input))
       return
@@ -154,11 +163,13 @@ export default function ProfileForm({ initial, onSaved }: Props) {
         <label htmlFor={yearsId}>{t('profile.years')}</label>
         <input
           id={yearsId}
+          ref={yearsRef}
           type="number"
           min={0}
           max={255}
           step={1}
           value={years}
+          aria-invalid={yearsInvalid}
           onChange={(e) => setYears(e.target.value)}
         />
         <span className="hint">{t('profile.optional')}</span>

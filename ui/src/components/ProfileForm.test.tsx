@@ -57,6 +57,28 @@ describe('ProfileForm', () => {
     expect(saveProfile).not.toHaveBeenCalled()
   })
 
+  test('texto no numérico en años muestra error en vez de guardar null', async () => {
+    const client = new FakeClient()
+    const saveProfile = vi.spyOn(client, 'saveProfile')
+    await renderWithApp(<ProfileForm onSaved={vi.fn()} />, client)
+    const yearsInput = screen.getByLabelText('Años de experiencia programando') as HTMLInputElement
+
+    change('Lenguaje 1', 'Python')
+    // Con texto no numérico (p. ej. "5e") el navegador deja `value` en '' y
+    // marca `validity.badInput`. jsdom no calcula `badInput`: se simula.
+    fireEvent.change(yearsInput, { target: { value: '5e' } })
+    expect(yearsInput.value).toBe('')
+    Object.defineProperty(yearsInput, 'validity', {
+      configurable: true,
+      value: { ...yearsInput.validity, badInput: true },
+    })
+    save()
+
+    expect(screen.getByRole('alert').textContent).toContain('entre 0 y 255')
+    expect(yearsInput.getAttribute('aria-invalid')).toBe('true')
+    expect(saveProfile).not.toHaveBeenCalled()
+  })
+
   test('guarda y llama a onSaved con dos lenguajes', async () => {
     const client = new FakeClient()
     const onSaved = vi.fn<(profile: LearnerProfile) => void>()
