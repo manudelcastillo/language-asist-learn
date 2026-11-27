@@ -242,7 +242,55 @@
     }
   },
   "learning": {
-    "title": "Learning plan"
+    "notFound": "Plan not found",
+    "backHome": "Back to Home",
+    "repo": "Repo: {{name}}",
+    "sections": {
+      "title": "Sections",
+      "progress": "{{done}}/{{total}} done",
+      "done": "Done",
+      "options": "Options for {{title}}",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Remove",
+      "removeConfirm": "The section “{{title}}” is removed from the plan, with its content.",
+      "removed": "Section removed"
+    },
+    "section": {
+      "position": "Section {{position}} of {{total}}",
+      "goal": "Goal",
+      "generating": "Generating…",
+      "regenerating": "Regenerating…",
+      "cancelled": "Generation cancelled",
+      "retry": "Retry",
+      "generate": "Generate",
+      "markDone": "Mark as done",
+      "markPending": "Mark as pending",
+      "regenerate": "Regenerate",
+      "regenerateConfirm": "The content of this section will be generated again. The current one stays visible until it finishes.",
+      "next": "Next section",
+      "empty": "This plan has no sections."
+    },
+    "usage": {
+      "label": "AI usage",
+      "plan": "{{tokens}} tokens",
+      "section": "this section: {{tokens}}"
+    },
+    "plan": {
+      "actions": "Plan actions",
+      "regenerate": "Regenerate plan",
+      "regenerateConfirm": "The AI will prepare a new plan and the current sections will be deleted with all their content.",
+      "regenerating": "Preparing a new plan… This may take a few seconds.",
+      "regenerated": "Plan regenerated",
+      "reexplore": "Explore again",
+      "reexploreConfirm": "The AI will explore the repo again and replace the plan's sections, with their content.",
+      "reexploreNoPermission": "Exploring again needs read permission for the repo.",
+      "repoLink": "Go to the repo",
+      "repoUnavailable": "The plan's repo could not be loaded.",
+      "delete": "Delete plan",
+      "deleteConfirm": "The plan is deleted with all its sections and their content.",
+      "deleted": "Plan deleted"
+    }
   },
   "confirm": {
     "confirm": "Confirm",

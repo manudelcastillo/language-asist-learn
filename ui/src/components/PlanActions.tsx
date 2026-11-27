@@ -1,0 +1,137 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { useApi } from '../api/ApiContext'
+import type { LearningDetail, Repo } from '../api/types'
+import ConfirmButton from './ConfirmButton'
+import ErrorMessage from './ErrorMessage'
+
+interface Props {
+  learning: LearningDetail
+  /** Se está explorando el repo del plan. */
+  exploring: boolean
+  /** Se está regenerando el plan (lo lleva la página, que bloquea el resto). */
+  regenerating: boolean
+  onRegeneratingChange(regenerating: boolean): void
+  /** El plan regenerado. */
+  onReplaced(detail: LearningDetail): void
+}
+
+/** Repo del plan, para saber si hay permiso para volver a explorar. */
+type RepoState = { repoId: string; repo: Repo | null }
+
+/**
+ * Acciones sobre el plan entero: regenerarlo (espera a la IA), volver a
+ * explorar su repo (solo si tiene; exige permiso) y borrarlo.
+ */
+export default function PlanActions({
+  learning,
+  exploring,
+  regenerating,
+  onRegeneratingChange,
+  onReplaced,
+}: Props) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const navigate = useNavigate()
+  const { id, repoId } = learning
+  const [loadedRepo, setLoadedRepo] = useState<RepoState | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+
+  useEffect(() => {
+    if (repoId === null) return
+    let cancelled = false
+    api.getRepo(repoId).then(
+      (repo) => {
+        if (!cancelled) setLoadedRepo({ repoId, repo })
+      },
+      () => {
+        if (!cancelled) setLoadedRepo({ repoId, repo: null })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [api, repoId])
+
+  const repoState = repoId !== null && loadedRepo?.repoId === repoId ? loadedRepo : null
+  const granted = repoState?.repo?.permissionGrantedAt != null
+  const busy = regenerating || deleting
+
+  async function regenerate() {
+    onRegeneratingChange(true)
+    setError(null)
+    try {
+      onReplaced(await api.regeneratePlan(id))
+      toast.success(t('learning.plan.regenerated'))
+    } catch (e) {
+      setError(e)
+    } finally {
+      onRegeneratingChange(false)
+    }
+  }
+
+  async function reexplore() {
+    setStarting(true)
+    setError(null)
+    try {
+      await api.reexploreLearning(id)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  async function remove() {
+    setDeleting(true)
+    setError(null)
+    try {
+      await api.deleteLearning(id)
+      toast.success(t('learning.plan.deleted'))
+      navigate('/')
+    } catch (e) {
+      setError(e)
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <section className="panel plan-actions" aria-label={t('learning.plan.actions')}>
+      {error !== null && <ErrorMessage error={error} />}
+      <div className="actions">
+        <ConfirmButton
+          label={t('learning.plan.regenerate')}
+          message={t('learning.plan.regenerateConfirm')}
+          disabled={busy || exploring}
+          onConfirm={() => void regenerate()}
+        />
+        {repoId !== null && (
+          <ConfirmButton
+            label={t('learning.plan.reexplore')}
+            message={t('learning.plan.reexploreConfirm')}
+            disabled={busy || exploring || starting || !granted}
+            onConfirm={() => void reexplore()}
+          />
+        )}
+        <ConfirmButton
+          label={t('learning.plan.delete')}
+          message={t('learning.plan.deleteConfirm')}
+          disabled={busy}
+          onConfirm={() => void remove()}
+        />
+      </div>
+      {repoState && !granted && (
+        <p role="note" className="hint">
+          {repoState.repo
+            ? t('learning.plan.reexploreNoPermission')
+            : t('learning.plan.repoUnavailable')}{' '}
+          {repoState.repo && <Link to={`/repos/${repoId}`}>{t('learning.plan.repoLink')}</Link>}
+        </p>
+      )}
+    </section>
+  )
+}

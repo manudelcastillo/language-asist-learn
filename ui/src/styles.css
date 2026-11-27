@@ -927,3 +927,226 @@ a.button--primary:hover {
 .reads-table td code {
   overflow-wrap: anywhere;
 }
+
+/* --- Página del plan --- */
+
+/* Índice y contenido en dos columnas: más ancho que el resto de páginas. */
+.app-main--wide {
+  max-width: 76rem;
+}
+
+.learning-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+
+.learning-page__header > :is(h1, p) {
+  margin: 0;
+}
+
+.learning-page__columns {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+
+/* Columna de lectura: líneas de longitud cómoda. */
+.learning-page__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.learning-page__usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.learning-page__usage > span:first-child {
+  font-weight: 600;
+}
+
+/* El índice acompaña al contenido al desplazarse. */
+.section-list {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.section-list__title {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+
+.section-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  border-radius: var(--radius);
+}
+
+.section-list__item--selected {
+  background: var(--color-code-bg);
+}
+
+.section-list__select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: var(--control-height);
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+.section-list__select[aria-current='true'] {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.section-list__number {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-list__name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.section-list__done {
+  flex: none;
+  color: var(--color-success);
+}
+
+.section-list__menu > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: var(--control-height);
+  list-style: none;
+  border-radius: var(--radius);
+}
+
+.section-list__menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section-list__menu > summary:hover {
+  color: var(--color-accent);
+}
+
+.section-list__menu[open] {
+  flex-basis: 100%;
+}
+
+.section-list__menu[open] > summary {
+  margin: 0 0 0 auto;
+}
+
+.section-list__menu-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.section-list__menu-body button {
+  height: 2rem;
+  padding-inline: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.section-list__progress {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.section-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.section-content__header > * {
+  margin: 0;
+}
+
+.section-content__header > h2 {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.section-content__goal {
+  color: var(--color-text-muted);
+}
+
+/* Lectura larga: interlineado amplio y aire entre bloques. */
+.section-content__body {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.section-content__body .markdown :is(p, ul, ol, pre, .markdown__table, blockquote) {
+  margin-bottom: var(--space-5);
+}
+
+.section-content__body .markdown :is(h1, h2) {
+  margin-top: var(--space-8);
+}
+
+.section-content__body .markdown pre {
+  line-height: 1.5;
+}
+
+/* Contenido anterior mientras se regenera. */
+.section-content__stale {
+  opacity: 0.55;
+}
+
+@media (max-width: 800px) {
+  .learning-page__columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .section-list {
+    position: static;
+    max-height: none;
+  }
+
+  .learning-page__main {
+    max-width: none;
+  }
+}

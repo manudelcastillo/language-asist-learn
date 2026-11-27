@@ -8,6 +8,9 @@ export default function Layout() {
   const { profile } = useAppState()
   const { pathname } = useLocation()
 
+  // La página del plan lleva índice y contenido en dos columnas: necesita más ancho.
+  const wide = pathname.startsWith('/learnings/')
+
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />
   }
@@ -24,7 +27,7 @@ export default function Layout() {
           </nav>
         )}
       </header>
-      <main className="app-main">
+      <main className={wide ? 'app-main app-main--wide' : 'app-main'}>
         <Outlet />
       </main>
     </div>

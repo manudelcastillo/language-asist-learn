@@ -242,7 +242,55 @@
     }
   },
   "learning": {
-    "title": "Plan de aprendizaje"
+    "notFound": "Plan no encontrado",
+    "backHome": "Volver a Inicio",
+    "repo": "Repo: {{name}}",
+    "sections": {
+      "title": "Secciones",
+      "progress": "{{done}}/{{total}} hechas",
+      "done": "Hecha",
+      "options": "Opciones de {{title}}",
+      "up": "Subir",
+      "down": "Bajar",
+      "remove": "Quitar",
+      "removeConfirm": "Se quita la sección «{{title}}» del plan, con su contenido.",
+      "removed": "Sección quitada"
+    },
+    "section": {
+      "position": "Sección {{position}} de {{total}}",
+      "goal": "Objetivo",
+      "generating": "Generando…",
+      "regenerating": "Regenerando…",
+      "cancelled": "Generación cancelada",
+      "retry": "Reintentar",
+      "generate": "Generar",
+      "markDone": "Marcar como hecha",
+      "markPending": "Marcar como pendiente",
+      "regenerate": "Regenerar",
+      "regenerateConfirm": "Se generará de nuevo el contenido de esta sección. El actual se sigue viendo hasta que termine.",
+      "next": "Siguiente sección",
+      "empty": "Este plan no tiene secciones."
+    },
+    "usage": {
+      "label": "Uso de IA",
+      "plan": "{{tokens}} tokens",
+      "section": "esta sección: {{tokens}}"
+    },
+    "plan": {
+      "actions": "Acciones del plan",
+      "regenerate": "Regenerar plan",
+      "regenerateConfirm": "La IA preparará un plan nuevo y se borrarán las secciones actuales con todo su contenido.",
+      "regenerating": "Preparando un plan nuevo… Puede tardar unos segundos.",
+      "regenerated": "Plan regenerado",
+      "reexplore": "Volver a explorar",
+      "reexploreConfirm": "La IA volverá a explorar el repo y sustituirá las secciones del plan, con su contenido.",
+      "reexploreNoPermission": "Para volver a explorar hace falta permiso de lectura del repo.",
+      "repoLink": "Ir al repo",
+      "repoUnavailable": "No se ha podido cargar el repo del plan.",
+      "delete": "Borrar plan",
+      "deleteConfirm": "Se borra el plan con todas sus secciones y su contenido.",
+      "deleted": "Plan borrado"
+    }
   },
   "confirm": {
     "confirm": "Confirmar",

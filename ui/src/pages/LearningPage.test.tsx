@@ -1,0 +1,347 @@
+import { act, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { describe, expect, test, vi } from 'vitest'
+import { AppError } from '../api/client'
+import { FakeClient, type LearningSeed } from '../api/fakeClient'
+import { renderWithApp } from '../test/renderWithApp'
+import { userShim as user } from '../test/userShim'
+import LearningPage from './LearningPage'
+
+const GRANTED = '2026-11-20T10:30:00Z'
+
+/** Secciones con contenido: la página no genera nada al entrar. */
+const WRITTEN: LearningSeed['sections'] = [
+  { title: 'Ownership', content: '# Ownership\n\nTexto de ownership.' },
+  { title: 'Préstamos', content: '# Préstamos\n\nTexto de préstamos.' },
+  { title: 'Traits', content: '# Traits\n\nTexto de traits.' },
+]
+
+function LocationProbe() {
+  const { search } = useLocation()
+  return <p data-testid="search">{search}</p>
+}
+
+async function renderPage(client: FakeClient, path: string) {
+  await renderWithApp(
+    // Como en la app: StrictMode repite los efectos al montar.
+    <StrictMode>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<p>página de inicio</p>} />
+          <Route
+            path="/learnings/:learningId"
+            element={
+              <>
+                <LearningPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </StrictMode>,
+    client,
+  )
+  // Espera a que termine la carga inicial (el Markdown puede traer sus propios h1).
+  await screen.findByRole('heading', { level: 1, name: /^(Rust|Plan no encontrado)$/ })
+}
+
+function setup(seed: LearningSeed = {}) {
+  const client = new FakeClient()
+  const startSection = vi.spyOn(client, 'startSection')
+  const learning = client.seedLearning({ technology: 'Rust', sections: WRITTEN, ...seed })
+  return { client, learning, startSection }
+}
+
+const nav = () => screen.getByRole('navigation', { name: 'Secciones' })
+const current = () => within(nav()).getByRole('button', { current: true })
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
+const content = () => screen.getByRole('article')
+
+/** Pulsa `label` y confirma en su grupo de confirmación. */
+function confirm(label: string) {
+  user.click(button(label))
+  const group = screen.getByRole('group', { name: label })
+  user.click(within(group).getByRole('button', { name: 'Confirmar' }))
+}
+
+/** Emite un fragmento de la sección `sectionId`. */
+function emitDelta(client: FakeClient, operationId: string, sectionId: string, delta: string) {
+  act(() => client.emit({ type: 'sectionDelta', operationId, sectionId, delta }))
+}
+
+/** La operación de sección más reciente que ha creado `startSection`. */
+async function lastSectionOp(spy: { mock: { results: { value: unknown }[] } }) {
+  return (await spy.mock.results.at(-1)!.value) as string
+}
+
+describe('LearningPage', () => {
+  test('muestra el plan y, sin ?s, elige la primera sección no hecha', async () => {
+    const { client, learning } = setup({
+      sections: WRITTEN.map((s, i) => ({ ...s, done: i === 0 })),
+    })
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(screen.getByRole('heading', { level: 1, name: 'Rust' })).toBeTruthy()
+    expect(current().textContent).toContain('Préstamos')
+    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 2 })).toBeTruthy()
+    expect(within(content()).getByText('Texto de préstamos.')).toBeTruthy()
+    expect(screen.getByText('1/3 hechas')).toBeTruthy()
+  })
+
+  test('con ?s elige esa sección', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[2].id}`)
+    expect(current().textContent).toContain('Traits')
+  })
+
+  test('un ?s que no es de ninguna sección elige la primera no hecha', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}?s=otra`)
+    expect(current().textContent).toContain('Ownership')
+  })
+
+  test('elegir una sección la pone en la URL', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    user.click(within(nav()).getByRole('button', { name: /Traits/ }))
+    expect(current().textContent).toContain('Traits')
+    expect(screen.getByTestId('search').textContent).toBe(`?s=${learning.sections[2].id}`)
+    expect(within(content()).getByText('Texto de traits.')).toBeTruthy()
+  })
+
+  test('un plan que no existe muestra el aviso y un enlace a Inicio', async () => {
+    const client = new FakeClient()
+    await renderPage(client, '/learnings/00000000-0000-4000-8000-000000000000')
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan no encontrado' })).toBeTruthy()
+    user.click(screen.getByRole('link', { name: 'Volver a Inicio' }))
+    expect(await screen.findByText('página de inicio')).toBeTruthy()
+  })
+
+  test('si la carga falla muestra el error', async () => {
+    const { client, learning } = setup()
+    client.failWith('getLearning', new AppError('db', 'base de datos bloqueada'))
+    await renderWithApp(
+      <MemoryRouter initialEntries={[`/learnings/${learning.id}`]}>
+        <Routes>
+          <Route path="/learnings/:learningId" element={<LearningPage />} />
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain('base de datos bloqueada')
+  })
+
+  test('con contenido no genera nada', async () => {
+    const { client, learning, startSection } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(startSection).not.toHaveBeenCalled()
+  })
+
+  test('una sección sin contenido se genera una sola vez y muestra el texto según llega', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }, { title: 'Otra' }] })
+    const section = learning.sections[0]
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(startSection).toHaveBeenCalledTimes(1)
+    expect(startSection).toHaveBeenCalledWith(section.id)
+    const opId = await lastSectionOp(startSection)
+    expect(await within(content()).findByText('Generando…')).toBeTruthy()
+    expect(within(content()).getByRole('progressbar', { name: 'Generando la sección…' })).toBeTruthy()
+
+    emitDelta(client, opId, section.id, '## Primeros ')
+    emitDelta(client, opId, section.id, 'pasos')
+    expect(within(content()).getByRole('heading', { name: 'Primeros pasos' })).toBeTruthy()
+    expect(within(content()).queryByText('Generando…')).toBeNull()
+    expect(startSection).toHaveBeenCalledTimes(1)
+
+    const getLearning = vi.spyOn(client, 'getLearning')
+    act(() => client.completeOperation(opId, { content: '## Guardado\n\nTexto final.' }))
+    expect(await within(content()).findByText('Texto final.')).toBeTruthy()
+    expect(getLearning).toHaveBeenCalledTimes(1)
+    expect(within(content()).queryByRole('progressbar')).toBeNull()
+    expect(startSection).toHaveBeenCalledTimes(1)
+  })
+
+  test('si la generación falla muestra el error, no reintenta sola y "Reintentar" vuelve a generar', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }] })
+    await renderPage(client, `/learnings/${learning.id}`)
+    const opId = await lastSectionOp(startSection)
+    emitDelta(client, opId, learning.sections[0].id, 'parcial')
+    act(() => client.failOperation(opId, { kind: 'ai.network', message: 'sin red' }))
+    expect(within(content()).getByRole('alert').textContent).toContain('No se puede conectar')
+    expect(within(content()).queryByText('parcial')).toBeNull()
+    expect(startSection).toHaveBeenCalledTimes(1)
+
+    user.click(button('Reintentar'))
+    expect(startSection).toHaveBeenCalledTimes(2)
+    expect(await within(content()).findByRole('progressbar')).toBeTruthy()
+    expect(within(content()).queryByRole('alert')).toBeNull()
+  })
+
+  test('cancelar la generación deja un aviso y "Generar" sin reintentar sola', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }] })
+    await renderPage(client, `/learnings/${learning.id}`)
+    await lastSectionOp(startSection)
+    user.click(await within(content()).findByRole('button', { name: 'Cancelar' }))
+    expect(await within(content()).findByText('Generación cancelada')).toBeTruthy()
+    expect(startSection).toHaveBeenCalledTimes(1)
+    user.click(button('Generar'))
+    expect(startSection).toHaveBeenCalledTimes(2)
+  })
+
+  test('si startSection falla muestra el error y "Reintentar"', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }] })
+    client.failWith('startSection', new AppError('missingApiKey', 'falta la key'))
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect((await within(content()).findByRole('alert')).textContent).toContain('Falta la API key')
+    client.clearFailure('startSection')
+    user.click(button('Reintentar'))
+    expect(startSection).toHaveBeenCalledTimes(2)
+  })
+
+  test('con una generación ya en curso al entrar no lanza otra', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }] })
+    await client.startSection(learning.sections[0].id)
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(await within(content()).findByRole('progressbar')).toBeTruthy()
+    expect(startSection).toHaveBeenCalledTimes(1)
+  })
+
+  test('"Regenerar" confirmado genera de nuevo y el contenido anterior sigue visible hasta done', async () => {
+    const { client, learning, startSection } = setup()
+    const section = learning.sections[0]
+    await renderPage(client, `/learnings/${learning.id}`)
+    confirm('Regenerar')
+    expect(startSection).toHaveBeenCalledWith(section.id)
+    const opId = await lastSectionOp(startSection)
+    expect(await within(content()).findByText('Regenerando…')).toBeTruthy()
+    expect(within(content()).getByText('Texto de ownership.')).toBeTruthy()
+
+    act(() => client.completeOperation(opId, { content: 'Texto nuevo.' }))
+    expect(await within(content()).findByText('Texto nuevo.')).toBeTruthy()
+    expect(within(content()).queryByText('Texto de ownership.')).toBeNull()
+  })
+
+  test('si regenerar falla se conserva el contenido anterior y se ve el error', async () => {
+    const { client, learning, startSection } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    confirm('Regenerar')
+    const opId = await lastSectionOp(startSection)
+    act(() => client.failOperation(opId, { kind: 'ai.timeout', message: '' }))
+    expect(within(content()).getByRole('alert')).toBeTruthy()
+    expect(within(content()).getByText('Texto de ownership.')).toBeTruthy()
+    expect(startSection).toHaveBeenCalledTimes(1)
+  })
+
+  test('"Marcar como hecha" guarda, actualiza el contador y ofrece la siguiente sección', async () => {
+    const { client, learning } = setup()
+    const setDone = vi.spyOn(client, 'setSectionDone')
+    await renderPage(client, `/learnings/${learning.id}`)
+    user.click(button('Marcar como hecha'))
+    expect(setDone).toHaveBeenCalledWith(learning.sections[0].id, true)
+    expect(await screen.findByText('1/3 hechas')).toBeTruthy()
+    expect(button('Marcar como pendiente')).toBeTruthy()
+    expect(current().textContent).toContain('Ownership')
+
+    user.click(button('Siguiente sección'))
+    expect(current().textContent).toContain('Préstamos')
+  })
+
+  test('en la última sección no se ofrece "Siguiente sección"', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[2].id}`)
+    expect(screen.queryByRole('button', { name: 'Siguiente sección' })).toBeNull()
+  })
+
+  test('quitar la sección elegida elige la siguiente', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[1].id}`)
+    const row = within(nav()).getAllByRole('listitem')[1]
+    user.click(within(row).getByRole('button', { name: 'Quitar' }))
+    user.click(within(row).getByRole('button', { name: 'Confirmar' }))
+    await vi.waitFor(() => expect(current().textContent).toContain('Traits'))
+    expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  test('"Regenerar plan" confirmado pide un plan nuevo y lo muestra', async () => {
+    const { client, learning } = setup()
+    const regenerate = vi.spyOn(client, 'regeneratePlan')
+    await renderPage(client, `/learnings/${learning.id}`)
+    confirm('Regenerar plan')
+    expect(regenerate).toHaveBeenCalledWith(learning.id)
+    expect(await within(nav()).findByText('Rust: parte 1')).toBeTruthy()
+    expect(within(nav()).getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  test('si "Regenerar plan" falla muestra el error', async () => {
+    const { client, learning } = setup()
+    client.failWith('regeneratePlan', new AppError('invalidInput', 'entrada no válida: el plan tiene una operación en curso'))
+    await renderPage(client, `/learnings/${learning.id}`)
+    confirm('Regenerar plan')
+    expect((await screen.findByRole('alert')).textContent).toContain('operación en curso')
+  })
+
+  test('"Volver a explorar" no aparece en un plan sin repo', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(screen.queryByRole('button', { name: 'Volver a explorar' })).toBeNull()
+  })
+
+  test('"Volver a explorar" está deshabilitado y explicado sin permiso', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ name: 'mi-repo' })
+    const learning = client.seedLearning({ repoId: repo.id, sections: WRITTEN })
+    await renderPage(client, `/learnings/${learning.id}`)
+    await vi.waitFor(() => expect(screen.getByText(/hace falta permiso de lectura/)).toBeTruthy())
+    expect(button('Volver a explorar').disabled).toBe(true)
+  })
+
+  test('volver a explorar muestra el progreso, bloquea la generación y al terminar recarga', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+    const learning = client.seedLearning({ repoId: repo.id, sections: WRITTEN })
+    const reexplore = vi.spyOn(client, 'reexploreLearning')
+    const startSection = vi.spyOn(client, 'startSection')
+    await renderPage(client, `/learnings/${learning.id}`)
+    await vi.waitFor(() => expect(button('Volver a explorar').disabled).toBe(false))
+    confirm('Volver a explorar')
+    expect(reexplore).toHaveBeenCalledWith(learning.id)
+    const opId = (await reexplore.mock.results[0].value) as string
+
+    expect(await screen.findByRole('progressbar', { name: 'Explorando el repositorio…' })).toBeTruthy()
+    expect(button('Regenerar').disabled).toBe(true)
+    expect(button('Regenerar plan').disabled).toBe(true)
+    expect(within(nav()).getAllByRole('button', { name: 'Quitar' })[0]).toHaveProperty('disabled', true)
+
+    act(() => client.completeOperation(opId))
+    expect(await within(nav()).findByText('Rust: parte 1')).toBeTruthy()
+    // La sección elegida del plan nuevo no tiene contenido: ahora sí se genera.
+    await vi.waitFor(() => expect(startSection).toHaveBeenCalledTimes(1))
+  })
+
+  test('"Borrar plan" confirmado borra y vuelve a Inicio', async () => {
+    const { client, learning } = setup()
+    const remove = vi.spyOn(client, 'deleteLearning')
+    await renderPage(client, `/learnings/${learning.id}`)
+    confirm('Borrar plan')
+    expect(remove).toHaveBeenCalledWith(learning.id)
+    expect(await screen.findByText('página de inicio')).toBeTruthy()
+  })
+
+  test('el pie muestra los tokens del plan y, tras generar, los de la sección', async () => {
+    const { client, learning, startSection } = setup({
+      sections: [{ title: 'Vacía' }],
+      usage: { inputTokens: 10000, cachedInputTokens: 2000, outputTokens: 345 },
+    })
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(screen.getByText('12.345 tokens')).toBeTruthy()
+    const opId = await lastSectionOp(startSection)
+    act(() =>
+      client.completeOperation(opId, {
+        usage: { inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000 },
+      }),
+    )
+    expect(await screen.findByText('33.345 tokens')).toBeTruthy()
+    expect(screen.getByText('esta sección: 21.000')).toBeTruthy()
+  })
+})
