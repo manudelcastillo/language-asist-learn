@@ -1,7 +1,7 @@
 # Hito 2 (Aprender): diseño
 
 Fecha: 2026-11-27
-Estado: borrador pendiente de aprobación
+Estado: aprobado
 Amplía: `2026-11-26-language-asist-learn-design.md` (secciones 5.3, 5.4 y 5.8). Donde difieran, manda este documento.
 
 ## 1. Intención
@@ -95,7 +95,7 @@ Nuevo módulo en el núcleo. La IA recibe tres herramientas de solo lectura y la
 Reglas:
 - Toda ruta se resuelve contra la raíz del repo; se rechaza lo que salga de ella (`..`, rutas absolutas, enlaces simbólicos que apunten fuera) y lo excluido. El rechazo se devuelve a la IA como resultado de error, no rompe el bucle.
 - **Topes por exploración**: 30 pasos de herramienta, 200 KB leídos y 400 000 tokens de entrada acumulados (en un bucle de herramientas la conversación entera se reenvía en cada paso, así que los tokens son el coste real). Al llegar a cualquiera de los tres, se pide a la IA que responda con lo que tenga.
-- **Para contener el contexto**: los resultados de herramienta antiguos se sustituyen por una línea ("leído `src/x.rs` líneas 1-400") cuando la conversación supera la mitad del tope de tokens; la IA recibe la instrucción de ir anotando lo relevante en sus mensajes. Con Anthropic se usa la caché de prompts.
+- **Coste del reenvío**: no se recortan ni reescriben mensajes anteriores de la conversación. Reescribirlos invalidaría la caché de prompts (que abarata el reenvío a una décima parte) y, en los modelos actuales de Anthropic, los bloques de razonamiento ligados al historial. El tope de tokens cuenta los de entrada normales más una décima parte de los leídos de caché, que es lo que cuestan.
 - **Ollama**: topes más bajos (15 pasos, 60 KB) y se fija `num_ctx` a 32 768, porque su contexto por defecto es pequeño y recorta en silencio.
 - El usuario puede cancelar una exploración en curso.
 - La interfaz muestra la actividad en vivo ("leyendo `src/router.rs`…").
@@ -213,7 +213,7 @@ IDs UUID y `updated_at`, como en el hito 1.
 - Permiso **por repo con exclusiones**, no archivo a archivo: con el enfoque B no se sabe de antemano qué leerá. Se compensa con exclusiones por defecto y registro de lecturas.
 - Lista de exclusiones por defecto de 5.2.
 - Topes: 30 pasos, 200 KB y 400 000 tokens de entrada por exploración (Ollama: 15 pasos y 60 KB); 400 líneas o 32 KB por lectura; 50 resultados por búsqueda.
-- Recorte de resultados antiguos de herramientas para contener el contexto.
+- El historial de una exploración no se recorta: se confía en la caché de prompts y en el tope de tokens (los leídos de caché cuentan una décima parte).
 - Las operaciones siguen en segundo plano al cambiar de pantalla; lo cancelado o fallido se descarta.
 - "Regenerar el plan" reutiliza las notas; "Volver a explorar" es una acción aparte.
 - Con el permiso revocado se pueden seguir creando planes, sin exploración.
