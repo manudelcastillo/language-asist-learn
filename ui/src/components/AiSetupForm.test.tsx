@@ -322,6 +322,23 @@ describe('AiSetupForm', () => {
     expect(onDone).not.toHaveBeenCalled()
   })
 
+  test('con key escrita y URL vacía no guarda la key ni los ajustes', async () => {
+    const { client } = await renderForm()
+    const setApiKey = vi.spyOn(client, 'setApiKey')
+    const saveSettings = vi.spyOn(client, 'saveSettings')
+    typeKey('sk-ant-nueva')
+    fireEvent.change(screen.getByLabelText('URL base'), { target: { value: '' } })
+
+    click('Guardar configuración de IA')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('La URL base no puede estar vacía.')
+    expect(setApiKey).not.toHaveBeenCalled()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('sk-ant-nueva')
+    expect(screen.getByText(KEY_MISSING)).toBeTruthy()
+  })
+
   describe('allowDeleteKey', () => {
     test('sin la prop no hay botón de borrar', async () => {
       await renderForm({ apiKeys: { anthropic: 'sk-ant' } })

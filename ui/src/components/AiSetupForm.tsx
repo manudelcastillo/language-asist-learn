@@ -89,13 +89,14 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
    * ajustes. Si la key falla, no se tocan los ajustes.
    */
   async function persist(): Promise<void> {
+    // Antes de tocar el llavero: si falla, no se guarda nada.
+    if (baseUrls[BASE_URL_FIELD[provider]].trim() === '') {
+      throw new AppError('invalidInput', t('aiSetup.errors.emptyBaseUrl'))
+    }
     if (needsApiKey(provider) && apiKey.trim() !== '') {
       await api.setApiKey(provider, apiKey)
       setApiKey('')
       setHasApiKey(true)
-    }
-    if (baseUrls[BASE_URL_FIELD[provider]].trim() === '') {
-      throw new AppError('invalidInput', t('aiSetup.errors.emptyBaseUrl'))
     }
     const next: AppSettings = {
       ...settings,
