@@ -1,6 +1,7 @@
 pub mod ai;
 mod app;
 mod error;
+pub mod explore;
 mod lenient;
 pub mod paths;
 pub mod profile;

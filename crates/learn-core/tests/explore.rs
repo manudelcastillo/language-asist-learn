@@ -1,0 +1,742 @@
+mod common;
+
+use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
+
+use common::{ScriptedToolProvider, TURN_USAGE, call, calls, text, with_usage};
+use learn_core::ai::{AgentMessage, AiError, ToolRequest, ToolResult, Usage};
+use learn_core::explore::{
+    ExploreError, ExploreLimits, ExploreOutcome, ExploreProgress, explore, tool_specs,
+};
+use learn_core::repo_fs::RepoFs;
+use learn_core::settings::ProviderKind;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+
+fn write(root: &Path, rel: &str, content: &str) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+fn repo() -> (TempDir, RepoFs) {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "src/main.rs", "fn main() {\n    hola();\n}\n");
+    write(tmp.path(), "src/lib.rs", "pub fn hola() {}\n");
+    write(tmp.path(), "README.md", "# Repo\n");
+    write(tmp.path(), ".env", "TOKEN=SECRETO\n");
+    let fs = RepoFs::new(tmp.path(), &[]).unwrap();
+    (tmp, fs)
+}
+
+fn schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"technologies": {"type": "array", "items": {"type": "string"}}},
+        "required": ["technologies"]
+    })
+}
+
+fn limits() -> ExploreLimits {
+    ExploreLimits::for_provider(ProviderKind::Anthropic)
+}
+
+/// Corre la exploración y devuelve el resultado y los avisos de progreso.
+async fn run(
+    provider: &ScriptedToolProvider,
+    fs: &RepoFs,
+    limits: ExploreLimits,
+) -> (Result<ExploreOutcome, ExploreError>, Vec<ExploreProgress>) {
+    let progress = Mutex::new(Vec::new());
+    let on_progress = |p: ExploreProgress| progress.lock().unwrap().push(p);
+    let result = explore(
+        provider,
+        fs,
+        "modelo",
+        "sistema",
+        "detecta tecnologías",
+        schema(),
+        limits,
+        &CancellationToken::new(),
+        &on_progress,
+    )
+    .await;
+    (result, progress.into_inner().unwrap())
+}
+
+fn tool_names(req: &ToolRequest) -> Vec<&str> {
+    req.tools.iter().map(|t| t.name.as_str()).collect()
+}
+
+/// Los resultados de herramientas del último mensaje `ToolResults` de una
+/// petición.
+fn last_results(req: &ToolRequest) -> &[ToolResult] {
+    req.messages
+        .iter()
+        .rev()
+        .find_map(|m| match m {
+            AgentMessage::ToolResults(results) => Some(results.as_slice()),
+            _ => None,
+        })
+        .expect("sin ToolResults")
+}
+
+fn finish(id: &str) -> Result<learn_core::ai::ToolResponse, AiError> {
+    call(id, "finish", json!({"technologies": ["rust"]}))
+}
+
+#[tokio::test]
+async fn happy_path_reads_then_finishes() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("c1", "list_dir", json!({"path": "src"})),
+        call("c2", "read_file", json!({"path": "src/main.rs"})),
+        finish("c3"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.result, json!({"technologies": ["rust"]}));
+    assert_eq!(outcome.files_read, ["src/main.rs"]);
+    assert_eq!(
+        outcome.usage,
+        Usage {
+            input_tokens: 300,
+            cached_input_tokens: 0,
+            output_tokens: 30,
+        }
+    );
+    let steps: Vec<u32> = progress.iter().map(|p| p.steps).collect();
+    assert_eq!(steps, [1, 2]);
+    assert_eq!(progress[0].activity.as_deref(), Some("list_dir src"));
+    assert_eq!(
+        progress[1].activity.as_deref(),
+        Some("read_file src/main.rs")
+    );
+    assert_eq!(progress[0].bytes_read, 0);
+    assert!(progress[1].bytes_read > 0);
+    assert_eq!(progress[1].max_steps, 30);
+    assert_eq!(progress[1].max_bytes, 200 * 1024);
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 3);
+    let first = &requests[0];
+    assert_eq!(first.model, "modelo");
+    assert_eq!(first.system.as_deref(), Some("sistema"));
+    assert_eq!(
+        first.messages,
+        [AgentMessage::User("detecta tecnologías".into())]
+    );
+    assert_eq!(first.max_tokens, Some(16_000));
+    assert_eq!(first.context_tokens, None);
+    assert_eq!(
+        tool_names(first),
+        ["list_dir", "read_file", "search", "finish"]
+    );
+    // El historial crece sin reescribirse: cada petición empieza con la
+    // anterior.
+    assert!(requests[2].messages.starts_with(&requests[1].messages));
+    let read = &last_results(&requests[2])[0];
+    assert_eq!(read.call_id, "c2");
+    assert_eq!(read.name, "read_file");
+    assert!(!read.is_error);
+    let content: Value = serde_json::from_str(&read.content).unwrap();
+    assert_eq!(content["path"], "src/main.rs");
+    assert!(content["text"].as_str().unwrap().contains("hola();"));
+    // JSON compacto.
+    assert!(!read.content.contains('\n'));
+    assert!(!read.content.contains("\": "));
+}
+
+#[test]
+fn tool_specs_offer_four_tools_with_finish_schema() {
+    let specs = tool_specs(&schema());
+    let names: Vec<&str> = specs.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["list_dir", "read_file", "search", "finish"]);
+    assert_eq!(specs[3].input_schema, schema());
+    assert_eq!(specs[1].input_schema["required"], json!(["path"]));
+    assert_eq!(specs[2].input_schema["required"], json!(["pattern"]));
+    for spec in &specs {
+        assert!(!spec.description.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn tool_results_keep_order_and_ids() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        calls(&[
+            ("a", "read_file", json!({"path": "README.md"})),
+            ("b", "list_dir", json!({})),
+        ]),
+        finish("c"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    assert_eq!(progress.len(), 2);
+    assert_eq!(progress[1].activity.as_deref(), Some("list_dir ."));
+    let requests = provider.requests();
+    let second = &requests[1];
+    // Usuario, asistente, resultados.
+    assert_eq!(second.messages.len(), 3);
+    let results = last_results(second);
+    let ids: Vec<&str> = results.iter().map(|r| r.call_id.as_str()).collect();
+    assert_eq!(ids, ["a", "b"]);
+    assert!(results.iter().all(|r| !r.is_error));
+    // Sin `path`, `list_dir` lista la raíz.
+    let listing: Value = serde_json::from_str(&results[1].content).unwrap();
+    let names: Vec<&str> = listing["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"README.md"));
+}
+
+#[tokio::test]
+async fn finish_wins_over_other_calls_in_same_turn() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![calls(&[
+        ("a", "read_file", json!({"path": "README.md"})),
+        ("b", "finish", json!({"technologies": []})),
+    ])]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.result, json!({"technologies": []}));
+    assert!(outcome.files_read.is_empty());
+    assert!(progress.is_empty());
+}
+
+#[tokio::test]
+async fn finish_with_non_object_input_is_an_error_result() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![call("a", "finish", json!("rust")), finish("b")]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
+    assert_eq!(progress.len(), 1);
+    let results = last_results(&provider.requests()[1]).to_vec();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].call_id, "a");
+    assert!(results[0].is_error);
+}
+
+#[tokio::test]
+async fn text_and_calls_in_one_turn_runs_the_calls() {
+    let (_tmp, fs) = repo();
+    let mut turn = call("a", "read_file", json!({"path": "README.md"})).unwrap();
+    turn.text = "Voy a mirar el README. {\"technologies\": []}".into();
+    let provider = ScriptedToolProvider::new(vec![Ok(turn), finish("b")]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.result, json!({"technologies": ["rust"]}));
+    assert_eq!(outcome.files_read, ["README.md"]);
+}
+
+// ---- Review Focus 3 ----
+
+#[tokio::test]
+async fn text_only_first_turn_is_tools_unsupported() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![text("No puedo usar herramientas.")]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(result, Err(ExploreError::ToolsUnsupported)));
+}
+
+#[tokio::test]
+async fn plain_json_answer_is_accepted() {
+    let (_tmp, fs) = repo();
+    let provider =
+        ScriptedToolProvider::new(vec![text("```json\n{\"technologies\": [\"rust\"]}\n```")]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.result, json!({"technologies": ["rust"]}));
+    assert_eq!(outcome.usage, TURN_USAGE);
+}
+
+#[tokio::test]
+async fn unknown_tool_returns_error_result_and_continues() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "write_file", json!({"path": "x"})),
+        finish("b"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    assert_eq!(progress.len(), 1);
+    assert_eq!(progress[0].steps, 1);
+    let results = last_results(&provider.requests()[1]).to_vec();
+    assert!(results[0].is_error);
+    assert!(
+        results[0].content.contains("write_file"),
+        "{}",
+        results[0].content
+    );
+}
+
+#[tokio::test]
+async fn invalid_arguments_return_error_result_and_continues() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        calls(&[
+            ("a", "read_file", json!({"_invalid_arguments": "{path: "})),
+            ("b", "read_file", json!({"path": 7})),
+            ("c", "read_file", json!({})),
+            (
+                "d",
+                "read_file",
+                json!({"path": "README.md", "start_line": 0}),
+            ),
+            (
+                "e",
+                "read_file",
+                json!({"path": "README.md", "end_line": "3"}),
+            ),
+            ("f", "search", json!({"pattern": ["x"]})),
+            ("g", "search", json!({"pattern": "x", "path_glob": 3})),
+            ("h", "list_dir", json!({"path": false})),
+            ("i", "list_dir", json!("src")),
+        ]),
+        calls(&[
+            // Campos de más se ignoran.
+            (
+                "j",
+                "read_file",
+                json!({"path": "README.md", "extra": true}),
+            ),
+            (
+                "k",
+                "read_file",
+                json!({"path": "src/main.rs", "start_line": 2, "end_line": 2}),
+            ),
+        ]),
+        finish("z"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.files_read, ["README.md", "src/main.rs"]);
+    assert_eq!(progress.last().unwrap().steps, 11);
+    let requests = provider.requests();
+    let bad = last_results(&requests[1]);
+    assert_eq!(bad.len(), 9);
+    assert!(bad.iter().all(|r| r.is_error), "{bad:?}");
+    let good = last_results(&requests[2]);
+    assert!(good.iter().all(|r| !r.is_error), "{good:?}");
+    let slice: Value = serde_json::from_str(&good[1].content).unwrap();
+    assert_eq!(slice["text"], "    hola();\n");
+}
+
+#[tokio::test]
+async fn fs_error_is_returned_to_model() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "read_file", json!({"path": ".env"})),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert!(outcome.files_read.is_empty());
+    let results = last_results(&provider.requests()[1]).to_vec();
+    assert!(results[0].is_error);
+    assert!(
+        results[0].content.contains("Excluded"),
+        "{}",
+        results[0].content
+    );
+    assert!(!results[0].content.contains("SECRETO"));
+}
+
+// ---- Review Focus 4 ----
+
+#[tokio::test]
+async fn step_cap_forces_finish_only_request() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        call("b", "read_file", json!({"path": "README.md"})),
+        finish("c"),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 2,
+        ..limits()
+    };
+    let (result, _) = run(&provider, &fs, limits).await;
+    result.unwrap();
+    let requests = provider.requests();
+    assert_eq!(tool_names(&requests[1]).len(), 4);
+    let third = &requests[2];
+    assert_eq!(tool_names(third), ["finish"]);
+    // Los resultados y luego el aviso al usuario.
+    let n = third.messages.len();
+    assert!(matches!(
+        third.messages[n - 2],
+        AgentMessage::ToolResults(_)
+    ));
+    assert!(matches!(third.messages[n - 1], AgentMessage::User(_)));
+}
+
+#[tokio::test]
+async fn turn_over_step_budget_runs_every_call_then_caps() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        calls(&[
+            ("a", "list_dir", json!({})),
+            ("b", "list_dir", json!({"path": "src"})),
+            ("c", "read_file", json!({"path": "README.md"})),
+        ]),
+        finish("d"),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 2,
+        ..limits()
+    };
+    let (result, progress) = run(&provider, &fs, limits).await;
+    result.unwrap();
+    assert_eq!(progress.last().unwrap().steps, 3);
+    let requests = provider.requests();
+    assert_eq!(last_results(&requests[1]).len(), 3);
+    assert_eq!(tool_names(&requests[1]), ["finish"]);
+}
+
+#[tokio::test]
+async fn never_finishing_is_no_result() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        call("b", "list_dir", json!({})),
+        text("Sigo pensando."),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 2,
+        ..limits()
+    };
+    let (result, _) = run(&provider, &fs, limits).await;
+    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert_eq!(provider.requests().len(), 3);
+}
+
+#[tokio::test]
+async fn other_call_on_finish_only_request_is_answered_then_no_result() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        call("b", "read_file", json!({"path": "README.md"})),
+        // Script de más: no debe pedirse.
+        finish("c"),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 1,
+        ..limits()
+    };
+    let progress = Mutex::new(Vec::new());
+    let on_progress = |p: ExploreProgress| progress.lock().unwrap().push(p);
+    let result = explore(
+        &provider,
+        &fs,
+        "modelo",
+        "sistema",
+        "tarea",
+        schema(),
+        limits,
+        &CancellationToken::new(),
+        &on_progress,
+    )
+    .await;
+    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert_eq!(provider.requests().len(), 2);
+    assert_eq!(provider.remaining(), 1);
+}
+
+#[tokio::test]
+async fn finish_only_request_accepts_plain_json() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        text("{\"technologies\": [\"go\"]}"),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 1,
+        ..limits()
+    };
+    let (result, _) = run(&provider, &fs, limits).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["go"]}));
+}
+
+#[tokio::test]
+async fn byte_cap_forces_finish() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "read_file", json!({"path": "src/main.rs"})),
+        finish("b"),
+    ]);
+    let limits = ExploreLimits {
+        max_bytes: 10,
+        ..limits()
+    };
+    let (result, progress) = run(&provider, &fs, limits).await;
+    result.unwrap();
+    assert!(progress[0].bytes_read >= 10);
+    assert_eq!(tool_names(&provider.requests()[1]), ["finish"]);
+}
+
+#[tokio::test]
+async fn list_dir_does_not_count_bytes() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![call("a", "list_dir", json!({})), finish("b")]);
+    let limits = ExploreLimits {
+        max_bytes: 1,
+        ..limits()
+    };
+    let (result, progress) = run(&provider, &fs, limits).await;
+    result.unwrap();
+    assert_eq!(progress[0].bytes_read, 0);
+    assert_eq!(tool_names(&provider.requests()[1]).len(), 4);
+}
+
+#[tokio::test]
+async fn token_cap_forces_finish() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        with_usage(
+            call("a", "list_dir", json!({})),
+            Usage {
+                input_tokens: 350_000,
+                cached_input_tokens: 500_000,
+                output_tokens: 10,
+            },
+        ),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    assert_eq!(outcome.usage.input_tokens, 350_100);
+    assert_eq!(tool_names(&provider.requests()[1]), ["finish"]);
+}
+
+#[tokio::test]
+async fn under_token_cap_keeps_all_tools() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        with_usage(
+            call("a", "list_dir", json!({})),
+            Usage {
+                input_tokens: 350_000,
+                cached_input_tokens: 400_000,
+                output_tokens: 10,
+            },
+        ),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    assert_eq!(tool_names(&provider.requests()[1]).len(), 4);
+}
+
+#[tokio::test]
+async fn nudge_once_when_text_after_tools() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        text("Ya lo tengo claro."),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    let requests = provider.requests();
+    let third = &requests[2];
+    assert!(matches!(third.messages.last(), Some(AgentMessage::User(_))));
+    assert!(matches!(
+        third.messages[third.messages.len() - 2],
+        AgentMessage::Assistant { .. }
+    ));
+    assert_eq!(tool_names(third).len(), 4);
+
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        text("Ya lo tengo claro."),
+        text("De verdad."),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(result, Err(ExploreError::NoResult)));
+}
+
+#[tokio::test]
+async fn token_cap_after_text_turn_forces_finish() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        with_usage(
+            text("Ya lo tengo claro."),
+            Usage {
+                input_tokens: 400_000,
+                cached_input_tokens: 0,
+                output_tokens: 10,
+            },
+        ),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    let requests = provider.requests();
+    assert_eq!(tool_names(&requests[2]), ["finish"]);
+    assert!(matches!(
+        requests[2].messages.last(),
+        Some(AgentMessage::User(_))
+    ));
+}
+
+#[tokio::test]
+async fn cancel_before_call_is_cancelled() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![finish("a")]);
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let result = explore(
+        &provider,
+        &fs,
+        "modelo",
+        "sistema",
+        "tarea",
+        schema(),
+        limits(),
+        &cancel,
+        &|_| {},
+    )
+    .await;
+    assert!(matches!(result, Err(ExploreError::Cancelled)));
+    assert!(provider.requests().is_empty());
+}
+
+#[tokio::test]
+async fn cancel_between_tools_is_cancelled() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        calls(&[("a", "list_dir", json!({})), ("b", "list_dir", json!({}))]),
+        finish("c"),
+    ]);
+    let cancel = CancellationToken::new();
+    let seen = Mutex::new(0);
+    let on_progress = |_: ExploreProgress| {
+        *seen.lock().unwrap() += 1;
+        cancel.cancel();
+    };
+    let result = explore(
+        &provider,
+        &fs,
+        "modelo",
+        "sistema",
+        "tarea",
+        schema(),
+        limits(),
+        &cancel,
+        &on_progress,
+    )
+    .await;
+    assert!(matches!(result, Err(ExploreError::Cancelled)));
+    assert_eq!(*seen.lock().unwrap(), 1);
+    assert_eq!(provider.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn provider_tools_unsupported_maps_to_explore_error() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![Err(AiError::ToolsUnsupported)]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(result, Err(ExploreError::ToolsUnsupported)));
+}
+
+#[tokio::test]
+async fn provider_error_is_ai() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        Err(AiError::Timeout),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(result, Err(ExploreError::Ai(AiError::Timeout))));
+}
+
+#[tokio::test]
+async fn search_hits_count_as_files_read() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "search", json!({"pattern": "hola"})),
+        call("b", "read_file", json!({"path": "src/lib.rs"})),
+        call(
+            "c",
+            "search",
+            json!({"pattern": "Repo", "path_glob": "*.md"}),
+        ),
+        finish("d"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    // Sin duplicados, en orden de primera lectura.
+    assert_eq!(
+        outcome.files_read,
+        ["src/lib.rs", "src/main.rs", "README.md"]
+    );
+    assert_eq!(progress[0].activity.as_deref(), Some("search \"hola\""));
+    assert!(progress[0].bytes_read > 0);
+}
+
+#[tokio::test]
+async fn long_search_pattern_is_truncated_in_activity() {
+    let (_tmp, fs) = repo();
+    let pattern = "ñ".repeat(100);
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "search", json!({"pattern": pattern})),
+        finish("b"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    let expected = format!("search \"{}\"", "ñ".repeat(60));
+    assert_eq!(progress[0].activity.as_deref(), Some(expected.as_str()));
+}
+
+#[test]
+fn ollama_limits() {
+    let ollama = ExploreLimits::for_provider(ProviderKind::Ollama);
+    assert_eq!(ollama.max_steps, 15);
+    assert_eq!(ollama.max_bytes, 60 * 1024);
+    assert_eq!(ollama.max_input_tokens, 400_000);
+    assert_eq!(ollama.context_tokens, Some(32_768));
+    for kind in [ProviderKind::Anthropic, ProviderKind::OpenAi] {
+        let limits = ExploreLimits::for_provider(kind);
+        assert_eq!(limits.max_steps, 30);
+        assert_eq!(limits.max_bytes, 200 * 1024);
+        assert_eq!(limits.max_input_tokens, 400_000);
+        assert_eq!(limits.context_tokens, None);
+    }
+}
+
+#[tokio::test]
+async fn ollama_context_tokens_reach_the_request() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::with_kind(ProviderKind::Ollama, vec![finish("a")]);
+    let (result, _) = run(
+        &provider,
+        &fs,
+        ExploreLimits::for_provider(ProviderKind::Ollama),
+    )
+    .await;
+    result.unwrap();
+    assert_eq!(provider.requests()[0].context_tokens, Some(32_768));
+}
+
+#[test]
+fn progress_serializes_camel_case() {
+    let json = serde_json::to_value(ExploreProgress {
+        steps: 1,
+        max_steps: 30,
+        bytes_read: 5,
+        max_bytes: 10,
+        activity: Some("list_dir .".into()),
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        json!({"steps": 1, "maxSteps": 30, "bytesRead": 5, "maxBytes": 10, "activity": "list_dir ."})
+    );
+}
