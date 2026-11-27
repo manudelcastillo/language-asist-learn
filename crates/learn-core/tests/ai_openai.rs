@@ -1,7 +1,8 @@
 use futures::StreamExt;
 use learn_core::ai::openai::OpenAiProvider;
 use learn_core::ai::{
-    AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent, Usage, http_client,
+    AgentMessage, AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent,
+    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_client,
 };
 use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
@@ -461,4 +462,391 @@ async fn list_models_sorted() {
         display_name: None,
     };
     assert_eq!(models, vec![model("gpt-a"), model("gpt-m"), model("gpt-z")]);
+}
+
+// --- Herramientas ---
+
+fn tool_request(messages: Vec<AgentMessage>) -> ToolRequest {
+    ToolRequest {
+        model: "gpt-x".into(),
+        system: Some("Explora el repo.".into()),
+        messages,
+        tools: vec![ToolSpec {
+            name: "read_file".into(),
+            description: "Lee un archivo".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"]
+            }),
+        }],
+        max_tokens: Some(500),
+        context_tokens: Some(32_768),
+    }
+}
+
+fn tool_message_response(message: Value, usage: Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+        "usage": usage
+    }))
+}
+
+fn tool_text_response() -> ResponseTemplate {
+    tool_message_response(
+        json!({"role": "assistant", "content": "Listo", "refusal": null}),
+        json!({"prompt_tokens": 5, "completion_tokens": 2}),
+    )
+}
+
+async fn mount_tools(server: &MockServer, response: ResponseTemplate) {
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer k"))
+        .respond_with(response)
+        .mount(server)
+        .await;
+}
+
+fn tool_call(id: &str, path: &str) -> ToolCall {
+    ToolCall {
+        id: id.into(),
+        name: "read_file".into(),
+        input: json!({"path": path}),
+    }
+}
+
+#[tokio::test]
+async fn tools_request_body_shape() {
+    let server = MockServer::start().await;
+    mount_tools(&server, tool_text_response()).await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.text, "Listo");
+    assert_eq!(response.raw, None);
+    let body = received_body(&server).await;
+    assert_eq!(body["model"], "gpt-x");
+    assert_eq!(body["max_completion_tokens"], 500);
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "system", "content": "Explora el repo."},
+            {"role": "user", "content": "Hola"}
+        ])
+    );
+    assert_eq!(
+        body["tools"],
+        json!([{
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "description": "Lee un archivo",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": ["path"]
+                }
+            }
+        }])
+    );
+    for absent in ["tool_choice", "stream", "response_format"] {
+        assert!(body.get(absent).is_none(), "{absent} no debe enviarse");
+    }
+}
+
+#[tokio::test]
+async fn tools_response_parses_calls() {
+    let server = MockServer::start().await;
+    mount_tools(
+        &server,
+        tool_message_response(
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "read_file", "arguments": "{\"path\":\"a.rs\"}"}
+                }]
+            }),
+            json!({"prompt_tokens": 5, "completion_tokens": 2}),
+        ),
+    )
+    .await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.text, "");
+    assert_eq!(response.tool_calls, vec![tool_call("call_1", "a.rs")]);
+}
+
+#[tokio::test]
+async fn invalid_arguments_are_wrapped() {
+    let server = MockServer::start().await;
+    mount_tools(
+        &server,
+        tool_message_response(
+            json!({
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "read_file", "arguments": "{\"path\": "}
+                }]
+            }),
+            json!({"prompt_tokens": 5, "completion_tokens": 2}),
+        ),
+    )
+    .await;
+
+    let response = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        response.tool_calls[0].input,
+        json!({"_invalid_arguments": "{\"path\": "})
+    );
+}
+
+#[tokio::test]
+async fn tool_results_one_message_each_and_error_prefix() {
+    let server = MockServer::start().await;
+    mount_tools(&server, tool_text_response()).await;
+
+    let messages = vec![
+        AgentMessage::User("Hola".into()),
+        AgentMessage::Assistant {
+            text: "Miro.".into(),
+            tool_calls: vec![tool_call("call_1", "a.rs"), tool_call("call_2", "../x")],
+            raw: Some(json!({"ignorado": true})),
+        },
+        AgentMessage::ToolResults(vec![
+            ToolResult {
+                call_id: "call_1".into(),
+                name: "read_file".into(),
+                content: "fn main() {}".into(),
+                is_error: false,
+            },
+            ToolResult {
+                call_id: "call_2".into(),
+                name: "read_file".into(),
+                content: "fuera del repo".into(),
+                is_error: true,
+            },
+        ]),
+    ];
+    provider(&server)
+        .complete_with_tools(tool_request(messages))
+        .await
+        .unwrap();
+
+    let body = received_body(&server).await;
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "system", "content": "Explora el repo."},
+            {"role": "user", "content": "Hola"},
+            {
+                "role": "assistant",
+                "content": "Miro.",
+                "tool_calls": [
+                    {"id": "call_1", "type": "function",
+                     "function": {"name": "read_file", "arguments": "{\"path\":\"a.rs\"}"}},
+                    {"id": "call_2", "type": "function",
+                     "function": {"name": "read_file", "arguments": "{\"path\":\"../x\"}"}}
+                ]
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "fn main() {}"},
+            {"role": "tool", "tool_call_id": "call_2", "content": "ERROR: fuera del repo"}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn assistant_without_calls_omits_tool_calls() {
+    let server = MockServer::start().await;
+    mount_tools(&server, tool_text_response()).await;
+
+    let messages = vec![
+        AgentMessage::User("Hola".into()),
+        AgentMessage::Assistant {
+            text: "Hecho".into(),
+            tool_calls: vec![],
+            raw: None,
+        },
+        AgentMessage::User("Sigue".into()),
+    ];
+    provider(&server)
+        .complete_with_tools(tool_request(messages))
+        .await
+        .unwrap();
+
+    let body = received_body(&server).await;
+    assert_eq!(
+        body["messages"][2],
+        json!({"role": "assistant", "content": "Hecho"})
+    );
+}
+
+#[tokio::test]
+async fn usage_splits_cached_tokens() {
+    let cases = [
+        (json!({"cached_tokens": 40}), 60, 40),
+        (json!({"cached_tokens": null}), 100, 0),
+        (json!(null), 100, 0),
+        // Cifra incoherente: la resta no debe desbordar.
+        (json!({"cached_tokens": 500}), 0, 500),
+    ];
+    for (details, input, cached) in cases {
+        let server = MockServer::start().await;
+        let mut usage = json!({"prompt_tokens": 100, "completion_tokens": 7});
+        usage["prompt_tokens_details"] = details;
+        mount_tools(
+            &server,
+            tool_message_response(
+                json!({"role": "assistant", "content": "ok", "refusal": null}),
+                usage,
+            ),
+        )
+        .await;
+
+        let response = provider(&server)
+            .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.usage,
+            Usage {
+                input_tokens: input,
+                cached_input_tokens: cached,
+                output_tokens: 7
+            }
+        );
+    }
+
+    // Sin el objeto `prompt_tokens_details`, y también en `complete`.
+    let server = MockServer::start().await;
+    mount_tools(&server, tool_text_response()).await;
+    let response = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+    assert_eq!(response.usage.cached_input_tokens, 0);
+    assert_eq!(response.usage.input_tokens, 5);
+
+    let server = MockServer::start().await;
+    mount_tools(
+        &server,
+        tool_message_response(
+            json!({"role": "assistant", "content": "ok", "refusal": null}),
+            json!({"prompt_tokens": 10, "completion_tokens": 1,
+                   "prompt_tokens_details": {"cached_tokens": 4}}),
+        ),
+    )
+    .await;
+    let response = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+    assert_eq!(
+        response.usage,
+        Usage {
+            input_tokens: 6,
+            cached_input_tokens: 4,
+            output_tokens: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn stream_splits_cached_tokens() {
+    let server = MockServer::start().await;
+    let body = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\n",
+        "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,",
+        "\"prompt_tokens_details\":{\"cached_tokens\":4}}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(body),
+        )
+        .mount(&server)
+        .await;
+
+    let events: Vec<_> = provider(&server)
+        .stream(request(vec![user("Hola")]))
+        .await
+        .unwrap()
+        .collect()
+        .await;
+    let done = events.last().unwrap().as_ref().unwrap();
+    assert!(matches!(
+        done,
+        StreamEvent::Done(Usage {
+            input_tokens: 6,
+            cached_input_tokens: 4,
+            output_tokens: 2
+        })
+    ));
+}
+
+#[tokio::test]
+async fn http_400_about_tools_is_tools_unsupported() {
+    for (status, message) in [
+        (400, "registry.ollama.ai/x does not support tools"),
+        (400, "tools is not supported with this model"),
+        (404, "Tool use is not supported by this endpoint"),
+    ] {
+        let server = MockServer::start().await;
+        mount_tools(
+            &server,
+            ResponseTemplate::new(status).set_body_json(json!({"error": {"message": message}})),
+        )
+        .await;
+        let err = provider(&server)
+            .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, AiError::ToolsUnsupported),
+            "{message}: {err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn http_400_other_stays_http() {
+    let server = MockServer::start().await;
+    mount_tools(
+        &server,
+        ResponseTemplate::new(400).set_body_json(json!({"error": {"message": "bad request"}})),
+    )
+    .await;
+    let err = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AiError::Http { status: 400, .. }), "{err:?}");
+
+    let server = MockServer::start().await;
+    mount_tools(&server, ResponseTemplate::new(401)).await;
+    let err = provider(&server)
+        .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AiError::Auth), "{err:?}");
 }

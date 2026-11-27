@@ -8,11 +8,12 @@ use futures::stream::{self, BoxStream, StreamExt};
 use reqwest::{Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role, StreamEvent,
-    ToolRequest, ToolResponse, Usage, check_status,
+    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role,
+    StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
 };
 use crate::settings::ProviderKind;
 
@@ -106,10 +107,47 @@ impl AiProvider for OpenAiProvider {
         Ok(stream_events(response))
     }
 
-    /// Pendiente: las llamadas a herramientas llegan en un task posterior.
-    async fn complete_with_tools(&self, _req: ToolRequest) -> Result<ToolResponse, AiError> {
-        Err(AiError::ToolsUnsupported)
+    async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError> {
+        let body = ToolsBody::new(&req);
+        let response = self
+            .request(Method::POST, "/chat/completions")
+            .json(&body)
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        let completion: CompletionResponse = check_tools_status(response).await?.json().await?;
+        let message = completion
+            .choices
+            .into_iter()
+            .next()
+            .ok_or_else(|| AiError::InvalidResponse("la respuesta no trae choices".into()))?
+            .message;
+        if message.refusal.is_some() {
+            return Err(AiError::Refusal);
+        }
+        Ok(ToolResponse {
+            text: message.content.unwrap_or_default(),
+            tool_calls: message.tool_calls.into_iter().map(ToolCall::from).collect(),
+            raw: None,
+            usage: completion.usage.map(Usage::from).unwrap_or_default(),
+        })
     }
+}
+
+/// Como [`check_status`], pero un 400/404 cuyo cuerpo dice que el modelo o el
+/// endpoint no admiten herramientas es [`AiError::ToolsUnsupported`]. Hay que
+/// mirar el cuerpo antes del mapeo genérico, que lo convertiría en `Http`.
+async fn check_tools_status(response: Response) -> Result<Response, AiError> {
+    let status = response.status();
+    if !matches!(status.as_u16(), 400 | 404) {
+        return check_status(response).await;
+    }
+    let body = response.text().await.unwrap_or_default();
+    let lower = body.to_lowercase();
+    if lower.contains("tool") && lower.contains("support") {
+        return Err(AiError::ToolsUnsupported);
+    }
+    Err(map_status(status.as_u16(), body, None))
 }
 
 // --- Petición ---
@@ -145,6 +183,84 @@ struct JsonSchema<'a> {
     name: &'static str,
     schema: &'a serde_json::Value,
     strict: bool,
+}
+
+/// Cuerpo con herramientas. Los mensajes se construyen como JSON porque su
+/// forma depende del rol (llamadas del asistente, resultados de herramienta).
+#[derive(Serialize)]
+struct ToolsBody<'a> {
+    model: &'a str,
+    messages: Vec<serde_json::Value>,
+    tools: Vec<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_completion_tokens: Option<u32>,
+}
+
+impl<'a> ToolsBody<'a> {
+    /// `req.system` va como primer mensaje con rol `system`; `raw` del
+    /// asistente se ignora. Un resultado con error lleva el prefijo `ERROR: `.
+    fn new(req: &'a ToolRequest) -> Self {
+        let system = req
+            .system
+            .iter()
+            .map(|content| json!({"role": "system", "content": content}));
+        let rest = req.messages.iter().flat_map(wire_messages);
+        let tools = req.tools.iter().map(|tool| {
+            json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_schema,
+                }
+            })
+        });
+        Self {
+            model: &req.model,
+            messages: system.chain(rest).collect(),
+            tools: tools.collect(),
+            max_completion_tokens: req.max_tokens,
+        }
+    }
+}
+
+fn wire_messages(message: &AgentMessage) -> Vec<serde_json::Value> {
+    match message {
+        AgentMessage::User(content) => vec![json!({"role": "user", "content": content})],
+        AgentMessage::Assistant {
+            text, tool_calls, ..
+        } => {
+            let mut wire = json!({"role": "assistant", "content": text});
+            if !tool_calls.is_empty() {
+                wire["tool_calls"] = tool_calls
+                    .iter()
+                    .map(|call| {
+                        json!({
+                            "id": call.id,
+                            "type": "function",
+                            "function": {
+                                "name": call.name,
+                                // La API espera los argumentos como cadena JSON.
+                                "arguments": call.input.to_string(),
+                            }
+                        })
+                    })
+                    .collect();
+            }
+            vec![wire]
+        }
+        AgentMessage::ToolResults(results) => results
+            .iter()
+            .map(|result| {
+                let content = if result.is_error {
+                    format!("ERROR: {}", result.content)
+                } else {
+                    result.content.clone()
+                };
+                json!({"role": "tool", "tool_call_id": result.call_id, "content": content})
+            })
+            .collect(),
+    }
 }
 
 #[derive(Serialize)]
@@ -203,6 +319,42 @@ struct Choice {
 struct ChoiceMessage {
     content: Option<String>,
     refusal: Option<String>,
+    /// Ausente o `null` cuando el modelo responde solo con texto.
+    #[serde(default, deserialize_with = "null_as_default")]
+    tool_calls: Vec<WireToolCall>,
+}
+
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct WireToolCall {
+    id: String,
+    function: WireFunction,
+}
+
+#[derive(Deserialize)]
+struct WireFunction {
+    name: String,
+    /// Cadena JSON; el modelo puede devolverla mal formada.
+    arguments: String,
+}
+
+impl From<WireToolCall> for ToolCall {
+    fn from(call: WireToolCall) -> Self {
+        let input = serde_json::from_str(&call.function.arguments)
+            .unwrap_or_else(|_| json!({"_invalid_arguments": call.function.arguments}));
+        ToolCall {
+            id: call.id,
+            name: call.function.name,
+            input,
+        }
+    }
 }
 
 /// Algunos servidores compatibles mandan `usage` incompleto: lo que falte
@@ -212,13 +364,26 @@ struct ChoiceMessage {
 struct WireUsage {
     prompt_tokens: u64,
     completion_tokens: u64,
+    prompt_tokens_details: Option<PromptTokensDetails>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct PromptTokensDetails {
+    cached_tokens: Option<u64>,
 }
 
 impl From<WireUsage> for Usage {
+    /// `prompt_tokens` incluye los de caché: se separan para que
+    /// `input_tokens` sea solo la entrada sin cachear.
     fn from(usage: WireUsage) -> Self {
+        let cached = usage
+            .prompt_tokens_details
+            .and_then(|details| details.cached_tokens)
+            .unwrap_or(0);
         Usage {
-            input_tokens: usage.prompt_tokens,
-            cached_input_tokens: 0,
+            input_tokens: usage.prompt_tokens.saturating_sub(cached),
+            cached_input_tokens: cached,
             output_tokens: usage.completion_tokens,
         }
     }
