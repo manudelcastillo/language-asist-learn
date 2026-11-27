@@ -35,8 +35,11 @@ export default function Layout() {
     else if (changedPage) root.scrollTop = 0
   }, [pathname, hash, key])
 
-  // La página del plan (y la de un ejercicio) lleva índice y contenido en dos columnas: necesita más ancho.
-  const wide = pathname.startsWith('/learnings/') || pathname.startsWith('/exercises/')
+  // La página del plan lleva índice y contenido en dos columnas: necesita más ancho. La de
+  // un ejercicio (explorador, editor y enunciado) ocupa todo el ancho de la ventana.
+  const exercise = pathname.startsWith('/exercises/')
+  const wide = pathname.startsWith('/learnings/') || exercise
+  const mainClass = exercise ? 'app-main app-main--wide app-main--full' : wide ? 'app-main app-main--wide' : 'app-main'
 
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />
@@ -54,12 +57,12 @@ export default function Layout() {
           </nav>
         )}
       </header>
-      {/* La ventana nunca se desplaza: lo hace esta zona (o, en el plan, sus dos paneles). */}
+      {/* La ventana nunca se desplaza: lo hace esta zona (o, en el plan y el ejercicio, sus paneles). */}
       <div ref={scrollRef}
         className={wide ? 'app-scroll app-scroll--panes' : 'app-scroll'}
         data-scroll-root
       >
-        <main className={wide ? 'app-main app-main--wide' : 'app-main'}>
+        <main className={mainClass}>
           <Outlet />
         </main>
       </div>

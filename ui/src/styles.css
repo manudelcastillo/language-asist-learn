@@ -1497,3 +1497,337 @@ textarea.code-editor--fallback {
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* --- Pantalla del ejercicio --- */
+
+/* Solo para lectores de pantalla */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A todo el ancho de la ventana */
+.app-main--full {
+  max-width: none;
+}
+
+.exercise-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.exercise-page__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.exercise-page__back {
+  align-self: flex-start;
+  font-size: 0.875rem;
+}
+
+.exercise-page__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.exercise-page__title > h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  overflow-wrap: anywhere;
+}
+
+.exercise-prep {
+  max-width: 46rem;
+}
+
+.exercise-prep__stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Explorador, editor y panel del enunciado */
+.exercise-workbench {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.file-tree,
+.exercise-editor,
+.exercise-panel {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.file-tree {
+  padding: var(--space-2);
+}
+
+.file-tree__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.file-tree__header > button {
+  height: 2rem;
+  padding: 0 var(--space-2);
+  font-size: 0.8125rem;
+}
+
+.file-tree__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-tree__row {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--depth, 0) * 0.875rem);
+}
+
+.file-tree__entry {
+  flex: 1;
+  min-width: 0;
+  height: 1.875rem;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-color: transparent;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tree__entry:hover:not(:disabled) {
+  background: var(--color-code-bg);
+}
+
+.file-tree__entry[aria-current='true'] {
+  background: var(--color-code-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.file-tree__chevron {
+  flex: none;
+  width: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Lo que pone la app (`_solucion`, `_copia-…`), atenuado */
+.file-tree__item--app {
+  opacity: 0.6;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 0;
+  margin: var(--space-1) 0;
+}
+
+.name-input > input {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.name-input__problem {
+  margin: var(--space-1) 0 0;
+  color: var(--color-error);
+  font-size: 0.8125rem;
+}
+
+.exercise-editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.editor-tabs {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.editor-tabs__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-right: 1px solid var(--color-border);
+}
+
+.editor-tabs__item--active {
+  background: var(--color-bg);
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.editor-tabs__tab,
+.editor-tabs__close {
+  height: 2.25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.editor-tabs__tab {
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.editor-tabs__dirty {
+  color: var(--color-accent);
+  font-size: 0.625rem;
+}
+
+.editor-tabs__close {
+  width: 1.75rem;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.editor-tabs__close:hover {
+  color: var(--color-text);
+}
+
+.exercise-editor__body {
+  display: flex;
+  flex-direction: column;
+  height: 60vh;
+  min-height: 0;
+}
+
+.file-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.file-editor__code {
+  flex: 1;
+  min-height: 0;
+}
+
+.file-editor__note {
+  margin: 0;
+  padding: var(--space-4);
+}
+
+/* Aviso sobre el editor que pide decidir (cambiado o borrado en disco) */
+.editor-banner {
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-warning);
+  color: var(--color-text);
+}
+
+.editor-banner > p {
+  margin: 0 0 var(--space-2);
+}
+
+.editor-banner--error {
+  border-bottom-color: var(--color-error);
+}
+
+/* Reservada para la salida de "Ejecutar" y "Comprobar" */
+.exercise-editor__output:empty {
+  display: none;
+}
+
+.exercise-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.panel-tabs__tab {
+  height: 2.25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.875rem;
+}
+
+.panel-tabs__tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+  color: var(--color-accent);
+}
+
+.exercise-panel__body {
+  padding: var(--space-4);
+}
+
+/* Ventana ancha: la página ocupa el alto disponible y cada zona se desplaza
+   por su cuenta; la zona común no se mueve. */
+@media (min-width: 801px) {
+  .app-scroll--panes > .app-main--full {
+    padding: var(--space-4);
+  }
+
+  .exercise-page {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .exercise-page__prep {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .exercise-workbench {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 15rem minmax(0, 1fr) 24rem;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    gap: var(--space-3);
+  }
+
+  .file-tree,
+  .exercise-panel__body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .exercise-editor,
+  .exercise-panel {
+    min-height: 0;
+  }
+
+  .exercise-editor__body {
+    flex: 1;
+    height: auto;
+  }
+}

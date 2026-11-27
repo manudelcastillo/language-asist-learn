@@ -6,7 +6,7 @@ import type { Direction, Exercise, LearningDetail, Section } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import { withLosingSection } from './losingSection'
-import SectionMenu from './SectionMenu'
+import RowMenu from './RowMenu'
 
 interface Props {
   /** Ordenadas por `position`. */
@@ -102,7 +102,7 @@ export default function SectionList({
                   </span>
                 )}
               </button>
-              <SectionMenu label={t('learning.sections.options', { position: section.position })}>
+              <RowMenu label={t('learning.sections.options', { position: section.position })}>
                 {(close) => (
                   <>
                     <button
@@ -137,7 +137,7 @@ export default function SectionList({
                     />
                   </>
                 )}
-              </SectionMenu>
+              </RowMenu>
             </li>
           )
         })}

@@ -411,6 +411,66 @@
     }
   },
   "exercise": {
-    "title": "Exercise"
+    "title": "Exercise",
+    "heading": "Exercise {{position}} · {{title}}",
+    "notFound": "Exercise not found",
+    "backToPlan": "Back to the plan",
+    "backHome": "Back to Home",
+    "goal": "Goal",
+    "failedNote": "Reason: {{note}}",
+    "prepare": "Prepare exercise",
+    "retry": "Retry",
+    "prepareIntro": "The AI will write the statement, the starter code and the tests, and its Docker environment will be set up.",
+    "prepareCancelled": "Preparation cancelled. You can prepare it again whenever you want.",
+    "stage": {
+      "starting": "Preparing the exercise…",
+      "generating": "Generating the exercise…",
+      "pullingImage": "Downloading the image…",
+      "pullingImagePercent": "Downloading the image… {{percent}} %",
+      "installing": "Installing dependencies…",
+      "verifying": "Checking that it works…",
+      "repairing": "Fixing the exercise…",
+      "running": "Running…"
+    },
+    "panel": {
+      "label": "Exercise information",
+      "statement": "Statement"
+    },
+    "files": {
+      "label": "Files",
+      "refresh": "Refresh",
+      "newFile": "New file",
+      "newFolder": "New folder",
+      "newFileName": "New file name",
+      "newFolderName": "New folder name",
+      "renameLabel": "New name for {{name}}",
+      "options": "Options for {{name}}",
+      "rename": "Rename",
+      "delete": "Delete",
+      "deleteFileConfirm": "The file “{{name}}” will be deleted.",
+      "deleteDirConfirm": "The folder “{{name}}” will be deleted with everything in it.",
+      "empty": "The folder is empty.",
+      "problem": {
+        "empty": "Type a name.",
+        "separator": "The name can't contain “/” or “\\”.",
+        "invalidPath": "Use a relative path, separated by “/”, without “..” or empty parts.",
+        "exists": "A file or folder with that name already exists."
+      }
+    },
+    "editor": {
+      "tabs": "Open files",
+      "close": "Close {{name}}",
+      "unsaved": "unsaved",
+      "empty": "Open a file from the explorer to edit it.",
+      "binary": "This file can't be edited here: it is binary or larger than 1 MB.",
+      "loadError": "“{{name}}” couldn't be opened.",
+      "saveError": "“{{name}}” couldn't be saved. It will be retried as you keep typing or with Ctrl+S.",
+      "conflict": "“{{name}}” has changed on disk and you have unsaved changes. Which version do you want?",
+      "keepMine": "Keep mine",
+      "loadDisk": "Load from disk",
+      "missing": "“{{name}}” no longer exists on disk. What you see isn't saved yet.",
+      "saveAgain": "Save again",
+      "closeFile": "Close"
+    }
   }
 }

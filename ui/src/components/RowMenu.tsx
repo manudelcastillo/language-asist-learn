@@ -22,7 +22,7 @@ interface Props {
  * encima de la página (posición fija, así no lo recorta el índice ni mueve
  * las filas) y se cierra con Escape o al pulsar fuera.
  */
-export default function SectionMenu({ label, children }: Props) {
+export default function RowMenu({ label, children }: Props) {
   const [open, setOpen] = useState(false)
   const { refs, floatingStyles, context } = useFloating({
     open,

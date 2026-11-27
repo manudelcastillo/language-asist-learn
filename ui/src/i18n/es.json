@@ -411,6 +411,66 @@
     }
   },
   "exercise": {
-    "title": "Ejercicio"
+    "title": "Ejercicio",
+    "heading": "Ejercicio {{position}} · {{title}}",
+    "notFound": "Ejercicio no encontrado",
+    "backToPlan": "Volver al plan",
+    "backHome": "Volver a Inicio",
+    "goal": "Objetivo",
+    "failedNote": "Motivo: {{note}}",
+    "prepare": "Preparar ejercicio",
+    "retry": "Reintentar",
+    "prepareIntro": "La IA escribirá el enunciado, el código de partida y los tests, y se preparará su entorno en Docker.",
+    "prepareCancelled": "Preparación cancelada. Puedes volver a prepararlo cuando quieras.",
+    "stage": {
+      "starting": "Preparando el ejercicio…",
+      "generating": "Generando el ejercicio…",
+      "pullingImage": "Descargando la imagen…",
+      "pullingImagePercent": "Descargando la imagen… {{percent}} %",
+      "installing": "Instalando dependencias…",
+      "verifying": "Verificando que funciona…",
+      "repairing": "Corrigiendo el ejercicio…",
+      "running": "Ejecutando…"
+    },
+    "panel": {
+      "label": "Información del ejercicio",
+      "statement": "Enunciado"
+    },
+    "files": {
+      "label": "Archivos",
+      "refresh": "Actualizar",
+      "newFile": "Nuevo archivo",
+      "newFolder": "Nueva carpeta",
+      "newFileName": "Nombre del archivo nuevo",
+      "newFolderName": "Nombre de la carpeta nueva",
+      "renameLabel": "Nuevo nombre de {{name}}",
+      "options": "Opciones de {{name}}",
+      "rename": "Renombrar",
+      "delete": "Borrar",
+      "deleteFileConfirm": "Se borra el archivo «{{name}}».",
+      "deleteDirConfirm": "Se borra la carpeta «{{name}}» con todo su contenido.",
+      "empty": "La carpeta está vacía.",
+      "problem": {
+        "empty": "Escribe un nombre.",
+        "separator": "El nombre no puede llevar «/» ni «\\».",
+        "invalidPath": "Usa una ruta relativa, separada por «/», sin «..» ni partes vacías.",
+        "exists": "Ya existe un archivo o carpeta con ese nombre."
+      }
+    },
+    "editor": {
+      "tabs": "Archivos abiertos",
+      "close": "Cerrar {{name}}",
+      "unsaved": "sin guardar",
+      "empty": "Abre un archivo del explorador para editarlo.",
+      "binary": "Este archivo no se puede editar aquí: es binario o pasa de 1 MB.",
+      "loadError": "No se ha podido abrir «{{name}}».",
+      "saveError": "No se ha podido guardar «{{name}}». Se volverá a intentar al seguir escribiendo o con Ctrl+S.",
+      "conflict": "«{{name}}» ha cambiado en disco y tienes cambios sin guardar. ¿Qué versión quieres?",
+      "keepMine": "Conservar los míos",
+      "loadDisk": "Cargar los del disco",
+      "missing": "«{{name}}» ya no existe en disco. Lo que ves aún no está guardado.",
+      "saveAgain": "Guardar de nuevo",
+      "closeFile": "Cerrar"
+    }
   }
 }
