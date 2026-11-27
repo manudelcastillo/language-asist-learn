@@ -54,7 +54,6 @@ struct AppInner {
     /// Planes con una regeneración esperando a la IA.
     regenerations: Regenerations,
     /// Motor de contenedores (Docker, o un doble en los tests).
-    #[allow(dead_code)] // lo usan los casos de uso de ejercicios (siguientes tareas)
     runtime: Arc<dyn ContainerRuntime>,
     /// `None` si el sistema no da una carpeta de datos: las operaciones de
     /// ejercicios fallan entonces (nunca se cae a una carpeta temporal).
@@ -124,13 +123,11 @@ impl App {
         }
     }
 
-    #[allow(dead_code)]
     pub(crate) fn runtime(&self) -> &Arc<dyn ContainerRuntime> {
         &self.inner.runtime
     }
 
     /// Las rutas de datos; `Error::Io` si el sistema no dio carpeta de datos.
-    #[allow(dead_code)]
     pub(crate) fn paths(&self) -> Result<&AppPaths> {
         self.inner.paths.as_ref().ok_or_else(no_data_dir)
     }
@@ -501,6 +498,51 @@ impl App {
         )
     }
 
+    /// Prepara el ejercicio en una operación `Prepare` en segundo plano y
+    /// devuelve su id: la IA construye el ejercicio, se valida, se instalan
+    /// sus dependencias en Docker y se verifica que la solución pasa los tests
+    /// ocultos y el código de partida no (con hasta dos correcciones). Solo
+    /// entonces se crea la carpeta del ejercicio con el enunciado y el código
+    /// de partida y queda `Ready`. Si se agotan las correcciones queda
+    /// `Failed` con una nota; si falla de otro modo o se cancela, no cambia
+    /// y no queda nada de lo creado.
+    ///
+    /// Los fallos previos salen aquí sin crear la operación: sin carpeta de
+    /// datos (`Io`), ejercicio inexistente, ya preparado (`InvalidInput`),
+    /// sin modelo o key, o Docker no disponible (`DockerUnavailable`).
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub async fn start_exercise(&self, exercise_id: Uuid) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job = learn::prepare_exercise(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            self.runtime().as_ref(),
+            self.paths()?,
+            exercise_id,
+        )
+        .await?;
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(
+            OperationKind::Prepare,
+            target,
+            move |id, cancel| async move {
+                let inner = &app.inner;
+                learn::run_prepare(
+                    &inner.store,
+                    &inner.operations,
+                    app.runtime().as_ref(),
+                    id,
+                    &cancel,
+                    job,
+                )
+                .await
+            },
+        )
+    }
+
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
     /// secciones. Devuelve el id de la operación. Con una regeneración del
@@ -610,6 +652,24 @@ mod tests {
                 .contains("no se pudo determinar la carpeta de datos de la app"),
             "{err}"
         );
+    }
+
+    #[tokio::test]
+    async fn start_exercise_without_data_dir_fails_before_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("app.db")).unwrap();
+        let runtime = Arc::new(crate::runner::FakeRuntime::new());
+        let app = App::build(
+            store,
+            Arc::new(MemorySecretStore::default()),
+            Arc::new(NullSink),
+            runtime.clone(),
+            None,
+        );
+        let err = app.start_exercise(Uuid::new_v4()).await.unwrap_err();
+        assert!(matches!(err, Error::Io(_)), "{err:?}");
+        assert!(app.operations().is_empty());
+        assert!(runtime.calls().is_empty());
     }
 
     #[tokio::test]

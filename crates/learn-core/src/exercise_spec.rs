@@ -63,7 +63,7 @@ pub const MAX_PATH_BYTES: usize = 300;
 /// Primeros componentes que no se admiten: los editores y herramientas del
 /// equipo del usuario pueden ejecutarlos o fiarse de ellos al abrir la
 /// carpeta del ejercicio.
-const TOOLING_ROOTS: [&str; 6] = [
+pub(crate) const TOOLING_ROOTS: [&str; 6] = [
     ".git",
     ".vscode",
     ".idea",

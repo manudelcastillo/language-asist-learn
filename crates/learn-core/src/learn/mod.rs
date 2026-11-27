@@ -3,8 +3,9 @@
 //! La fachada [`crate::App`] solo reparte sus piezas a estas funciones.
 //!
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
-//! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio) y
-//! [`section`] (contenido de una sección).
+//! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
+//! [`section`] (contenido de una sección) y [`exercises`] (propuesta y
+//! preparación de ejercicios).
 
 mod detect;
 mod exercises;
@@ -28,7 +29,7 @@ use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
-pub(crate) use exercises::propose_exercises;
+pub(crate) use exercises::{prepare_exercise, propose_exercises, run_prepare};
 pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,

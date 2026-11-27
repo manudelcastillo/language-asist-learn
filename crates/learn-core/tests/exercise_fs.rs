@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use learn_core::Error;
 use learn_core::exercise_fs::{
     BACKUP_PREFIX, ExerciseFiles, FileSpec, FsError, MAX_EDIT_BYTES, MAX_RUN_BYTES, MAX_RUN_FILES,
-    NodeKind, RunFile, SOLUTION_DIR, create_unique_dir, exercise_dir, slug,
+    NodeKind, RunFile, SOLUTION_DIR, StagedExercise, create_unique_dir, exercise_dir, slug,
 };
 use tempfile::TempDir;
 
@@ -1043,4 +1043,120 @@ fn leftover_temp_files_are_hidden() {
         .collect();
     assert_eq!(tree, vec!["src", "a.txt"]);
     assert_eq!(paths(&f.files.run_files().unwrap()), vec!["a.txt"]);
+}
+
+// ------------------------------------------- preparación en la carpeta interna
+
+fn stage(internal: &Path) -> learn_core::Result<StagedExercise> {
+    StagedExercise::write(
+        internal.to_path_buf(),
+        "# Enunciado\n",
+        &[
+            spec("src/main.js", "// tu código\n"),
+            spec("package.json", "{}\n"),
+        ],
+        &[spec("test/main.test.js", "test();\n")],
+        &[spec("src/main.js", "// solución\n")],
+    )
+}
+
+#[test]
+fn staged_exercise_writes_only_the_internal_layout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let internal = tmp.path().join("datos/exercises/x");
+    let staged = stage(&internal).unwrap();
+    assert_eq!(
+        fs::read_to_string(internal.join("statement.md")).unwrap(),
+        "# Enunciado\n"
+    );
+    assert_eq!(
+        fs::read_to_string(internal.join("starter/src/main.js")).unwrap(),
+        "// tu código\n"
+    );
+    assert_eq!(
+        fs::read_to_string(internal.join("tests/test/main.test.js")).unwrap(),
+        "test();\n"
+    );
+    assert_eq!(
+        fs::read_to_string(internal.join("solution/src/main.js")).unwrap(),
+        "// solución\n"
+    );
+    let mut top: Vec<String> = fs::read_dir(&internal)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    top.sort();
+    assert_eq!(top, ["solution", "starter", "statement.md", "tests"]);
+
+    // Las mismas instantáneas que da `ExerciseFiles` del mismo ejercicio.
+    let f = initialised();
+    assert_eq!(
+        staged.verify_files(false).unwrap(),
+        f.files.verify_files(false).unwrap()
+    );
+    assert_eq!(
+        staged.verify_files(true).unwrap(),
+        f.files.verify_files(true).unwrap()
+    );
+}
+
+#[test]
+fn staged_exercise_validates_before_writing_and_needs_an_empty_dir() {
+    let tmp = tempfile::tempdir().unwrap();
+    let internal = tmp.path().join("x");
+    for bad in ["../fuera.txt", "_solucion/a", "a//b"] {
+        let err = StagedExercise::write(
+            internal.clone(),
+            "# E\n",
+            &[spec("ok.txt", "x")],
+            &[spec(bad, "x")],
+            &[],
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{bad}: {err:?}");
+        assert!(!internal.exists(), "{bad}");
+        assert!(!tmp.path().join("fuera.txt").exists());
+    }
+    put(&internal, "viejo.txt", "x");
+    let err = stage(&internal).unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert!(!internal.join("starter").exists());
+}
+
+#[test]
+fn init_workspace_writes_statement_and_starter_only() {
+    let f = fixture();
+    stage(&f.internal).unwrap();
+    f.files
+        .init_workspace(
+            "# Enunciado\n",
+            &[
+                spec("src/main.js", "// tu código\n"),
+                spec("README.md", "pisado"),
+            ],
+        )
+        .unwrap();
+    let mut names: Vec<String> = f
+        .files
+        .run_files()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["README.md", "src/main.js"]);
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("README.md")).unwrap(),
+        "# Enunciado\n"
+    );
+    // Una carpeta con contenido no se toca.
+    let err = f
+        .files
+        .init_workspace("# Otro\n", &[spec("src/main.js", "pisado")])
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("src/main.js")).unwrap(),
+        "// tu código\n"
+    );
 }

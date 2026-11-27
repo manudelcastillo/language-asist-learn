@@ -763,36 +763,29 @@ impl ExerciseFiles {
         tests: &[FileSpec],
         solution: &[FileSpec],
     ) -> Result<()> {
+        validate_internal(starter, tests, solution)?;
+        self.init_workspace(statement, starter)?;
+        write_internal(&self.internal, statement, starter, tests, solution)
+    }
+
+    /// Solo la parte de la carpeta de trabajo de [`Self::init`]: `README.md`
+    /// con el enunciado y los archivos de partida, en una carpeta vacía. Es
+    /// el último paso de preparar un ejercicio cuya carpeta interna ya se
+    /// escribió y verificó ([`StagedExercise`]).
+    pub fn init_workspace(&self, statement: &str, starter: &[FileSpec]) -> Result<()> {
         let user_starter: Vec<&FileSpec> = starter.iter().filter(|f| f.path != README).collect();
         validate_layout(user_starter.iter().map(|f| f.path.as_str()).chain([README]))?;
-        for list in [starter, tests, solution] {
-            validate_layout(list.iter().map(|f| f.path.as_str()))?;
-        }
+        validate_layout(starter.iter().map(|f| f.path.as_str()))?;
         if fs::read_dir(&self.workspace)?.next().is_some() {
             return Err(Error::InvalidInput(format!(
                 "la carpeta del ejercicio no está vacía: {}",
                 self.workspace.display()
             )));
         }
-
         for file in user_starter {
             write_spec(&self.workspace, &file.path, file.content.as_bytes())?;
         }
-        write_spec(&self.workspace, README, statement.as_bytes())?;
-
-        write_spec(&self.internal, STATEMENT_FILE, statement.as_bytes())?;
-        for (dir, list) in [
-            (STARTER_DIR, starter),
-            (TESTS_DIR, tests),
-            (SOLUTION_INTERNAL_DIR, solution),
-        ] {
-            let root = self.internal.join(dir);
-            fs::create_dir_all(&root)?;
-            for file in list {
-                write_spec(&root, &file.path, file.content.as_bytes())?;
-            }
-        }
-        Ok(())
+        write_spec(&self.workspace, README, statement.as_bytes())
     }
 
     /// El árbol de la carpeta de trabajo, en orden de recorrido (carpetas
@@ -901,13 +894,7 @@ impl ExerciseFiles {
     /// partida, la solución encima si `with_solution`, y los tests encima de
     /// todo (con la misma regla de choques que [`Self::check_files`]).
     pub fn verify_files(&self, with_solution: bool) -> Result<Vec<RunFile>> {
-        let mut files = self.internal_files(STARTER_DIR)?;
-        if with_solution {
-            overlay(&mut files, self.internal_files(SOLUTION_INTERNAL_DIR)?);
-        }
-        overlay(&mut files, self.internal_files(TESTS_DIR)?);
-        self.limits.check_all(&files)?;
-        Ok(into_run_files(files))
+        verify_snapshot(&self.internal, self.limits, with_solution)
     }
 
     /// "Restablecer archivos": mueve todo lo de la carpeta de trabajo salvo
@@ -1000,6 +987,104 @@ impl ExerciseFiles {
             Err(e) => Err(e.into()),
         }
     }
+}
+
+// ------------------------------------------------------ StagedExercise
+
+/// La carpeta interna de un ejercicio que aún no tiene carpeta de trabajo:
+/// al prepararlo se escribe y se verifica aquí, y la carpeta del usuario
+/// solo se crea cuando la verificación pasa.
+#[derive(Debug)]
+pub struct StagedExercise {
+    internal: PathBuf,
+    limits: RunLimits,
+}
+
+impl StagedExercise {
+    /// Escribe en `internal` (que se crea si falta y debe estar vacía)
+    /// `statement.md`, `starter/`, `tests/` y `solution/`, con las mismas
+    /// reglas que [`ExerciseFiles::init`]: todas las rutas se validan antes
+    /// de crear o escribir nada.
+    pub fn write(
+        internal: PathBuf,
+        statement: &str,
+        starter: &[FileSpec],
+        tests: &[FileSpec],
+        solution: &[FileSpec],
+    ) -> Result<StagedExercise> {
+        validate_internal(starter, tests, solution)?;
+        fs::create_dir_all(&internal)?;
+        if fs::read_dir(&internal)?.next().is_some() {
+            return Err(Error::InvalidInput(format!(
+                "la carpeta interna del ejercicio no está vacía: {}",
+                internal.display()
+            )));
+        }
+        write_internal(&internal, statement, starter, tests, solution)?;
+        Ok(StagedExercise {
+            internal,
+            limits: RunLimits::DEFAULT,
+        })
+    }
+
+    /// Como [`ExerciseFiles::verify_files`].
+    pub fn verify_files(&self, with_solution: bool) -> Result<Vec<RunFile>> {
+        verify_snapshot(&self.internal, self.limits, with_solution)
+    }
+}
+
+/// Valida las tres listas de la carpeta interna.
+fn validate_internal(
+    starter: &[FileSpec],
+    tests: &[FileSpec],
+    solution: &[FileSpec],
+) -> Result<()> {
+    for list in [starter, tests, solution] {
+        validate_layout(list.iter().map(|f| f.path.as_str()))?;
+    }
+    Ok(())
+}
+
+/// Escribe `statement.md`, `starter/`, `tests/` y `solution/` bajo
+/// `internal`. Las rutas ya se validaron.
+fn write_internal(
+    internal: &Path,
+    statement: &str,
+    starter: &[FileSpec],
+    tests: &[FileSpec],
+    solution: &[FileSpec],
+) -> Result<()> {
+    write_spec(internal, STATEMENT_FILE, statement.as_bytes())?;
+    for (dir, list) in [
+        (STARTER_DIR, starter),
+        (TESTS_DIR, tests),
+        (SOLUTION_INTERNAL_DIR, solution),
+    ] {
+        let root = internal.join(dir);
+        fs::create_dir_all(&root)?;
+        for file in list {
+            write_spec(&root, &file.path, file.content.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+/// Los archivos para verificar un ejercicio desde su carpeta interna: el
+/// código de partida, la solución encima si `with_solution`, y los tests
+/// encima de todo.
+fn verify_snapshot(
+    internal: &Path,
+    limits: RunLimits,
+    with_solution: bool,
+) -> Result<Vec<RunFile>> {
+    let files_of = |dir: &str| files_under(&internal.join(dir), false, limits);
+    let mut files = files_of(STARTER_DIR)?;
+    if with_solution {
+        overlay(&mut files, files_of(SOLUTION_INTERNAL_DIR)?);
+    }
+    overlay(&mut files, files_of(TESTS_DIR)?);
+    limits.check_all(&files)?;
+    Ok(into_run_files(files))
 }
 
 /// Escribe un archivo confinado bajo `root`, con la ruta en el error.

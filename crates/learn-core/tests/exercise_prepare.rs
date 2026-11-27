@@ -1,0 +1,908 @@
+//! Preparar y verificar un ejercicio: la IA lo construye, la app valida la
+//! especificación, instala en Docker (aquí un `FakeRuntime`), comprueba que
+//! la solución pasa los tests y el código de partida no, corrige hasta dos
+//! veces y escribe los archivos en la carpeta del usuario.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use common::TestApp;
+use learn_core::Error;
+use learn_core::exercises::{
+    Exercise, ExerciseKind, ExerciseRepo, ExerciseStatus, OutlineDraft, PreparedExercise,
+};
+use learn_core::learnings::{LearningRepo, SectionDraft};
+use learn_core::ops::{AppEvent, Operation, OperationStage, OperationStatus};
+use learn_core::runner::{
+    BuildEnv, DockerStatus, FakeCall, RunOutput, RunRequest, RunnerError, Scripted,
+};
+use learn_core::settings::{AiSettings, AppSettings, ProviderKind, UiLanguage};
+use learn_core::store::Store;
+use serde_json::{Value, json};
+use uuid::Uuid;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const STATEMENT: &str = "# Suma\n\nImplementa `add`.\n";
+const STARTER: &str = "def add(a, b):\n    pass\n";
+const SOLUTION: &str = "def add(a, b):\n    return a + b  # SECRETO-SOLUCION\n";
+const TEST: &str = "import add  # SECRETO-TEST\n";
+const INSTALL: &str = "pip install -r requirements.txt";
+const TEST_COMMAND: &str = "python -m unittest";
+
+struct Harness {
+    t: TestApp,
+    server: MockServer,
+    _repo_dir: tempfile::TempDir,
+    repo_id: Uuid,
+    learning_id: Uuid,
+    section_id: Uuid,
+    exercise: Exercise,
+}
+
+impl Harness {
+    fn store(&self) -> Store {
+        Store::open(&self.t.paths.db_path).unwrap()
+    }
+
+    fn workspace_root(&self) -> PathBuf {
+        self.t.dir.path().join("ejercicios")
+    }
+
+    /// La carpeta que debería recibir el ejercicio.
+    fn expected_dir(&self) -> PathBuf {
+        self.workspace_root()
+            .join("rust")
+            .join("01-traits")
+            .join("01-suma-de-dos-numeros")
+    }
+
+    fn internal_dir(&self) -> PathBuf {
+        self.t.paths.exercise_data_dir(self.exercise.id)
+    }
+
+    fn exercise(&self) -> Exercise {
+        ExerciseRepo::get(&self.store(), self.exercise.id).unwrap()
+    }
+
+    async fn requests(&self) -> Vec<Value> {
+        self.server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect()
+    }
+
+    /// Lanza la preparación y espera a que termine.
+    async fn prepare(&self) -> Operation {
+        let id = self.t.app.start_exercise(self.exercise.id).await.unwrap();
+        finished(&self.t, id).await
+    }
+
+    /// Las fases por las que pasó la operación, sin repetir seguidas.
+    fn stages(&self, op: Uuid) -> Vec<OperationStage> {
+        let mut out: Vec<OperationStage> = Vec::new();
+        for event in self.t.sink.events() {
+            if let AppEvent::Operation(o) = event
+                && o.id == op
+                && let Some(stage) = o.stage
+                && out.last() != Some(&stage)
+            {
+                out.push(stage);
+            }
+        }
+        out
+    }
+
+    fn usage_rows(&self) -> Vec<(String, Option<String>, Option<String>, i64)> {
+        self.store()
+            .with_conn(|c| {
+                let mut stmt = c.prepare(
+                    "SELECT operation, learning_id, repo_id, input_tokens FROM ai_usage ORDER BY rowid",
+                )?;
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                    .collect()
+            })
+            .unwrap()
+    }
+
+    fn tag(&self) -> String {
+        format!("lal-exercise-{}", self.exercise.id)
+    }
+
+    fn builds(&self) -> Vec<BuildEnv> {
+        self.t
+            .runtime
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                FakeCall::BuildEnv(b) => Some(b),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn runs(&self) -> Vec<RunRequest> {
+        self.t
+            .runtime
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                FakeCall::Run(r) => Some(r),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn removed_images(&self) -> Vec<String> {
+        self.t
+            .runtime
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                FakeCall::RemoveImage(tag) => Some(tag),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Ninguna carpeta de ejercicio bajo la carpeta de trabajo.
+    fn assert_no_user_folder(&self) {
+        let root = self.workspace_root();
+        let files: Vec<_> = walk(&root);
+        assert!(files.is_empty(), "{files:?}");
+    }
+}
+
+/// Todos los archivos bajo `root` (vacío si no existe).
+fn walk(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return out;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(walk(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
+async fn finished(t: &TestApp, id: Uuid) -> Operation {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(op) = t.app.operations().into_iter().find(|o| o.id == id)
+                && op.status != OperationStatus::Running
+            {
+                return op;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("la operación no terminó")
+}
+
+async fn harness() -> Harness {
+    let t = common::test_app();
+    let server = MockServer::start().await;
+    t.app
+        .set_api_key(ProviderKind::Anthropic, "sk-ant-test".into())
+        .unwrap();
+    t.app
+        .save_settings(AppSettings {
+            ui_language: UiLanguage::En,
+            content_language: Some(UiLanguage::En),
+            ai: AiSettings {
+                anthropic_base_url: server.uri(),
+                ..AiSettings::default()
+            },
+            workspace_dir: Some(t.dir.path().join("ejercicios").to_string_lossy().into()),
+        })
+        .unwrap();
+    let repo_dir = tempfile::tempdir().unwrap();
+    let repo = t
+        .app
+        .add_repo(repo_dir.path().to_string_lossy().into_owned())
+        .unwrap();
+    let store = Store::open(&t.paths.db_path).unwrap();
+    let drafts = [
+        SectionDraft {
+            title: "Traits".into(),
+            goal: "Comportamiento compartido".into(),
+            concepts: vec!["traits".into()],
+        },
+        SectionDraft {
+            title: "Genéricos".into(),
+            goal: "g".into(),
+            concepts: vec![],
+        },
+    ];
+    let learning = LearningRepo::create(
+        &store,
+        "Rust",
+        None,
+        Some(repo.id),
+        UiLanguage::Es,
+        Some("NOTAS-REPO"),
+        &drafts,
+    )
+    .unwrap();
+    let section_id = LearningRepo::detail(&store, learning.id).unwrap().sections[0].id;
+    LearningRepo::set_section_content(&store, section_id, "MARCADOR-CONTENIDO").unwrap();
+    let exercise = ExerciseRepo::add_outlines(
+        &store,
+        learning.id,
+        Some(section_id),
+        vec![OutlineDraft {
+            title: "Suma de dos números".into(),
+            goal: "MARCADOR-META".into(),
+            difficulty: learn_core::exercises::Difficulty::Easy,
+        }],
+    )
+    .unwrap()
+    .remove(0);
+    Harness {
+        t,
+        server,
+        _repo_dir: repo_dir,
+        repo_id: repo.id,
+        learning_id: learning.id,
+        section_id,
+        exercise,
+    }
+}
+
+fn spec() -> Value {
+    json!({
+        "statement": STATEMENT,
+        "kind": "tested",
+        "reviewOnlyReason": null,
+        "image": "python:3.13",
+        "workdir": null,
+        "installCommand": INSTALL,
+        "testCommand": TEST_COMMAND,
+        "runCommand": "python add.py",
+        "timeoutSeconds": 30,
+        "starterFiles": [
+            {"path": "add.py", "content": STARTER},
+            {"path": "requirements.txt", "content": "pytest==8.3.4\n"}
+        ],
+        "testFiles": [{"path": "test_add.py", "content": TEST}],
+        "solutionFiles": [{"path": "add.py", "content": SOLUTION}]
+    })
+}
+
+fn turn(body: &Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "content": [{"type": "text", "text": body.to_string()}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 100, "output_tokens": 10},
+    }))
+}
+
+fn text_turn(text: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 100, "output_tokens": 10},
+    }))
+}
+
+async fn script(server: &MockServer, turns: Vec<ResponseTemplate>) {
+    for turn in turns {
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(turn)
+            .up_to_n_times(1)
+            .mount(server)
+            .await;
+    }
+}
+
+fn exit(code: i64, output: &str) -> Scripted<Result<RunOutput, RunnerError>> {
+    Scripted::Return(Ok(RunOutput {
+        exit_code: Some(code),
+        output: output.into(),
+        duration_ms: 5,
+        timed_out: false,
+    }))
+}
+
+fn timed_out(output: &str) -> Scripted<Result<RunOutput, RunnerError>> {
+    Scripted::Return(Ok(RunOutput {
+        exit_code: None,
+        output: output.into(),
+        duration_ms: 30_000,
+        timed_out: true,
+    }))
+}
+
+/// Verificación correcta: la solución pasa y el código de partida no.
+fn verification_passes(h: &Harness) {
+    h.t.runtime.push_run(exit(0, "OK"));
+    h.t.runtime.push_run(exit(1, "FAILED (failures=1)"));
+}
+
+fn contents(files: &[learn_core::runner::RunFile]) -> String {
+    files
+        .iter()
+        .map(|f| format!("{}\n{}\n", f.path, String::from_utf8_lossy(&f.bytes)))
+        .collect()
+}
+
+fn assert_ready(h: &Harness, op: &Operation) {
+    assert_eq!(op.status, OperationStatus::Done, "{:?}", op.error);
+    let exercise = h.exercise();
+    assert_eq!(exercise.status, ExerciseStatus::Ready);
+}
+
+// ------------------------------------------------------------------- tests
+
+#[tokio::test(flavor = "multi_thread")]
+async fn prepare_happy_path() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(
+        h.stages(op.id),
+        [
+            OperationStage::Generating,
+            OperationStage::PullingImage,
+            OperationStage::Installing,
+            OperationStage::Verifying,
+        ]
+    );
+
+    let exercise = h.exercise();
+    assert!(exercise.env_ready);
+    assert_eq!(exercise.kind, Some(ExerciseKind::Tested));
+    assert_eq!(exercise.statement.as_deref(), Some(STATEMENT));
+    assert!(exercise.can_run);
+    assert_eq!(exercise.note, None);
+    let env = ExerciseRepo::env(&h.store(), exercise.id).unwrap();
+    assert_eq!(env.image, "python:3.13");
+    assert_eq!(env.workdir, "/work");
+    assert_eq!(env.test_command.as_deref(), Some(TEST_COMMAND));
+    assert_eq!(env.timeout_seconds, 30);
+
+    // La carpeta del usuario: enunciado y código de partida, nada más.
+    let folder = PathBuf::from(exercise.workspace_path.unwrap());
+    assert_eq!(folder, h.expected_dir().canonicalize().unwrap());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("README.md")).unwrap(),
+        STATEMENT
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("add.py")).unwrap(),
+        STARTER
+    );
+    let mut names: Vec<String> = walk(&folder)
+        .iter()
+        .map(|p| {
+            p.strip_prefix(&folder)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    assert_eq!(names, ["README.md", "add.py", "requirements.txt"]);
+    for file in walk(&folder) {
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("SECRETO"), "{file:?}");
+    }
+    // Tests y solución solo en la carpeta interna.
+    let internal = h.internal_dir();
+    assert_eq!(
+        std::fs::read_to_string(internal.join("tests/test_add.py")).unwrap(),
+        TEST
+    );
+    assert_eq!(
+        std::fs::read_to_string(internal.join("solution/add.py")).unwrap(),
+        SOLUTION
+    );
+
+    // Docker: estado, imagen base, entorno con red y dos ejecuciones.
+    let calls = h.t.runtime.calls();
+    assert_eq!(calls[0], FakeCall::Status);
+    assert_eq!(calls[1], FakeCall::EnsureImage("python:3.13".into()));
+    let builds = h.builds();
+    assert_eq!(builds.len(), 1);
+    let build = &builds[0];
+    assert_eq!(build.base_image, "python:3.13");
+    assert_eq!(build.tag, h.tag());
+    assert_eq!(build.workdir, "/work");
+    assert_eq!(build.install_command.as_deref(), Some(INSTALL));
+    assert_eq!(build.timeout, Duration::from_secs(600));
+    // R1: la imagen lleva los tests y el código de partida, nunca la solución.
+    let built = contents(&build.files);
+    assert!(built.contains("SECRETO-TEST"), "{built}");
+    assert!(built.contains(STARTER), "{built}");
+    assert!(!built.contains("SECRETO-SOLUCION"), "{built}");
+
+    let runs = h.runs();
+    assert_eq!(runs.len(), 2);
+    for run in &runs {
+        assert_eq!(run.image, h.tag());
+        assert_eq!(run.command, TEST_COMMAND);
+        assert_eq!(run.workdir, "/work");
+        assert_eq!(run.timeout, Duration::from_secs(30));
+    }
+    let with = contents(&runs[0].files);
+    assert!(with.contains("SECRETO-SOLUCION") && with.contains("SECRETO-TEST"));
+    let without = contents(&runs[1].files);
+    assert!(without.contains(STARTER) && without.contains("SECRETO-TEST"));
+    assert!(!without.contains("SECRETO-SOLUCION"));
+    assert!(h.removed_images().is_empty());
+
+    // La petición: plan, sección, notas, idioma del plan y reglas.
+    let requests = h.requests().await;
+    assert_eq!(requests.len(), 1);
+    let sent = requests[0].to_string();
+    for needle in [
+        "Suma de dos números",
+        "MARCADOR-META",
+        "MARCADOR-CONTENIDO",
+        "NOTAS-REPO",
+        "Traits",
+        "Rust",
+        "Spanish",
+        "eclipse-temurin",
+        "/work",
+        "untrusted",
+        "_solucion",
+    ] {
+        assert!(sent.contains(needle), "{needle}: {sent}");
+    }
+    assert!(!sent.contains("{{"), "{sent}");
+    assert!(requests[0]["output_config"].is_object());
+
+    let rows = h.usage_rows();
+    assert_eq!(
+        rows,
+        [(
+            "exercise".to_owned(),
+            Some(h.learning_id.to_string()),
+            Some(h.repo_id.to_string()),
+            100
+        )]
+    );
+    assert_eq!(op.usage.input_tokens, 100);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn review_only_skips_docker() {
+    let h = harness().await;
+    let mut review = spec();
+    review["kind"] = json!("reviewOnly");
+    review["reviewOnlyReason"] = json!("Necesita un navegador real");
+    review["image"] = Value::Null;
+    review["testFiles"] = json!([]);
+    review["solutionFiles"] = json!([]);
+    script(&h.server, vec![turn(&review)]).await;
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(h.stages(op.id), [OperationStage::Generating]);
+    assert_eq!(h.t.runtime.calls(), [FakeCall::Status]);
+    let exercise = h.exercise();
+    assert_eq!(exercise.kind, Some(ExerciseKind::ReviewOnly));
+    assert!(!exercise.env_ready);
+    assert_eq!(exercise.note.as_deref(), Some("Necesita un navegador real"));
+    let folder = PathBuf::from(exercise.workspace_path.unwrap());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("README.md")).unwrap(),
+        STATEMENT
+    );
+    assert!(matches!(
+        ExerciseRepo::env(&h.store(), exercise.id),
+        Err(Error::InvalidInput(_))
+    ));
+    assert_eq!(h.usage_rows().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invalid_spec_is_repaired_without_running_anything() {
+    let h = harness().await;
+    let mut evil = spec();
+    evil["image"] = json!("evil/img:1");
+    script(&h.server, vec![turn(&evil), turn(&spec())]).await;
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    // Nada de la especificación mala llegó a Docker.
+    let calls = h.t.runtime.calls();
+    assert!(
+        !calls
+            .iter()
+            .any(|c| matches!(c, FakeCall::EnsureImage(i) if i.contains("evil"))),
+        "{calls:?}"
+    );
+    assert_eq!(h.builds().len(), 1);
+    assert_eq!(h.builds()[0].base_image, "python:3.13");
+    assert_eq!(
+        h.stages(op.id),
+        [
+            OperationStage::Generating,
+            OperationStage::Repairing,
+            OperationStage::PullingImage,
+            OperationStage::Installing,
+            OperationStage::Verifying,
+        ]
+    );
+
+    let requests = h.requests().await;
+    assert_eq!(requests.len(), 2);
+    let repair = requests[1].to_string();
+    assert!(repair.contains("is not allowed"), "{repair}");
+    assert!(repair.contains("evil/img:1"), "{repair}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_install_triggers_repair_with_output() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    let long_noise = "ruido\n".repeat(4_000);
+    h.t.runtime.push_build_env(Scripted::Return(Ok(RunOutput {
+        exit_code: Some(2),
+        output: format!(
+            "PRINCIPIO-CORTADO\n{long_noise}ERROR: no matching distribution SALIDA-INSTALACION"
+        ),
+        duration_ms: 10,
+        timed_out: false,
+    })));
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(h.builds().len(), 2);
+
+    let requests = h.requests().await;
+    assert_eq!(requests.len(), 2);
+    let first = &requests[0]["messages"];
+    let messages = requests[1]["messages"].as_array().unwrap();
+    // Una sola conversación: la tarea, la especificación anterior como
+    // respuesta del modelo y lo que falló.
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[0], first[0]);
+    assert_eq!(messages[1]["role"], "assistant");
+    let previous: Value = serde_json::from_str(messages[1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(previous["installCommand"], INSTALL);
+    assert_eq!(previous["testFiles"][0]["path"], "test_add.py");
+    assert_eq!(messages[2]["role"], "user");
+    let failure = messages[2]["content"].as_str().unwrap();
+    for needle in [
+        INSTALL,
+        "SALIDA-INSTALACION",
+        "Exit code: 2",
+        "untrusted",
+        "<command-output>",
+    ] {
+        assert!(failure.contains(needle), "{needle}: {failure}");
+    }
+    // Solo los últimos 8 KB de salida.
+    assert!(!failure.contains("PRINCIPIO-CORTADO"), "{failure}");
+    assert!(failure.len() < 12 * 1024, "{}", failure.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn solution_failing_tests_triggers_repair() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    h.t.runtime
+        .push_run(exit(1, "AssertionError SOLUCION-FALLA"));
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    // Si la solución falla no hace falta probar el código de partida.
+    assert_eq!(h.runs().len(), 3);
+    let repair = h.requests().await[1].to_string();
+    assert!(repair.contains("SOLUCION-FALLA"), "{repair}");
+    assert!(repair.contains(TEST_COMMAND), "{repair}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn starter_passing_tests_triggers_repair() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    h.t.runtime.push_run(exit(0, "OK"));
+    h.t.runtime.push_run(exit(0, "OK PARTIDA-PASA"));
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(h.runs().len(), 4);
+    let repair = h.requests().await[1].to_string();
+    assert!(repair.contains("PARTIDA-PASA"), "{repair}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn starter_timeout_counts_as_failure() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    h.t.runtime.push_run(exit(0, "OK"));
+    h.t.runtime.push_run(timed_out("colgado PARTIDA-COLGADA"));
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let repair = h.requests().await[1].to_string();
+    assert!(repair.contains("PARTIDA-COLGADA"), "{repair}");
+    assert!(repair.contains("timed out"), "{repair}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gives_up_after_two_repairs() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec()), turn(&spec())]).await;
+    for _ in 0..3 {
+        h.t.runtime.push_run(exit(1, "la solución falla"));
+    }
+
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    let error = op.error.unwrap();
+    assert_eq!(error.kind, "ai.invalidResponse");
+    let exercise = h.exercise();
+    assert_eq!(exercise.status, ExerciseStatus::Failed);
+    let note = exercise.note.unwrap();
+    assert!(note.contains("la solución no pasa los tests"), "{note}");
+    assert!(error.message.contains(&note), "{}", error.message);
+    assert_eq!(exercise.workspace_path, None);
+    assert!(!exercise.env_ready);
+
+    assert_eq!(h.requests().await.len(), 3);
+    assert_eq!(h.builds().len(), 3);
+    assert!(h.removed_images().contains(&h.tag()));
+    assert!(!h.t.runtime.has_image(&h.tag()));
+    h.assert_no_user_folder();
+    assert!(!h.internal_dir().exists());
+    let rows = h.usage_rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].0, "exercise");
+    assert_eq!(rows[0].3, 300);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gives_up_note_names_the_last_failed_step() {
+    let h = harness().await;
+    let mut evil = spec();
+    evil["image"] = json!("evil/img:1");
+    script(&h.server, vec![turn(&spec()), turn(&spec()), turn(&evil)]).await;
+    h.t.runtime.push_run(exit(1, "falla"));
+    h.t.runtime.push_run(exit(1, "falla"));
+
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    let note = h.exercise().note.unwrap();
+    assert!(note.contains("validación"), "{note}");
+    // La imagen de un intento anterior se borra aunque el último no llegara
+    // a Docker.
+    assert!(h.removed_images().contains(&h.tag()));
+    h.assert_no_user_folder();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn docker_not_ready_fails_before_registering() {
+    let h = harness().await;
+    h.t.runtime.set_status(DockerStatus::NotRunning);
+    let err = h.t.app.start_exercise(h.exercise.id).await.unwrap_err();
+    assert_eq!(err.kind(), "dockerUnavailable", "{err:?}");
+    assert!(h.t.app.operations().is_empty());
+    assert!(h.requests().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_model_or_exercise_fails_before_registering() {
+    let h = harness().await;
+    let err = h.t.app.start_exercise(Uuid::new_v4()).await.unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+    h.t.app.delete_api_key(ProviderKind::Anthropic).unwrap();
+    let err = h.t.app.start_exercise(h.exercise.id).await.unwrap_err();
+    assert!(matches!(err, Error::MissingApiKey { .. }), "{err:?}");
+    assert!(h.t.app.operations().is_empty());
+}
+
+fn prepared(path: &str) -> PreparedExercise {
+    PreparedExercise {
+        kind: ExerciseKind::ReviewOnly,
+        note: None,
+        statement: "x".into(),
+        env: None,
+        workspace_path: path.into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn already_ready_is_rejected() {
+    let h = harness().await;
+    ExerciseRepo::set_prepared(&h.store(), h.exercise.id, &prepared("/tmp/x")).unwrap();
+    let err = h.t.app.start_exercise(h.exercise.id).await.unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    ExerciseRepo::set_status(&h.store(), h.exercise.id, ExerciseStatus::Passed).unwrap();
+    let err = h.t.app.start_exercise(h.exercise.id).await.unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert!(h.t.app.operations().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_exercise_can_be_prepared_again() {
+    let h = harness().await;
+    ExerciseRepo::set_failed(&h.store(), h.exercise.id, "falló antes").unwrap();
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    assert_eq!(h.exercise().note, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_during_verification_cleans_up() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    h.t.runtime.push_run(Scripted::BlockUntilCancelled);
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !h
+            .runs()
+            .iter()
+            .any(|r| contents(&r.files).contains("SECRETO-SOLUCION"))
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // R2: la carpeta del usuario no existe hasta que la verificación pasa.
+    h.assert_no_user_folder();
+    assert!(h.internal_dir().exists());
+
+    h.t.app.cancel_operation(id).unwrap();
+    let op = finished(&h.t, id).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(h.removed_images().contains(&h.tag()));
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    h.assert_no_user_folder();
+    assert!(!h.internal_dir().exists());
+    // El uso gastado se registra aunque se cancele.
+    assert_eq!(h.usage_rows().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn existing_folder_is_never_reused() {
+    let h = harness().await;
+    let taken = h.expected_dir();
+    std::fs::create_dir_all(&taken).unwrap();
+    std::fs::write(taken.join("mio.txt"), "trabajo del usuario").unwrap();
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let folder = PathBuf::from(h.exercise().workspace_path.unwrap());
+    assert!(
+        folder
+            .to_string_lossy()
+            .ends_with("01-suma-de-dos-numeros-2"),
+        "{folder:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(taken.join("mio.txt")).unwrap(),
+        "trabajo del usuario"
+    );
+    assert!(!taken.join("README.md").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_prepare_while_running_is_rejected() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    h.t.runtime.push_run(Scripted::BlockUntilCancelled);
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    let err = h.t.app.start_exercise(h.exercise.id).await.unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    h.t.app.cancel_operation(id).unwrap();
+    assert_eq!(finished(&h.t, id).await.status, OperationStatus::Cancelled);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn repair_usage_is_summed() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    h.t.runtime.push_run(exit(1, "falla"));
+    verification_passes(&h);
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let rows = h.usage_rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].0, "exercise");
+    assert_eq!(rows[0].3, 200);
+    assert_eq!(op.usage.input_tokens, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn docker_fault_does_not_consume_a_repair() {
+    let h = harness().await;
+    ExerciseRepo::set_failed(&h.store(), h.exercise.id, "nota previa").unwrap();
+    script(&h.server, vec![turn(&spec()), turn(&spec())]).await;
+    h.t.runtime
+        .push_build_env(Scripted::Return(Err(RunnerError::Docker("se cayó".into()))));
+
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.error.unwrap().kind, "docker");
+    assert_eq!(h.requests().await.len(), 1);
+    let exercise = h.exercise();
+    assert_eq!(exercise.status, ExerciseStatus::Failed);
+    assert_eq!(exercise.note.as_deref(), Some("nota previa"));
+    h.assert_no_user_folder();
+    assert!(!h.internal_dir().exists());
+    assert!(h.removed_images().contains(&h.tag()));
+    assert_eq!(h.usage_rows().len(), 1);
+
+    // Una descarga que falla tampoco gasta una corrección.
+    h.t.runtime
+        .push_ensure_image(Scripted::Return(Err(RunnerError::Docker("sin red".into()))));
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(h.requests().await.len(), 2);
+    assert_eq!(h.exercise().note.as_deref(), Some("nota previa"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unusable_ai_answer_is_not_a_repair() {
+    let h = harness().await;
+    let mut evil = spec();
+    evil["image"] = json!("evil/img:1");
+    script(
+        &h.server,
+        vec![turn(&evil), text_turn("no es json"), text_turn("tampoco")],
+    )
+    .await;
+
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.error.unwrap().kind, "ai.invalidResponse");
+    // La especificación mala, la corrección y el reintento de JSON; ninguna
+    // corrección más.
+    assert_eq!(h.requests().await.len(), 3);
+    assert_eq!(h.exercise().status, ExerciseStatus::Outlined);
+    assert!(h.t.runtime.calls().iter().all(|c| *c == FakeCall::Status));
+    h.assert_no_user_folder();
+    let rows = h.usage_rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].3, 300);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exercise_without_section_uses_the_no_section_folder() {
+    let h = harness().await;
+    LearningRepo::remove_section(&h.store(), h.section_id).unwrap();
+    assert_eq!(h.exercise().section_id, None);
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let op = h.prepare().await;
+    assert_ready(&h, &op);
+    let folder = PathBuf::from(h.exercise().workspace_path.unwrap());
+    let expected = h
+        .workspace_root()
+        .join("rust")
+        .join("00-sin-seccion")
+        .join("01-suma-de-dos-numeros")
+        .canonicalize()
+        .unwrap();
+    assert_eq!(folder, expected);
+}

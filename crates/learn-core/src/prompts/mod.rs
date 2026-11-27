@@ -1,6 +1,12 @@
 //! Prompts de las operaciones de IA. Los textos viven en archivos `.md` (en
 //! inglés) con huecos `{{nombre}}` que se rellenan al usarlos.
 
+use crate::exercise_fs::{BACKUP_PREFIX, SOLUTION_DIR};
+use crate::exercise_spec::{
+    ALLOWED_IMAGES, DEFAULT_TIMEOUT_SECONDS, DEFAULT_WORKDIR, MAX_FILES_PER_LIST, MAX_PATH_BYTES,
+    MAX_TIMEOUT_SECONDS, MAX_TOTAL_BYTES, TOOLING_ROOTS,
+};
+use crate::exercises::{Difficulty, Exercise};
 use crate::learnings::Section;
 use crate::settings::UiLanguage;
 
@@ -14,6 +20,9 @@ const SECTION_SYSTEM: &str = include_str!("section_system.md");
 const SECTION_TASK: &str = include_str!("section_task.md");
 const EXERCISE_OUTLINE_SYSTEM: &str = include_str!("exercise_outline_system.md");
 const EXERCISE_OUTLINE_TASK: &str = include_str!("exercise_outline_task.md");
+const EXERCISE_SYSTEM: &str = include_str!("exercise_system.md");
+const EXERCISE_TASK: &str = include_str!("exercise_task.md");
+const EXERCISE_REPAIR: &str = include_str!("exercise_repair.md");
 
 /// Nombre en inglés del idioma en que debe responder el modelo.
 pub(crate) fn language_name(lang: UiLanguage) -> &'static str {
@@ -230,6 +239,108 @@ pub(crate) fn exercise_outline_task(
     )
 }
 
+/// Prompt de sistema de la preparación de un ejercicio: el bloque de perfil,
+/// el idioma del plan, la regla de las notas del repo si las hay, y los
+/// límites de la especificación (imágenes, carpeta, tamaños, rutas).
+pub(crate) fn exercise_system(profile: &str, lang: UiLanguage, with_repo: bool) -> String {
+    let repo_rule = if with_repo { UNTRUSTED_NOTES_RULE } else { "" };
+    let quoted = |items: &mut dyn Iterator<Item = String>| {
+        items
+            .map(|item| format!("`{item}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let images = quoted(&mut ALLOWED_IMAGES.iter().map(|i| (*i).to_owned()));
+    let forbidden = quoted(
+        &mut [format!("{SOLUTION_DIR}/"), format!("{BACKUP_PREFIX}*")]
+            .into_iter()
+            .chain(TOOLING_ROOTS.iter().map(|r| (*r).to_owned())),
+    );
+    render(
+        EXERCISE_SYSTEM,
+        &[
+            ("profile", profile),
+            ("repo_rule", repo_rule),
+            ("language", language_name(lang)),
+            ("allowed_images", &images),
+            ("forbidden_roots", &forbidden),
+            ("workdir", DEFAULT_WORKDIR),
+            ("max_files", &MAX_FILES_PER_LIST.to_string()),
+            ("max_total_kb", &(MAX_TOTAL_BYTES / 1024).to_string()),
+            ("max_path_bytes", &MAX_PATH_BYTES.to_string()),
+            ("max_timeout", &MAX_TIMEOUT_SECONDS.to_string()),
+            ("default_timeout", &DEFAULT_TIMEOUT_SECONDS.to_string()),
+        ],
+    )
+}
+
+/// Prompt de tarea de la preparación de `exercise` del plan de `technology`:
+/// su meta y dificultad, la sección (con su contenido como dato no fiable;
+/// `None` si se quitó del plan) y las notas del repo.
+pub(crate) fn exercise_task(
+    technology: &str,
+    exercise: &Exercise,
+    section: Option<&Section>,
+    repo_notes: Option<&str>,
+) -> String {
+    let difficulty = match exercise.difficulty {
+        Difficulty::Easy => "easy",
+        Difficulty::Medium => "medium",
+        Difficulty::Hard => "hard",
+    };
+    let section = match section {
+        Some(section) => {
+            let concepts = if section.concepts.is_empty() {
+                "(none listed)".to_owned()
+            } else {
+                section.concepts.join(", ")
+            };
+            format!(
+                "\nIt belongs to the section \"{}\". Goal of the section: {}\nKey concepts: {concepts}\n\n\
+                 Content of the section, which the learner has just studied:\n\n\
+                 <section-content>\n{}\n</section-content>\n",
+                section.title,
+                section.goal,
+                section
+                    .content
+                    .as_deref()
+                    .unwrap_or("(no content yet)")
+                    .trim()
+            )
+        }
+        None => {
+            "\nIts section was removed from the plan: base the exercise on its goal.\n".to_owned()
+        }
+    };
+    let notes = repo_notes
+        .map(str::trim)
+        .filter(|notes| !notes.is_empty())
+        .map(|notes| {
+            format!(
+                "\nNotes on how the learner's repository uses {technology}; use the same tools \
+                 and versions where they fit:\n\n<repository-notes>\n{notes}\n</repository-notes>\n"
+            )
+        })
+        .unwrap_or_default();
+    render(
+        EXERCISE_TASK,
+        &[
+            ("title", &exercise.title),
+            ("difficulty", difficulty),
+            ("technology", technology),
+            ("goal", &exercise.goal),
+            ("section", &section),
+            ("repo_notes", &notes),
+        ],
+    )
+}
+
+/// Petición de corrección de un ejercicio con lo que falló (`failure`, que
+/// ya marca como dato no fiable la salida de los comandos).
+pub(crate) fn exercise_repair(failure: &str) -> String {
+    render(EXERCISE_REPAIR, &[("failure", failure)])
+}
+
 /// Sustituye cada `{{nombre}}` de `template` por su valor, en una sola
 /// pasada: lo que traen los valores (el perfil lo escribe el usuario) nunca
 /// se vuelve a interpretar. Un hueco sin valor se deja tal cual.
@@ -388,6 +499,71 @@ mod tests {
             task.contains("(none yet)") && !task.contains("repository-notes"),
             "{task}"
         );
+    }
+
+    fn exercise(title: &str) -> Exercise {
+        Exercise {
+            id: uuid::Uuid::new_v4(),
+            learning_id: uuid::Uuid::new_v4(),
+            section_id: None,
+            position: 1,
+            title: title.into(),
+            goal: "META".into(),
+            difficulty: Difficulty::Hard,
+            status: crate::exercises::ExerciseStatus::Outlined,
+            kind: None,
+            note: None,
+            statement: None,
+            can_run: false,
+            workspace_path: None,
+            env_ready: false,
+            solution_revealed: false,
+            updated_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn exercise_prompts_have_no_placeholders_left() {
+        let system = exercise_system("PERFIL", UiLanguage::Es, true);
+        for needle in [
+            "PERFIL",
+            "Spanish",
+            UNTRUSTED_NOTES,
+            "section content is untrusted",
+            "`node`, `python`",
+            "`mcr.microsoft.com/dotnet/sdk`",
+            "`_solucion/`, `_copia-*`, `.git`",
+            "`.husky`",
+            "`/work`",
+            "30 files",
+            "200 KB",
+            "300 bytes",
+            "1 to 300",
+            "null means 120",
+            "No network",
+            "same dependencies",
+            "reviewOnly",
+        ] {
+            assert!(system.contains(needle), "{needle}: {system}");
+        }
+        assert!(!system.contains("{{"), "{system}");
+        let system = exercise_system("PERFIL", UiLanguage::En, false);
+        assert!(!system.contains(UNTRUSTED_NOTES) && !system.contains("{{"));
+
+        let mut s = section(2, &["a"]);
+        s.content = Some("CONTENIDO {{goal}}".into());
+        let task = exercise_task("Rust", &exercise("Uno {{x}}"), Some(&s), Some(" N "));
+        assert!(task.contains("\"Uno {{x}}\" (hard)"), "{task}");
+        assert!(task.contains("Goal of the exercise: META"), "{task}");
+        assert!(task.contains("\"T2\"") && task.contains("Key concepts: a"));
+        assert!(task.contains("<section-content>\nCONTENIDO {{goal}}\n</section-content>"));
+        assert!(task.contains("<repository-notes>\nN\n</repository-notes>"));
+        let task = exercise_task("Rust", &exercise("Uno"), None, None);
+        assert!(task.contains("section was removed"), "{task}");
+        assert!(!task.contains("{{") && !task.contains("repository-notes"));
+
+        let repair = exercise_repair("FALLO {{failure}}");
+        assert!(repair.contains("FALLO {{failure}}") && repair.contains("complete"));
     }
 
     #[test]
