@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useRef,
   type ReactNode,
 } from 'react'
 import { useApi } from './api/ApiContext'
@@ -177,6 +178,33 @@ export function useOperation(match: OperationMatch): Operation | undefined {
     if (matches(op, match)) return op
   }
   return undefined
+}
+
+/**
+ * Llama a `onDone` una sola vez cuando `operation` pasa de `running` a
+ * `done` mientras el componente está montado. Una operación que ya había
+ * terminado al montar (el usuario vuelve a la página) no avisa: cuenta la
+ * transición, no el estado.
+ */
+export function useOperationDone(
+  operation: Operation | undefined,
+  onDone: (operation: Operation) => void,
+): void {
+  const latest = useRef(onDone)
+  const seen = useRef<Pick<Operation, 'id' | 'status'> | null>(null)
+
+  useEffect(() => {
+    latest.current = onDone
+  })
+
+  useEffect(() => {
+    if (!operation) return
+    const previous = seen.current
+    seen.current = { id: operation.id, status: operation.status }
+    if (previous?.id === operation.id && previous.status === 'running' && operation.status === 'done') {
+      latest.current(operation)
+    }
+  }, [operation])
 }
 
 /**

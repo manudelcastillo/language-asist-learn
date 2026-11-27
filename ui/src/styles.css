@@ -790,6 +790,140 @@ a.button--primary:hover {
   background: transparent;
 }
 
-.permission-panel .field {
+.exclusions-editor__add .field {
   flex: 1 1 12rem;
+}
+
+/* --- Confirmación en la página --- */
+
+/* Acción destructiva: <button class="button--danger"> */
+.button--danger,
+.panel button.button--danger {
+  background: var(--color-error);
+  border-color: var(--color-error);
+  color: var(--color-surface);
+}
+
+.button--danger:hover:not(:disabled) {
+  border-color: var(--color-error);
+  filter: brightness(1.1);
+}
+
+/* Aviso de "¿seguro?" con Confirmar y Cancelar, en lugar del botón que lo abrió */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius);
+  background: var(--color-error-bg);
+}
+
+.confirm__message {
+  margin: 0;
+}
+
+/* --- Página del repo --- */
+
+.repo-page > p:first-of-type {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.repo-page > .panel {
+  margin-top: var(--space-6);
+}
+
+.repo-page > .panel :is(.operation-progress, .error-message, .warning-message) {
+  margin-top: var(--space-4);
+}
+
+.tech-list {
+  margin-top: var(--space-4);
+}
+
+.tech-list__group + .tech-list__group {
+  margin-top: var(--space-6);
+}
+
+.tech-list__group h3 {
+  font-size: 1rem;
+  margin-top: 0;
+}
+
+.tech-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tech-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.tech-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.tech-row__name {
+  font-weight: 600;
+}
+
+.tech-row__kind {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.tech-row :is(.tech-row__reason, .tech-row__question, .chip-list) {
+  margin: 0;
+}
+
+.tech-row__question {
+  font-style: italic;
+}
+
+.keyword-form {
+  margin-top: var(--space-6);
+}
+
+.keyword-form .field {
+  flex: 1 1 12rem;
+}
+
+.keyword-form .language-row {
+  margin-bottom: 0;
+}
+
+/* Registro de archivos leídos */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reads-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.reads-table :is(th, td) {
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.reads-table td code {
+  overflow-wrap: anywhere;
 }

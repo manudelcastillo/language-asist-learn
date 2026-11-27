@@ -184,9 +184,67 @@
     "detectionFailed": "No se pudo iniciar la exploración"
   },
   "repo": {
-    "title": "Repositorio"
+    "notFound": "Repo no encontrado",
+    "backHome": "Volver a Inicio",
+    "detection": {
+      "redetect": "Volver a detectar",
+      "toolsUnsupported": "Sin herramientas la IA no puede detectar las tecnologías de este repo, pero puedes añadir palabras clave a mano aquí debajo."
+    },
+    "keyword": {
+      "label": "Palabra clave",
+      "placeholder": "tokio",
+      "add": "Añadir palabra clave",
+      "added": "Palabra clave añadida"
+    },
+    "tech": {
+      "title": "Qué puedes aprender",
+      "empty": "Aún no hay tecnologías. Lanza la detección o añade una palabra clave.",
+      "learnable": "Tecnologías",
+      "doubts": "Dudas",
+      "discarded": "Descartadas ({{count}})",
+      "kinds": {
+        "language": "Lenguaje",
+        "framework": "Framework",
+        "tool": "Herramienta",
+        "concept": "Concepto",
+        "internal": "Propio del repo"
+      },
+      "evidence": "Evidencia",
+      "learn": "Aprender",
+      "viewPlan": "Ver plan",
+      "discard": "Descartar",
+      "yes": "Sí",
+      "no": "No",
+      "recover": "Recuperar",
+      "generating": "Generando el plan… Puede tardar unos segundos."
+    },
+    "reads": {
+      "title": "Archivos leídos ({{count}})",
+      "empty": "La IA aún no ha leído ningún archivo de este repo.",
+      "path": "Ruta",
+      "operation": "Operación",
+      "date": "Fecha"
+    },
+    "permission": {
+      "title": "Permiso",
+      "grantedAt": "Permiso de lectura dado el {{date}}.",
+      "saveExclusions": "Guardar exclusiones",
+      "saved": "Exclusiones guardadas",
+      "revoke": "Revocar permiso",
+      "revokeConfirm": "La IA dejará de leer este repo y se cancelarán sus operaciones en curso.",
+      "revoked": "Permiso retirado"
+    },
+    "remove": {
+      "button": "Quitar repo",
+      "confirm": "Se quitan el repo, sus tecnologías y el registro de archivos leídos. Tus planes se conservan.",
+      "done": "Repo quitado"
+    }
   },
   "learning": {
     "title": "Plan de aprendizaje"
+  },
+  "confirm": {
+    "confirm": "Confirmar",
+    "cancel": "Cancelar"
   }
 }

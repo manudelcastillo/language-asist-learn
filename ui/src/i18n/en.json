@@ -184,9 +184,67 @@
     "detectionFailed": "Could not start the exploration"
   },
   "repo": {
-    "title": "Repository"
+    "notFound": "Repo not found",
+    "backHome": "Back to Home",
+    "detection": {
+      "redetect": "Detect again",
+      "toolsUnsupported": "Without tools the AI cannot detect this repo's technologies, but you can add keywords by hand below."
+    },
+    "keyword": {
+      "label": "Keyword",
+      "placeholder": "tokio",
+      "add": "Add keyword",
+      "added": "Keyword added"
+    },
+    "tech": {
+      "title": "What you can learn",
+      "empty": "No technologies yet. Run the detection or add a keyword.",
+      "learnable": "Technologies",
+      "doubts": "Doubts",
+      "discarded": "Discarded ({{count}})",
+      "kinds": {
+        "language": "Language",
+        "framework": "Framework",
+        "tool": "Tool",
+        "concept": "Concept",
+        "internal": "Repo's own"
+      },
+      "evidence": "Evidence",
+      "learn": "Learn",
+      "viewPlan": "View plan",
+      "discard": "Discard",
+      "yes": "Yes",
+      "no": "No",
+      "recover": "Restore",
+      "generating": "Generating the plan… This can take a few seconds."
+    },
+    "reads": {
+      "title": "Files read ({{count}})",
+      "empty": "The AI has not read any file of this repo yet.",
+      "path": "Path",
+      "operation": "Operation",
+      "date": "Date"
+    },
+    "permission": {
+      "title": "Permission",
+      "grantedAt": "Read permission granted on {{date}}.",
+      "saveExclusions": "Save exclusions",
+      "saved": "Exclusions saved",
+      "revoke": "Revoke permission",
+      "revokeConfirm": "The AI will stop reading this repo and its running operations will be cancelled.",
+      "revoked": "Permission revoked"
+    },
+    "remove": {
+      "button": "Remove repo",
+      "confirm": "The repo, its technologies and the log of files read are removed. Your plans are kept.",
+      "done": "Repo removed"
+    }
   },
   "learning": {
     "title": "Learning plan"
+  },
+  "confirm": {
+    "confirm": "Confirm",
+    "cancel": "Cancel"
   }
 }

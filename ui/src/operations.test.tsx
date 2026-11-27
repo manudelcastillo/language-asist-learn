@@ -6,6 +6,7 @@ import type { Operation } from './api/types'
 import {
   OperationsProvider,
   useOperation,
+  useOperationDone,
   useOperations,
   useSectionStream,
   type OperationMatch,
@@ -191,5 +192,59 @@ describe('operaciones', () => {
   test('los hooks fuera del provider fallan con un mensaje claro', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => render(<Probe match={{ kind: 'detect' }} />)).toThrow(/OperationsProvider/)
+  })
+
+  describe('useOperationDone', () => {
+    function DoneProbe({ onDone }: { onDone: (op: Operation) => void }) {
+      useOperationDone(useOperation({ kind: 'detect', repoId: 'r1' }), onDone)
+      return null
+    }
+
+    function renderDone(client: FakeClient, onDone: (op: Operation) => void) {
+      return render(
+        <ApiProvider client={client}>
+          <OperationsProvider>
+            <DoneProbe onDone={onDone} />
+          </OperationsProvider>
+        </ApiProvider>,
+      )
+    }
+
+    test('avisa una sola vez cuando la operación pasa de running a done', () => {
+      const client = new FakeClient()
+      const onDone = vi.fn()
+      renderDone(client, onDone)
+      const op = makeOperation({ repoId: 'r1' })
+      emitOperation(client, op)
+      emitOperation(client, { ...op, progress: null })
+      expect(onDone).not.toHaveBeenCalled()
+      emitOperation(client, { ...op, status: 'done' })
+      emitOperation(client, { ...op, status: 'done' })
+      expect(onDone).toHaveBeenCalledTimes(1)
+      expect(onDone.mock.calls[0][0]).toMatchObject({ id: op.id, status: 'done' })
+    })
+
+    test('no avisa de una operación que ya había terminado al montar', async () => {
+      const client = new FakeClient()
+      const op = makeOperation({ repoId: 'r1', status: 'done' })
+      client.emit({ type: 'operation', ...op })
+      const onDone = vi.fn()
+      renderDone(client, onDone)
+      await act(() => client.listOperations().then(() => {}))
+      expect(onDone).not.toHaveBeenCalled()
+    })
+
+    test('no avisa si la operación falla o se cancela', () => {
+      const client = new FakeClient()
+      const onDone = vi.fn()
+      renderDone(client, onDone)
+      const failed = makeOperation({ repoId: 'r1' })
+      emitOperation(client, failed)
+      emitOperation(client, { ...failed, status: 'failed' })
+      const cancelled = makeOperation({ repoId: 'r1' })
+      emitOperation(client, cancelled)
+      emitOperation(client, { ...cancelled, status: 'cancelled' })
+      expect(onDone).not.toHaveBeenCalled()
+    })
   })
 })

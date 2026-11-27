@@ -6,6 +6,7 @@ import { useApi } from '../api/ApiContext'
 import type { Repo } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from './ErrorMessage'
+import ExclusionsEditor from './ExclusionsEditor'
 import { errorTitle } from './errorText'
 
 interface Props {
@@ -25,11 +26,10 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings } = useAppState()
-  const inputId = useId()
+  const titleId = useId()
   const [defaults, setDefaults] = useState<string[]>([])
   const [defaultsError, setDefaultsError] = useState<unknown>(null)
   const [exclusions, setExclusions] = useState(repo.exclusions)
-  const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -51,12 +51,6 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
   const { provider, model } = settings.ai
   const providerName = t(`aiSetup.providers.${provider}`)
   const modelName = model ?? t('permission.defaultModel')
-
-  function addExclusion() {
-    const pattern = draft.trim()
-    if (pattern !== '' && !exclusions.includes(pattern)) setExclusions([...exclusions, pattern])
-    setDraft('')
-  }
 
   const changed =
     exclusions.length !== repo.exclusions.length ||
@@ -86,8 +80,8 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
   }
 
   return (
-    <section className="panel permission-panel" aria-labelledby={`${inputId}-title`}>
-      <h2 id={`${inputId}-title`}>{t('permission.title')}</h2>
+    <section className="panel permission-panel" aria-labelledby={titleId}>
+      <h2 id={titleId}>{t('permission.title')}</h2>
       <p>
         {provider === 'ollama'
           ? t('permission.textLocal', { model: modelName })
@@ -109,43 +103,7 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
       </ul>
 
       <h3>{t('permission.userExclusions')}</h3>
-      <ul className="chip-list">
-        {exclusions.map((pattern) => (
-          <li key={pattern}>
-            <code>{pattern}</code>
-            <button
-              type="button"
-              className="chip-list__remove"
-              aria-label={t('permission.removeExclusion', { pattern })}
-              disabled={busy}
-              onClick={() => setExclusions(exclusions.filter((e) => e !== pattern))}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="language-row">
-        <div className="field">
-          <label htmlFor={inputId}>{t('permission.addExclusionLabel')}</label>
-          <input
-            id={inputId}
-            value={draft}
-            disabled={busy}
-            placeholder="docs/**"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addExclusion()
-              }
-            }}
-          />
-        </div>
-        <button type="button" disabled={busy} onClick={addExclusion}>
-          {t('permission.add')}
-        </button>
-      </div>
+      <ExclusionsEditor exclusions={exclusions} onChange={setExclusions} disabled={busy} />
 
       {error !== null && <ErrorMessage error={error} />}
       <div className="actions">
