@@ -85,13 +85,28 @@ describe('NewLearning', () => {
     expect(await screen.findByText('página del repo')).toBeTruthy()
   })
 
-  test('cancelar el panel lo oculta y deja el repo sin permiso', async () => {
+  test('cancelar el panel lo oculta y quita el repo recién añadido', async () => {
     const { client, user } = await renderNew({ pickedFolder: '/home/u/mi-repo' })
+    const remove = vi.spyOn(client, 'removeRepo')
     await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
     await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('button', { name: 'Permitir y explorar' })).toBeNull()
-    const [repo] = await client.listRepos()
-    expect(repo.permissionGrantedAt).toBeNull()
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(await client.listRepos()).toEqual([])
+  })
+
+  test('cancelar el panel de un repo que ya existía lo deja como estaba', async () => {
+    const client = new FakeClient({ pickedFolder: '/home/u/mi-repo' })
+    const existing = client.seedRepo({ path: '/home/u/mi-repo', name: 'mi-repo' })
+    const remove = vi.spyOn(client, 'removeRepo')
+    const { user } = await renderNew({}, client)
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('button', { name: 'Permitir y explorar' })).toBeNull()
+    expect(remove).not.toHaveBeenCalled()
+    const repos = await client.listRepos()
+    expect(repos.map((r) => r.id)).toEqual([existing.id])
+    expect(repos[0].permissionGrantedAt).toBeNull()
   })
 
   test('un repo con permiso previo navega directo', async () => {

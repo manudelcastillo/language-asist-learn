@@ -19,7 +19,8 @@ export default function NewLearning() {
   const [keywordError, setKeywordError] = useState<unknown>(null)
   const [picking, setPicking] = useState(false)
   const [repoError, setRepoError] = useState<unknown>(null)
-  const [pending, setPending] = useState<Repo | null>(null)
+  /** Repo esperando permiso; `added` si lo ha añadido esta misma elección. */
+  const [pending, setPending] = useState<{ repo: Repo; added: boolean } | null>(null)
 
   async function pickFolder() {
     setPicking(true)
@@ -27,17 +28,28 @@ export default function NewLearning() {
     try {
       const path = await api.pickFolder()
       if (path === null) return
+      // `addRepo` devuelve el repo existente si ya estaba: se mira antes para
+      // saber si cancelar debe quitarlo.
+      const known = new Set((await api.listRepos()).map((r) => r.id))
       const repo = await api.addRepo(path)
       if (repo.permissionGrantedAt !== null) {
         navigate(`/repos/${repo.id}`)
       } else {
-        setPending(repo)
+        setPending({ repo, added: !known.has(repo.id) })
       }
     } catch (e) {
       setRepoError(e)
     } finally {
       setPicking(false)
     }
+  }
+
+  /** Cancelar el permiso no deja en Inicio un repo sin permiso añadido aquí. */
+  function cancelPermission() {
+    if (pending?.added) {
+      api.removeRepo(pending.repo.id).catch((e: unknown) => setRepoError(e))
+    }
+    setPending(null)
   }
 
   async function createPlan(event: FormEvent) {
@@ -79,8 +91,8 @@ export default function NewLearning() {
 
       {pending && (
         <PermissionPanel
-          repo={pending}
-          onCancel={() => setPending(null)}
+          repo={pending.repo}
+          onCancel={cancelPermission}
           onGranted={(repo) => navigate(`/repos/${repo.id}`)}
         />
       )}
