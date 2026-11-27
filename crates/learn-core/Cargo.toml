@@ -10,8 +10,11 @@ name = "learn_core"
 directories = "6.0.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 rusqlite_migration = "2.9.0"
-serde = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sys-locale = "0.3.2"
 thiserror = "2"
+time = { version = "0.3.55", features = ["formatting"] }
 
 [dev-dependencies]
 serde_json = "1"

@@ -1,3 +1,4 @@
+use crate::settings::ProviderKind;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 #[derive(Debug, thiserror::Error)]
@@ -12,6 +13,8 @@ pub enum Error {
     InvalidInput(String),
     #[error("almacén de secretos no disponible: {0}")]
     SecretStoreUnavailable(String),
+    #[error("falta la API key de {}", provider.id())]
+    MissingApiKey { provider: ProviderKind },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -43,6 +46,7 @@ impl Error {
             Error::NotFound(_) => "notFound",
             Error::InvalidInput(_) => "invalidInput",
             Error::SecretStoreUnavailable(_) => "secretStoreUnavailable",
+            Error::MissingApiKey { .. } => "missingApiKey",
         };
         kind.to_owned()
     }
