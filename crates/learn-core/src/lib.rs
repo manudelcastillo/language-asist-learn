@@ -3,6 +3,7 @@ mod app;
 mod error;
 pub mod explore;
 mod lenient;
+pub mod ops;
 pub mod paths;
 pub mod profile;
 pub mod repo_fs;

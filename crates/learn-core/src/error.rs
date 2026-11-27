@@ -1,4 +1,5 @@
 use crate::ai::AiError;
+use crate::explore::ExploreError;
 use crate::settings::ProviderKind;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
@@ -18,6 +19,11 @@ pub enum Error {
     MissingApiKey { provider: ProviderKind },
     #[error(transparent)]
     Ai(#[from] AiError),
+    #[error("operación cancelada")]
+    Cancelled,
+    /// Fallo inesperado del propio núcleo (p. ej. una tarea que entró en pánico).
+    #[error("error interno: {0}")]
+    Internal(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -40,9 +46,22 @@ impl From<std::io::Error> for Error {
     }
 }
 
+impl From<ExploreError> for Error {
+    fn from(e: ExploreError) -> Self {
+        match e {
+            ExploreError::Cancelled => Error::Cancelled,
+            ExploreError::ToolsUnsupported => Error::Ai(AiError::ToolsUnsupported),
+            ExploreError::NoResult => Error::Ai(AiError::InvalidResponse(
+                "la exploración terminó sin resultado".into(),
+            )),
+            ExploreError::Ai(e) => Error::Ai(e),
+        }
+    }
+}
+
 impl Error {
     /// Identificador estable del tipo de error para la UI (camelCase).
-    fn kind(&self) -> String {
+    pub fn kind(&self) -> String {
         let kind = match self {
             Error::Db(_) => "db",
             Error::Io(_) => "io",
@@ -50,6 +69,8 @@ impl Error {
             Error::InvalidInput(_) => "invalidInput",
             Error::SecretStoreUnavailable(_) => "secretStoreUnavailable",
             Error::MissingApiKey { .. } => "missingApiKey",
+            Error::Cancelled => "cancelled",
+            Error::Internal(_) => "internal",
             Error::Ai(ai) => return format!("ai.{}", ai.kind()),
         };
         kind.to_owned()
@@ -111,6 +132,46 @@ mod tests {
         for (ai, kind) in cases {
             assert_eq!(serde_json::to_value(Error::from(ai)).unwrap()["kind"], kind);
         }
+    }
+
+    #[test]
+    fn cancelled_kind_and_message() {
+        let value = serde_json::to_value(Error::Cancelled).unwrap();
+        assert_eq!(
+            value,
+            json!({"kind": "cancelled", "message": "operación cancelada"})
+        );
+    }
+
+    #[test]
+    fn internal_kind() {
+        let value = serde_json::to_value(Error::Internal("x".into())).unwrap();
+        assert_eq!(
+            value,
+            json!({"kind": "internal", "message": "error interno: x"})
+        );
+    }
+
+    #[test]
+    fn explore_errors_map_to_errors() {
+        assert!(matches!(
+            Error::from(ExploreError::Cancelled),
+            Error::Cancelled
+        ));
+        assert!(matches!(
+            Error::from(ExploreError::ToolsUnsupported),
+            Error::Ai(AiError::ToolsUnsupported)
+        ));
+        match Error::from(ExploreError::NoResult) {
+            Error::Ai(AiError::InvalidResponse(msg)) => {
+                assert_eq!(msg, "la exploración terminó sin resultado")
+            }
+            other => panic!("inesperado: {other:?}"),
+        }
+        assert!(matches!(
+            Error::from(ExploreError::Ai(AiError::Timeout)),
+            Error::Ai(AiError::Timeout)
+        ));
     }
 
     #[test]
