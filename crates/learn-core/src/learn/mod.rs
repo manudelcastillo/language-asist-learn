@@ -4,12 +4,13 @@
 //!
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
 //! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
-//! [`section`] (contenido de una sección) y [`exercises`] (propuesta y
-//! preparación de ejercicios).
+//! [`section`] (contenido de una sección), [`exercises`] (propuesta de
+//! ejercicios) y [`prepare`] (preparación de un ejercicio).
 
 mod detect;
 mod exercises;
 mod plan;
+mod prepare;
 mod section;
 
 use std::future::Future;
@@ -29,11 +30,12 @@ use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
-pub(crate) use exercises::{prepare_exercise, propose_exercises, run_prepare};
+pub(crate) use exercises::propose_exercises;
 pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,
 };
+pub(crate) use prepare::{prepare_exercise, run_prepare};
 pub(crate) use section::{prepare_section, run_section};
 
 /// Lo que se usa en el bloque de perfil si el usuario aún no tiene perfil.
