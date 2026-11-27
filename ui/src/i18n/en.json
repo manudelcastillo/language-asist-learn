@@ -188,7 +188,8 @@
     "backHome": "Back to Home",
     "detection": {
       "redetect": "Detect again",
-      "toolsUnsupported": "Without tools the AI cannot detect this repo's technologies, but you can add keywords by hand below."
+      "toolsUnsupported": "The chosen model does not support tools, so it cannot detect this repo's technologies. Pick another model in Settings or, if you prefer, add keywords by hand below.",
+      "noPermission": "Exploration is off: the repo is not explored until you grant read permission, and plans you create now will not use the repo's code."
     },
     "keyword": {
       "label": "Keyword",

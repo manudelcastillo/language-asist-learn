@@ -188,7 +188,8 @@
     "backHome": "Volver a Inicio",
     "detection": {
       "redetect": "Volver a detectar",
-      "toolsUnsupported": "Sin herramientas la IA no puede detectar las tecnologías de este repo, pero puedes añadir palabras clave a mano aquí debajo."
+      "toolsUnsupported": "El modelo elegido no admite herramientas, así que no puede detectar las tecnologías de este repo. Elige otro modelo en Ajustes o, si lo prefieres, puedes añadir palabras clave a mano aquí debajo.",
+      "noPermission": "La exploración está desactivada: no se explora el repo hasta que des permiso de lectura, y los planes que crees ahora no usarán el código del repo."
     },
     "keyword": {
       "label": "Palabra clave",

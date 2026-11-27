@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -67,9 +67,11 @@ export default function RepoPage() {
     }
   }, [api, repoId])
 
-  const update = useCallback((change: (data: RepoData) => RepoData) => {
+  // Solo cambia los datos si siguen siendo del repo que pidió el cambio: una
+  // respuesta tardía de otro repo se descarta.
+  const update = useCallback((forRepoId: string, change: (data: RepoData) => RepoData) => {
     setLoaded((current) =>
-      current?.load.status === 'ready'
+      current?.repoId === forRepoId && current.load.status === 'ready'
         ? { ...current, load: { status: 'ready', data: change(current.load.data) } }
         : current,
     )
@@ -97,7 +99,7 @@ function LoadedRepo({
   update,
 }: {
   data: RepoData
-  update(change: (data: RepoData) => RepoData): void
+  update(repoId: string, change: (data: RepoData) => RepoData): void
 }) {
   const { t } = useTranslation()
   const api = useApi()
@@ -107,14 +109,28 @@ function LoadedRepo({
   const granted = repo.permissionGrantedAt !== null
   const detection = useOperation({ kind: 'detect', repoId: repo.id })
   const detecting = detection?.status === 'running'
+  // Sin herramientas no hay detección: el aviso propio sustituye al error genérico.
+  const toolsUnsupported =
+    detection?.status === 'failed' && detection.error?.kind === 'ai.toolsUnsupported'
+  const hasTechnologies = technologies.length > 0
+  // Sin permiso ni tecnologías solo queda dar permiso o añadir palabras clave.
+  const showTechnologies = granted || hasTechnologies
   const [starting, setStarting] = useState(false)
   const [detectError, setDetectError] = useState<unknown>(null)
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState<unknown>(null)
+  const mounted = useRef(true)
 
-  const setRepo = (next: Repo) => update((d) => ({ ...d, repo: next }))
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  const setRepo = (next: Repo) => update(repo.id, (d) => ({ ...d, repo: next }))
   const putTechnology = (tech: Technology) =>
-    update((d) => ({
+    update(repo.id, (d) => ({
       ...d,
       technologies: d.technologies.some((x) => x.id === tech.id)
         ? d.technologies.map((x) => (x.id === tech.id ? tech : x))
@@ -122,10 +138,13 @@ function LoadedRepo({
     }))
 
   useOperationDone(detection, () => {
-    Promise.all([api.listTechnologies(repo.id), api.repoReads(repo.id)]).then(
+    const repoId = repo.id
+    Promise.all([api.listTechnologies(repoId), api.repoReads(repoId)]).then(
       ([nextTechnologies, nextReads]) =>
-        update((d) => ({ ...d, technologies: nextTechnologies, reads: nextReads })),
-      (e: unknown) => setDetectError(e),
+        update(repoId, (d) => ({ ...d, technologies: nextTechnologies, reads: nextReads })),
+      (e: unknown) => {
+        if (mounted.current) setDetectError(e)
+      },
     )
   })
 
@@ -165,16 +184,28 @@ function LoadedRepo({
 
       <section className="panel" aria-labelledby={techTitleId}>
         <h2 id={techTitleId}>{t('repo.tech.title')}</h2>
-        <div className="actions">
-          <button
-            type="button"
-            disabled={!granted || detecting || starting}
-            onClick={() => void redetect()}
-          >
-            {t('repo.detection.redetect')}
-          </button>
-        </div>
-        {detection && (
+        {!granted && hasTechnologies && (
+          <p role="note" className="hint">
+            {t('repo.detection.noPermission')}
+          </p>
+        )}
+        {showTechnologies && (
+          <div className="actions">
+            <button
+              type="button"
+              disabled={!granted || detecting || starting}
+              onClick={() => void redetect()}
+            >
+              {t('repo.detection.redetect')}
+            </button>
+          </div>
+        )}
+        {toolsUnsupported && (
+          <p role="note" className="warning-message">
+            {t('repo.detection.toolsUnsupported')}
+          </p>
+        )}
+        {detection && !toolsUnsupported && (
           <OperationProgress
             operation={detection}
             onCancel={() => {
@@ -182,13 +213,10 @@ function LoadedRepo({
             }}
           />
         )}
-        {detection?.status === 'failed' && detection.error?.kind === 'ai.toolsUnsupported' && (
-          <p role="note" className="warning-message">
-            {t('repo.detection.toolsUnsupported')}
-          </p>
-        )}
         {detectError !== null && <ErrorMessage error={detectError} />}
-        <TechnologyList technologies={technologies} plans={plans} onChange={putTechnology} />
+        {showTechnologies && (
+          <TechnologyList technologies={technologies} plans={plans} onChange={putTechnology} />
+        )}
         <KeywordForm repoId={repo.id} onAdded={putTechnology} />
       </section>
 

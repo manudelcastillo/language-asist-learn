@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useParams } from 'react-router'
+import { MemoryRouter, Route, Routes, useNavigate, useParams } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, type TechnologySeed } from '../api/fakeClient'
@@ -74,21 +74,39 @@ describe('RepoPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('base de datos bloqueada')
   })
 
-  test('sin permiso muestra el panel de permiso y no la lista', async () => {
+  test('sin permiso ni tecnologías muestra solo el panel de permiso y el formulario de palabras clave', async () => {
     const { client, repo } = setup({ repo: { permissionGrantedAt: null } })
     await renderPage(client, repo.id)
     expect(await screen.findByRole('button', { name: 'Permitir y explorar' })).toBeTruthy()
+    expect(screen.getByLabelText('Palabra clave')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Volver a detectar' })).toBeNull()
+    expect(screen.queryByText(/Aún no hay tecnologías/)).toBeNull()
     expect(screen.queryByRole('region', { name: 'Tecnologías' })).toBeNull()
+    expect(screen.queryByRole('note')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Revocar permiso' })).toBeNull()
   })
 
-  test('"Volver a detectar" está deshabilitado sin permiso', async () => {
+  test('sin permiso y con tecnologías muestra el panel, la lista con "Aprender" y el aviso', async () => {
     const { client, repo } = setup({
       repo: { permissionGrantedAt: null },
       technologies: [{ name: 'React' }],
     })
     await renderPage(client, repo.id)
+    expect(screen.getByRole('button', { name: 'Permitir y explorar' })).toBeTruthy()
+    const group = screen.getByRole('region', { name: 'Tecnologías' })
+    const learn = within(group).getByRole('button', { name: 'Aprender' }) as HTMLButtonElement
+    expect(learn.disabled).toBe(false)
     expect(button('Volver a detectar').disabled).toBe(true)
+    const note = screen.getByRole('note')
+    expect(note.textContent).toContain('no se explora')
+    expect(note.textContent).toContain('no usarán el código')
+  })
+
+  test('con permiso no muestra el aviso de exploración desactivada', async () => {
+    const { client, repo } = setup({ technologies: [{ name: 'React' }] })
+    await renderPage(client, repo.id)
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(button('Volver a detectar').disabled).toBe(false)
   })
 
   test('dar permiso desde el panel lanza la detección y muestra su progreso', async () => {
@@ -160,8 +178,11 @@ describe('RepoPage', () => {
     await renderPage(client, repo.id)
     await screen.findByRole('progressbar')
     act(() => client.failOperation(opId, { kind: 'ai.toolsUnsupported', message: 'sin tools' }))
-    expect(await screen.findByText(/puedes añadir palabras clave a mano/i)).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('no admite herramientas')
+    const note = await screen.findByRole('note')
+    expect(note.textContent).toMatch(/puedes añadir palabras clave a mano/i)
+    expect(note.textContent).toContain('no admite herramientas')
+    // Solo el aviso: el error genérico diría lo mismo.
+    expect(screen.queryByRole('alert')).toBeNull()
 
     user.type(screen.getByLabelText('Palabra clave'), 'tokio')
     user.click(button('Añadir palabra clave'))
@@ -322,4 +343,53 @@ describe('RepoPage', () => {
     expect(await screen.findByText('página de inicio')).toBeTruthy()
     expect(spy).toHaveBeenCalledWith(repo.id)
   })
+
+  test('la recarga tras detectar en un repo no pisa otro repo abierto después', async () => {
+    const client = new FakeClient()
+    const a = client.seedRepo({ name: 'repo-a', permissionGrantedAt: GRANTED })
+    const b = client.seedRepo({ name: 'repo-b', permissionGrantedAt: GRANTED })
+    client.seedTechnologies(b.id, [{ name: 'Elixir' }])
+    const opId = await client.startDetection(a.id)
+    await renderWithApp(
+      <MemoryRouter initialEntries={[`/repos/${a.id}`]}>
+        <GoTo path={`/repos/${b.id}`} />
+        <Routes>
+          <Route path="/repos/:repoId" element={<RepoPage />} />
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    await screen.findByRole('progressbar')
+    // La recarga de A queda pendiente hasta que el test la suelta.
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const original = client.listTechnologies.bind(client)
+    vi.spyOn(client, 'listTechnologies').mockImplementation(async (repoId) => {
+      if (repoId === a.id) await gate
+      return original(repoId)
+    })
+    act(() => client.completeOperation(opId, { technologies: [{ name: 'Go' }] }))
+
+    user.click(button('Ir a B'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'repo-b' })).toBeTruthy()
+    await act(async () => {
+      release()
+      await gate
+    })
+    await act(() => client.listOperations().then(() => {}))
+    expect(screen.getByRole('heading', { level: 1, name: 'repo-b' })).toBeTruthy()
+    expect(screen.getByText('Elixir')).toBeTruthy()
+    expect(screen.queryByText('Go')).toBeNull()
+  })
 })
+
+function GoTo({ path }: { path: string }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(path)}>
+      Ir a B
+    </button>
+  )
+}
