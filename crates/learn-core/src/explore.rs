@@ -183,12 +183,12 @@ pub async fn explore(
     cancel: &CancellationToken,
     on_progress: &(dyn Fn(ExploreProgress) + Send + Sync),
 ) -> Result<ExploreOutcome, ExploreError> {
-    let all_tools = tool_specs(&result_schema);
-    let finish_only: Vec<ToolSpec> = all_tools
-        .iter()
-        .filter(|t| t.name == FINISH)
-        .cloned()
-        .collect();
+    // Las herramientas y el sistema no cambian en toda la exploración: los
+    // turnos anteriores se reenvían con su razonamiento, que el proveedor
+    // ata a la conversación con sus herramientas, y la caché de prompts
+    // depende de ellos. Al llegar a un tope se avisa con un mensaje y se
+    // responde con error a lo que no sea `finish`.
+    let tools = tool_specs(&result_schema);
 
     let mut messages = vec![AgentMessage::User(task.to_owned())];
     let mut state = State::default();
@@ -204,11 +204,7 @@ pub async fn explore(
             model: model.to_owned(),
             system: Some(system.to_owned()),
             messages: messages.clone(),
-            tools: if capped {
-                finish_only.clone()
-            } else {
-                all_tools.clone()
-            },
+            tools: tools.clone(),
             max_tokens: Some(TURN_MAX_TOKENS),
             context_tokens: limits.context_tokens,
         };
@@ -245,7 +241,7 @@ pub async fn explore(
         }
 
         if capped {
-            // Se le ofreció solo `finish` y ha pedido otra cosa: no se
+            // Tras el aviso de tope ha pedido otra cosa que `finish`: no se
             // ejecuta, se responde cada llamada con un error y se termina.
             let results = calls.iter().map(finish_only_result).collect();
             messages.push(AgentMessage::ToolResults(results));
@@ -284,7 +280,8 @@ fn finish_result(call: &ToolCall) -> Option<&Value> {
 }
 
 /// La respuesta, sin ejecutar nada, a una llamada que no da resultado cuando
-/// ya solo se ofrece `finish`. Dejarla sin respuesta rompería el historial.
+/// ya se ha alcanzado un tope y solo vale `finish`. Dejarla sin respuesta
+/// rompería el historial.
 fn finish_only_result(call: &ToolCall) -> ToolResult {
     let content = if call.name == FINISH {
         INVALID_FINISH

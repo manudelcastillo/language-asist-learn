@@ -70,6 +70,13 @@ fn tool_names(req: &ToolRequest) -> Vec<&str> {
     req.tools.iter().map(|t| t.name.as_str()).collect()
 }
 
+const ALL_TOOLS: [&str; 4] = ["list_dir", "read_file", "search", "finish"];
+
+/// Si el último mensaje de una petición es el aviso de tope.
+fn ends_with_limit_notice(req: &ToolRequest) -> bool {
+    matches!(req.messages.last(), Some(AgentMessage::User(m)) if m.contains("limit has been reached"))
+}
+
 /// Los resultados de herramientas del último mensaje `ToolResults` de una
 /// petición.
 fn last_results(req: &ToolRequest) -> &[ToolResult] {
@@ -392,7 +399,7 @@ async fn fs_error_is_returned_to_model() {
 // ---- Review Focus 4 ----
 
 #[tokio::test]
-async fn step_cap_forces_finish_only_request() {
+async fn step_cap_asks_for_finish_keeping_the_tools() {
     let (_tmp, fs) = repo();
     let provider = ScriptedToolProvider::new(vec![
         call("a", "list_dir", json!({})),
@@ -407,8 +414,10 @@ async fn step_cap_forces_finish_only_request() {
     result.unwrap();
     let requests = provider.requests();
     assert_eq!(tool_names(&requests[1]).len(), 4);
+    assert!(!ends_with_limit_notice(&requests[1]));
     let third = &requests[2];
-    assert_eq!(tool_names(third), ["finish"]);
+    assert_eq!(tool_names(third), ALL_TOOLS);
+    assert!(ends_with_limit_notice(third));
     // Los resultados y luego el aviso al usuario.
     let n = third.messages.len();
     assert!(matches!(
@@ -438,7 +447,8 @@ async fn turn_over_step_budget_runs_every_call_then_caps() {
     assert_eq!(progress.last().unwrap().steps, 3);
     let requests = provider.requests();
     assert_eq!(last_results(&requests[1]).len(), 3);
-    assert_eq!(tool_names(&requests[1]), ["finish"]);
+    assert_eq!(tool_names(&requests[1]), ALL_TOOLS);
+    assert!(ends_with_limit_notice(&requests[1]));
 }
 
 #[tokio::test]
@@ -459,7 +469,7 @@ async fn never_finishing_is_no_result() {
 }
 
 #[tokio::test]
-async fn other_call_on_finish_only_request_is_answered_then_no_result() {
+async fn other_call_after_the_cap_is_answered_then_no_result() {
     let (_tmp, fs) = repo();
     let provider = ScriptedToolProvider::new(vec![
         call("a", "list_dir", json!({})),
@@ -497,7 +507,7 @@ async fn other_call_on_finish_only_request_is_answered_then_no_result() {
 }
 
 #[tokio::test]
-async fn finish_only_request_accepts_plain_json() {
+async fn capped_request_accepts_plain_json() {
     let (_tmp, fs) = repo();
     let provider = ScriptedToolProvider::new(vec![
         call("a", "list_dir", json!({})),
@@ -525,7 +535,7 @@ async fn byte_cap_forces_finish() {
     let (result, progress) = run(&provider, &fs, limits).await;
     result.unwrap();
     assert!(progress[0].bytes_read >= 10);
-    assert_eq!(tool_names(&provider.requests()[1]), ["finish"]);
+    assert!(ends_with_limit_notice(&provider.requests()[1]));
 }
 
 #[tokio::test]
@@ -539,7 +549,7 @@ async fn list_dir_does_not_count_bytes() {
     let (result, progress) = run(&provider, &fs, limits).await;
     result.unwrap();
     assert_eq!(progress[0].bytes_read, 0);
-    assert_eq!(tool_names(&provider.requests()[1]).len(), 4);
+    assert!(!ends_with_limit_notice(&provider.requests()[1]));
 }
 
 #[tokio::test]
@@ -559,7 +569,7 @@ async fn token_cap_forces_finish() {
     let (result, _) = run(&provider, &fs, limits()).await;
     let outcome = result.unwrap();
     assert_eq!(outcome.usage.input_tokens, 350_100);
-    assert_eq!(tool_names(&provider.requests()[1]), ["finish"]);
+    assert!(ends_with_limit_notice(&provider.requests()[1]));
 }
 
 #[tokio::test]
@@ -578,7 +588,7 @@ async fn under_token_cap_keeps_all_tools() {
     ]);
     let (result, _) = run(&provider, &fs, limits()).await;
     result.unwrap();
-    assert_eq!(tool_names(&provider.requests()[1]).len(), 4);
+    assert!(!ends_with_limit_notice(&provider.requests()[1]));
 }
 
 #[tokio::test]
@@ -627,11 +637,8 @@ async fn token_cap_after_text_turn_forces_finish() {
     let (result, _) = run(&provider, &fs, limits()).await;
     result.unwrap();
     let requests = provider.requests();
-    assert_eq!(tool_names(&requests[2]), ["finish"]);
-    assert!(matches!(
-        requests[2].messages.last(),
-        Some(AgentMessage::User(_))
-    ));
+    assert_eq!(tool_names(&requests[2]), ALL_TOOLS);
+    assert!(ends_with_limit_notice(&requests[2]));
 }
 
 #[tokio::test]
@@ -787,4 +794,40 @@ fn progress_serializes_camel_case() {
         json,
         json!({"steps": 1, "maxSteps": 30, "bytesRead": 5, "maxBytes": 10, "activity": "list_dir ."})
     );
+}
+
+/// Las herramientas y el sistema de una petición, serializados.
+fn tools_and_system(req: &ToolRequest) -> Value {
+    let tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| json!({"name": t.name, "description": t.description, "input_schema": t.input_schema}))
+        .collect();
+    json!({"tools": tools, "system": req.system})
+}
+
+#[tokio::test]
+async fn tools_and_system_never_change_during_a_capped_run() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        call("b", "read_file", json!({"path": "README.md"})),
+        // Ya con el tope: se responde con error sin ejecutarla.
+        call("c", "read_file", json!({"path": "src/main.rs"})),
+    ]);
+    let limits = ExploreLimits {
+        max_steps: 2,
+        ..limits()
+    };
+    let (result, progress) = run(&provider, &fs, limits).await;
+    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert_eq!(progress.len(), 2);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 3);
+    let first = tools_and_system(&requests[0]);
+    for req in &requests {
+        assert_eq!(tools_and_system(req), first);
+    }
+    assert_eq!(tool_names(&requests[2]), ALL_TOOLS);
+    assert!(ends_with_limit_notice(&requests[2]));
 }
