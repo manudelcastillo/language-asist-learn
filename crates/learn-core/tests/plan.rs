@@ -848,6 +848,46 @@ async fn reexplore_replaces_notes_and_sections() {
     );
 }
 
+/// Una reexploración fallida y una cancelada no tocan el plan: siguen las
+/// notas y las secciones anteriores (con su contenido) y no se guarda nada.
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_or_cancelled_reexploration_keeps_notes_and_sections() {
+    let mut h = harness().await;
+    let id = h.repo_plan(Some("notas viejas"));
+    let section = h.app.learning(id).unwrap().sections[0].id;
+    LearningRepo::set_section_content(&h.store(), section, "contenido previo").unwrap();
+    let before = h.app.learning(id).unwrap();
+    script(
+        &h.server,
+        vec![
+            finish_turn("notas nuevas", 4),
+            finish_turn("notas nuevas", 6).set_delay(Duration::from_millis(300)),
+        ],
+    )
+    .await;
+
+    let failed = h.app.reexplore_learning(id).unwrap();
+    let op = h.finished(failed).await;
+    assert_eq!(op.status, OperationStatus::Failed);
+    assert_eq!(op.error.unwrap().kind, "ai.invalidResponse");
+    assert_eq!(h.app.learning(id).unwrap(), before);
+    assert_eq!(notes(&h.store(), id).as_deref(), Some("notas viejas"));
+
+    let cancelled = h.app.reexplore_learning(id).unwrap();
+    while h.server.received_requests().await.unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.app.cancel_operation(cancelled).unwrap();
+    let op = h.finished(cancelled).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert_eq!(h.app.learning(id).unwrap(), before);
+    assert_eq!(notes(&h.store(), id).as_deref(), Some("notas viejas"));
+
+    let store = h.store();
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM ai_usage"), 0);
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn section_management_through_app() {
     let h = harness().await;

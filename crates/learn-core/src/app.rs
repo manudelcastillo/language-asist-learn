@@ -557,8 +557,15 @@ mod tests {
             target,
             move |_, cancel| async move {
                 let seen = tokio::task::spawn_blocking(move || {
+                    // Con un tope: si la cancelación no llega, el test falla
+                    // en vez de colgarse.
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
                     ready_tx.send(()).unwrap();
                     while !cancel.is_cancelled() {
+                        assert!(
+                            std::time::Instant::now() < deadline,
+                            "la cancelación no llegó a tiempo"
+                        );
                         std::hint::spin_loop();
                     }
                     RepoRepo::get(&task_app.inner.store, repo.id)
