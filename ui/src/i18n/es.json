@@ -452,6 +452,7 @@
       "deleteFileConfirm": "Se borra el archivo «{{name}}».",
       "deleteDirConfirm": "Se borra la carpeta «{{name}}» con todo su contenido.",
       "empty": "La carpeta está vacía.",
+      "skipped": "no se copia al contenedor",
       "problem": {
         "empty": "Escribe un nombre.",
         "separator": "El nombre no puede llevar «/» ni «\\».",

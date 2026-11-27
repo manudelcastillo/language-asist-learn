@@ -502,7 +502,8 @@ async fn big_files_are_named_without_content() {
 
     let context = all_messages(&h.requests().await[0]).remove(0).1;
     assert!(context.contains("enorme.txt"), "{context}");
-    assert!(context.contains("(contenido omitido)"));
+    assert!(context.contains("(content omitted)"));
+    assert!(!context.contains("omitido"));
     assert!(!context.contains("FIN-GRANDE"));
     assert!(context.contains("MARCA-USUARIO"));
 }
@@ -730,4 +731,38 @@ async fn review_only_exercise_can_be_reviewed_and_passed() {
     assert!(content_text(&body["messages"][0]).contains("no tests"));
     let exercise = h.app.mark_exercise_passed(h.exercise_id).unwrap();
     assert_eq!(exercise.status, ExerciseStatus::Passed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hint_skips_dependency_folders_and_puts_starter_files_first() {
+    let h = harness().await;
+    for i in 0..6_000 {
+        let file = h
+            .workspace
+            .join(format!("node_modules/p{}/f{i}.js", i % 40));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "DEPENDENCIA").unwrap();
+    }
+    // Archivos del usuario que llenan el presupuesto y van antes por orden
+    // alfabético que el código de partida.
+    for name in ["0-a.txt", "0-b.txt"] {
+        std::fs::write(h.workspace.join(name), "r".repeat(40 * 1024)).unwrap();
+    }
+    script(&h.server, vec![answer("pista")]).await;
+
+    let id = h.app.start_hint(h.exercise_id, "hola".into()).unwrap();
+    assert_eq!(h.finished(id).await.status, OperationStatus::Done);
+
+    let context = all_messages(&h.requests().await[0]).remove(0).1;
+    assert!(
+        !context.contains("DEPENDENCIA"),
+        "dependencias en el prompt"
+    );
+    assert!(!context.contains("node_modules"));
+    // El código de partida entra entero aunque otros archivos no quepan.
+    assert!(context.contains("MARCA-USUARIO"), "{context}");
+    assert!(context.contains("(content omitted)"));
+    let add = context.find("File: add.py").unwrap();
+    let other = context.find("File: 0-a.txt").unwrap();
+    assert!(add < other);
 }

@@ -452,6 +452,7 @@
       "deleteFileConfirm": "The file “{{name}}” will be deleted.",
       "deleteDirConfirm": "The folder “{{name}}” will be deleted with everything in it.",
       "empty": "The folder is empty.",
+      "skipped": "not copied to the container",
       "problem": {
         "empty": "Type a name.",
         "separator": "The name can't contain “/” or “\\”.",

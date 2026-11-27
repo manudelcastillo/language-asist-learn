@@ -1,7 +1,9 @@
 //! Prompts de las operaciones de IA. Los textos viven en archivos `.md` (en
 //! inglés) con huecos `{{nombre}}` que se rellenan al usarlos.
 
-use crate::exercise_fs::{BACKUP_PREFIX, SOLUTION_DIR, TOOLING_NAMES};
+use crate::exercise_fs::{
+    BACKUP_PREFIX, HEAVY_DIR_NAMES, HEAVY_DIR_PATHS, SOLUTION_DIR, TOOLING_NAMES,
+};
 use crate::exercise_spec::{
     ALLOWED_IMAGES, DEFAULT_TIMEOUT_SECONDS, DEFAULT_WORKDIR, MAX_FILES_PER_LIST, MAX_PATH_BYTES,
     MAX_TIMEOUT_SECONDS, MAX_TOTAL_BYTES,
@@ -258,6 +260,12 @@ pub(crate) fn exercise_system(profile: &str, lang: UiLanguage, with_repo: bool) 
     let forbidden =
         quoted(&mut [format!("{SOLUTION_DIR}/"), format!("{BACKUP_PREFIX}*")].into_iter());
     let forbidden_names = quoted(&mut TOOLING_NAMES.iter().map(|n| (*n).to_owned()));
+    let heavy_dirs = quoted(
+        &mut HEAVY_DIR_NAMES
+            .iter()
+            .chain(HEAVY_DIR_PATHS.iter())
+            .map(|n| format!("{n}/")),
+    );
     render(
         EXERCISE_SYSTEM,
         &[
@@ -267,6 +275,7 @@ pub(crate) fn exercise_system(profile: &str, lang: UiLanguage, with_repo: bool) 
             ("allowed_images", &images),
             ("forbidden_roots", &forbidden),
             ("forbidden_names", &forbidden_names),
+            ("heavy_dirs", &heavy_dirs),
             ("workdir", DEFAULT_WORKDIR),
             ("max_files", &MAX_FILES_PER_LIST.to_string()),
             ("max_total_kb", &(MAX_TOTAL_BYTES / 1024).to_string()),
@@ -600,6 +609,8 @@ mod tests {
             "`mcr.microsoft.com/dotnet/sdk`",
             "`_solucion/`, `_copia-*`.",
             "at any depth, may be named `.git`, `.envrc`",
+            "`node_modules/`, `target/`",
+            "`vendor/bundle/`, at any depth",
             "`.husky`",
             "`/work`",
             "20 files",

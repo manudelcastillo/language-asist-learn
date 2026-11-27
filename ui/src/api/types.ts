@@ -300,6 +300,11 @@ export interface FileNode {
   kind: NodeKind
   /** Bytes, solo en archivos normales. */
   size: number | null
+  /**
+   * Carpeta de dependencias o de compilación (`node_modules`, `target`…): no
+   * se copia al contenedor y su contenido no se lista. Solo viene si es `true`.
+   */
+  skipped?: boolean
 }
 
 /** `exercise_fs::FileContent`: un archivo de texto (como mucho 1 MB). */

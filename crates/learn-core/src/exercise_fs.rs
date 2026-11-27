@@ -69,8 +69,10 @@ impl RunLimits {
     /// Pasarse es un error, no un recorte: el contenedor vería un ejercicio
     /// a medias.
     fn check(&self, files: usize, bytes: u64) -> Result<()> {
-        const ADVICE: &str = "quita de la carpeta del ejercicio la salida de compilación y las \
-                              carpetas de dependencias (p. ej. node_modules o target)";
+        // Las carpetas de dependencias y de compilación conocidas ya se
+        // saltan (`is_heavy_dir`).
+        const ADVICE: &str = "quita de la carpeta del ejercicio los archivos y carpetas que no \
+                              hagan falta para ejecutarlo";
         if files > self.files {
             return Err(Error::InvalidInput(format!(
                 "hay más de {} archivos para copiar al contenedor; {ADVICE}",
@@ -119,6 +121,47 @@ pub const TOOLING_NAMES: [&str; 6] = [
     ".idea",
     ".devcontainer",
 ];
+
+/// Carpetas de dependencias y de compilación, por nombre a cualquier
+/// profundidad: no se copian a los contenedores (la imagen de entorno ya
+/// tiene las dependencias), no se le pasan al tutor y el árbol las muestra
+/// como un solo nodo sin abrir.
+pub const HEAVY_DIR_NAMES: [&str; 13] = [
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".gradle",
+    "build",
+    "dist",
+    ".next",
+    ".turbo",
+    ".cache",
+    ".pytest_cache",
+    ".mypy_cache",
+];
+/// Como [`HEAVY_DIR_NAMES`], pero por ruta (tramos seguidos, a cualquier
+/// profundidad).
+pub const HEAVY_DIR_PATHS: [&str; 1] = ["vendor/bundle"];
+
+/// Si la carpeta `rel` (relativa, con `/`) es de dependencias o de
+/// compilación ([`HEAVY_DIR_NAMES`], [`HEAVY_DIR_PATHS`]).
+pub fn is_heavy_dir(rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    HEAVY_DIR_NAMES.contains(&name)
+        || HEAVY_DIR_PATHS
+            .iter()
+            .any(|path| rel == *path || rel.ends_with(&format!("/{path}")))
+}
+
+/// La primera carpeta de la ruta de archivo `rel` que es pesada
+/// ([`is_heavy_dir`]), si la hay.
+pub fn heavy_dir_of(rel: &str) -> Option<&str> {
+    rel.match_indices('/')
+        .map(|(i, _)| &rel[..i])
+        .find(|dir| is_heavy_dir(dir))
+}
 
 /// El primer componente de `rel` que es uno de [`TOOLING_NAMES`], sin
 /// distinguir mayúsculas.
@@ -254,6 +297,11 @@ pub struct FileNode {
     /// Solo de archivos normales; un enlace simbólico aparece como archivo
     /// sin tamaño.
     pub size: Option<u64>,
+    /// Carpeta de dependencias o de compilación ([`is_heavy_dir`]): no se
+    /// copia al contenedor y su contenido no se lista. Solo va en el JSON si
+    /// es `true`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skipped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -591,13 +639,17 @@ fn tree_level(dir: &Path, rel: &str, out: &mut Vec<FileNode>) -> io::Result<()> 
         }
         let path = join(rel, &child.name);
         if child.file_type.is_dir() {
+            let skipped = is_heavy_dir(&path);
             out.push(FileNode {
                 path: path.clone(),
                 kind: NodeKind::Dir,
                 size: None,
+                skipped,
             });
-            // Una subcarpeta ilegible se muestra vacía.
-            let _ = tree_level(&child.path, &path, out);
+            // Una subcarpeta ilegible se muestra vacía; una pesada no se abre.
+            if !skipped {
+                let _ = tree_level(&child.path, &path, out);
+            }
         } else {
             let size = if child.file_type.is_file() {
                 fs::symlink_metadata(&child.path).ok().map(|m| m.len())
@@ -608,6 +660,7 @@ fn tree_level(dir: &Path, rel: &str, out: &mut Vec<FileNode>) -> io::Result<()> 
                 path,
                 kind: NodeKind::File,
                 size,
+                skipped: false,
             });
         }
     }
@@ -619,10 +672,12 @@ type FileMap = BTreeMap<String, Vec<u8>>;
 
 /// Junta los archivos normales de un árbol (sin seguir enlaces, sin entrar
 /// en `.git`, sin temporales ni archivos de más de [`MAX_EDIT_BYTES`]). Con
-/// `skip_app_dirs`, en la raíz se saltan `_solucion/` y `_copia-*/`. Para en
-/// cuanto se pasa de los topes, sin leer el resto.
+/// `workspace` (la carpeta del usuario), en la raíz se saltan `_solucion/` y
+/// `_copia-*/`, y a cualquier profundidad las carpetas pesadas
+/// ([`is_heavy_dir`]). Para en cuanto se pasa de los topes, sin leer el
+/// resto.
 struct Collector {
-    skip_app_dirs: bool,
+    workspace: bool,
     limits: RunLimits,
     out: FileMap,
     bytes: u64,
@@ -638,9 +693,10 @@ impl Collector {
             let path = join(rel, &child.name);
             if child.file_type.is_dir() {
                 let skipped = child.name == GIT_DIR
-                    || (self.skip_app_dirs
-                        && rel.is_empty()
-                        && is_app_dir(OsStr::new(&child.name), &child.file_type));
+                    || (self.workspace
+                        && ((rel.is_empty()
+                            && is_app_dir(OsStr::new(&child.name), &child.file_type))
+                            || is_heavy_dir(&path)));
                 if !skipped {
                     self.collect(&child.path, &path)?;
                 }
@@ -663,9 +719,9 @@ impl Collector {
     }
 }
 
-fn files_under(dir: &Path, skip_app_dirs: bool, limits: RunLimits) -> Result<FileMap> {
+fn files_under(dir: &Path, workspace: bool, limits: RunLimits) -> Result<FileMap> {
     let mut collector = Collector {
-        skip_app_dirs,
+        workspace,
         limits,
         out: BTreeMap::new(),
         bytes: 0,
@@ -908,6 +964,12 @@ impl ExerciseFiles {
     /// Los archivos de una carpeta interna (`starter`, `tests`, `solution`).
     fn internal_files(&self, dir: &str) -> Result<FileMap> {
         files_under(&self.internal.join(dir), false, self.limits)
+    }
+
+    /// Las rutas del código de partida (de la copia interna), para dar
+    /// prioridad a esos archivos en el contexto del tutor.
+    pub fn starter_paths(&self) -> Result<BTreeSet<String>> {
+        Ok(self.internal_files(STARTER_DIR)?.into_keys().collect())
     }
 
     /// Los archivos de la carpeta de trabajo que van a un contenedor, por

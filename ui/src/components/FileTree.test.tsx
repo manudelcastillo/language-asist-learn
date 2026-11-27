@@ -44,6 +44,25 @@ async function openMenu(name: string) {
 }
 
 describe('FileTree', () => {
+  test('una carpeta de dependencias sale atenuada, sin abrirse y avisando de que no se copia', () => {
+    setup({
+      nodes: [
+        { path: 'node_modules', kind: 'dir', size: null, skipped: true },
+        { path: 'src', kind: 'dir', size: null },
+        { path: 'src/main.py', kind: 'file', size: 3 },
+      ],
+    })
+    const nav = tree()
+    expect(within(nav).queryByRole('button', { name: 'node_modules' })).toBeNull()
+    const entry = within(nav).getByText('node_modules')
+    const item = entry.closest('li')
+    expect(item?.className).toContain('file-tree__item--skipped')
+    expect(item?.textContent).toContain('no se copia al contenedor')
+    expect(entry.closest('[title]')?.getAttribute('title')).toContain('no se copia al contenedor')
+    // Se puede borrar desde su menú.
+    expect(button('Opciones de node_modules')).toBeTruthy()
+  })
+
   test('carpetas plegables: las de primer nivel abiertas, las de dentro plegadas y las de la app atenuadas', () => {
     const props = setup()
     const nav = tree()

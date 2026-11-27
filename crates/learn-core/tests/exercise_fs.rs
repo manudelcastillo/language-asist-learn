@@ -1268,3 +1268,110 @@ fn reset_and_reveal_refuse_an_internal_copy_with_tooling_names() {
     ));
     assert!(!f.workspace.join(SOLUTION_DIR).exists());
 }
+
+// ------------------------------------- carpetas de dependencias y de compilación
+
+/// Una carpeta de trabajo con 6 000 archivos en `node_modules` y otras
+/// carpetas pesadas, además del código del usuario.
+fn heavy_workspace() -> Fixture {
+    let f = initialised();
+    for i in 0..6_000 {
+        put(
+            &f.workspace,
+            &format!("node_modules/pkg{}/f{i}.js", i % 50),
+            "x",
+        );
+    }
+    for heavy in [
+        "target/debug/app",
+        "src/__pycache__/m.pyc",
+        ".venv/lib/x.py",
+        "venv/x",
+        "a/b/build/out.o",
+        "dist/x.js",
+        ".next/x",
+        ".turbo/x",
+        ".cache/x",
+        ".pytest_cache/x",
+        ".mypy_cache/x",
+        ".gradle/x",
+        "vendor/bundle/ruby/x.rb",
+    ] {
+        put(&f.workspace, heavy, "pesado");
+    }
+    put(&f.workspace, "vendor/otro/keep.rb", "se copia");
+    put(&f.workspace, "src/builder/keep.js", "se copia");
+    f
+}
+
+#[test]
+fn heavy_dirs_are_not_copied_to_containers() {
+    let f = heavy_workspace();
+    let run = f.files.run_files().unwrap();
+    let mut got = paths(&run);
+    got.sort_unstable();
+    assert_eq!(
+        got,
+        [
+            "README.md",
+            "package.json",
+            "src/builder/keep.js",
+            "src/main.js",
+            "vendor/otro/keep.rb"
+        ]
+    );
+    let check = f.files.check_files().unwrap();
+    assert!(paths(&check.files).contains(&"test/main.test.js"));
+    assert!(
+        !paths(&check.files)
+            .iter()
+            .any(|p| p.contains("node_modules") || p.contains("pesado")),
+    );
+}
+
+#[test]
+fn heavy_dirs_show_as_one_skipped_node() {
+    let f = heavy_workspace();
+    let tree = f.files.tree().unwrap();
+    let skipped: Vec<&str> = tree
+        .iter()
+        .filter(|n| n.skipped)
+        .map(|n| n.path.as_str())
+        .collect();
+    for dir in [
+        "node_modules",
+        "target",
+        "src/__pycache__",
+        ".venv",
+        "a/b/build",
+        "vendor/bundle",
+    ] {
+        assert!(skipped.contains(&dir), "{dir}: {skipped:?}");
+    }
+    assert!(tree.iter().all(|n| !n.path.starts_with("node_modules/")));
+    assert!(tree.iter().all(|n| !n.path.starts_with("vendor/bundle/")));
+    let vendor = tree.iter().find(|n| n.path == "vendor").unwrap();
+    assert!(!vendor.skipped);
+    assert!(tree.iter().any(|n| n.path == "vendor/otro/keep.rb"));
+    assert!(tree.iter().any(|n| n.path == "src/main.js"));
+    let node = tree.iter().find(|n| n.path == "node_modules").unwrap();
+    assert_eq!(node.kind, NodeKind::Dir);
+    assert!(tree.len() < 100, "{}", tree.len());
+}
+
+#[test]
+fn heavy_dir_names_are_matched_exactly() {
+    for (path, heavy) in [
+        ("node_modules", true),
+        ("a/node_modules", true),
+        ("a/target", true),
+        ("vendor/bundle", true),
+        ("x/vendor/bundle", true),
+        ("vendor", false),
+        ("bundle", false),
+        ("targets", false),
+        ("src/builder", false),
+    ] {
+        assert_eq!(learn_core::exercise_fs::is_heavy_dir(path), heavy, "{path}");
+    }
+}

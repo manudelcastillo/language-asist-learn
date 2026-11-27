@@ -840,3 +840,34 @@ mod real {
         }
     }
 }
+
+// --------------------------------- carpetas de dependencias en la del usuario
+
+#[tokio::test(flavor = "multi_thread")]
+async fn node_modules_on_the_host_does_not_break_run_check_or_rebuild() {
+    let h = harness();
+    for i in 0..6_000 {
+        h.write(&format!("node_modules/p{}/f{i}.js", i % 40), "x");
+    }
+    h.write("target/release/big.bin", "binario");
+    assert_eq!(h.run().await.status, OperationStatus::Done);
+    assert_eq!(h.check().await.status, OperationStatus::Done);
+    assert_eq!(h.rebuild().await.status, OperationStatus::Done);
+    for files in h
+        .runs()
+        .into_iter()
+        .map(|r| r.files)
+        .chain(h.builds().into_iter().map(|b| b.files))
+    {
+        assert!(files.len() < 10, "{}", files.len());
+        assert!(
+            files
+                .iter()
+                .all(|f| !f.path.starts_with("node_modules/") && !f.path.starts_with("target/"))
+        );
+    }
+    let tree = h.t.app.exercise_tree(h.exercise_id).unwrap();
+    let node = tree.iter().find(|n| n.path == "node_modules").unwrap();
+    assert!(node.skipped);
+    assert!(tree.iter().any(|n| n.path == "add.py"));
+}

@@ -1640,6 +1640,17 @@ textarea.code-editor--fallback {
   opacity: 0.6;
 }
 
+/* Carpetas de dependencias o de compilación: no se abren ni se copian */
+.file-tree__item--skipped > .file-tree__row {
+  opacity: 0.55;
+}
+
+.file-tree__note {
+  margin-left: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
 .name-input {
   flex: 1;
   min-width: 0;

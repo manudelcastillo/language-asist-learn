@@ -641,18 +641,27 @@ fn file_keys_match_ui_types() {
             path: "src".into(),
             kind: NodeKind::Dir,
             size: None,
+            skipped: false,
         },
         FileNode {
             path: "src/main.py".into(),
             kind: NodeKind::File,
             size: Some(12),
+            skipped: false,
+        },
+        FileNode {
+            path: "node_modules".into(),
+            kind: NodeKind::Dir,
+            size: None,
+            skipped: true,
         },
     ];
     assert_eq!(
         serde_json::to_value(&nodes).unwrap(),
         json!([
             {"path": "src", "kind": "dir", "size": null},
-            {"path": "src/main.py", "kind": "file", "size": 12}
+            {"path": "src/main.py", "kind": "file", "size": 12},
+            {"path": "node_modules", "kind": "dir", "size": null, "skipped": true}
         ])
     );
     let content = FileContent {

@@ -26,7 +26,9 @@ interface Props {
  * Explorador de la carpeta de trabajo: carpetas plegables (las de primer
  * nivel, abiertas), un clic en un archivo lo abre, y crear, renombrar y
  * borrar (con confirmación) desde la cabecera y el menú de cada entrada.
- * `_solucion` y las `_copia-…` se muestran atenuadas.
+ * `_solucion` y las `_copia-…` se muestran atenuadas, y también las carpetas
+ * de dependencias o de compilación (`skipped`), que no se abren porque no se
+ * copian al contenedor.
  */
 export default function FileTree({
   nodes,
@@ -89,10 +91,18 @@ export default function FileTree({
           const name = baseName(node.path)
           const isDir = node.kind === 'dir'
           const app = depth === 0 && isAppEntry(node.path)
-          const expanded = (depth === 0 && !app) !== toggled.has(node.path)
+          const skipped = node.skipped === true
+          const expanded = !skipped && (depth === 0 && !app) !== toggled.has(node.path)
           const indent = { '--depth': depth } as CSSProperties
+          const itemClass = [
+            'file-tree__item',
+            app && 'file-tree__item--app',
+            skipped && 'file-tree__item--skipped',
+          ]
+            .filter(Boolean)
+            .join(' ')
           return (
-            <li key={node.path} className={app ? 'file-tree__item file-tree__item--app' : 'file-tree__item'}>
+            <li key={node.path} className={itemClass}>
               <div className="file-tree__row" style={indent}>
                 {renaming === node.path ? (
                   <NameInput
@@ -111,6 +121,14 @@ export default function FileTree({
                     }}
                     onCancel={() => setRenaming(null)}
                   />
+                ) : skipped ? (
+                  <span className="file-tree__entry" title={t('exercise.files.skipped')}>
+                    <span className="file-tree__chevron" aria-hidden="true">
+                      ▸
+                    </span>
+                    {name}
+                    <span className="file-tree__note">{t('exercise.files.skipped')}</span>
+                  </span>
                 ) : isDir ? (
                   <button
                     type="button"

@@ -13,6 +13,7 @@
 //! respuesta parcial se descarta. La respuesta, o la revisión, se guarda con
 //! el uso en una sola transacción con la comprobación de cancelación dentro.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use tokio_util::sync::CancellationToken;
@@ -57,7 +58,7 @@ const OUTPUT_TAIL: usize = 4 * 1024;
 const NOT_PREPARED: &str = "el ejercicio aún no está preparado";
 const NOT_REVIEW_ONLY: &str = "solo los ejercicios de revisión se marcan como superados a mano";
 const NO_REVIEW: &str = "pide primero la revisión de la solución";
-const OMITTED: &str = "(contenido omitido)";
+const OMITTED: &str = "(content omitted)";
 
 /// Qué hace el tutor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,6 +171,8 @@ pub(crate) async fn run_tutor(
         .ok_or_else(|| Error::InvalidInput(NOT_PREPARED.into()))?;
     let files = ExerciseFiles::new(PathBuf::from(workspace), job.internal_dir.clone())?;
     let user_files = files.run_files()?;
+    // Si falta la copia interna del código de partida, sin prioridad.
+    let starter = files.starter_paths().unwrap_or_default();
     let detail = ExerciseRepo::detail(store, job.exercise_id)?;
     let learning = LearningRepo::get(store, job.learning_id)?;
     let profile = profile_block(store, learning.language)?;
@@ -181,7 +184,7 @@ pub(crate) async fn run_tutor(
                 title: &exercise.title,
                 technology: &learning.technology,
                 statement: exercise.statement.as_deref().unwrap_or_default(),
-                files: &format_files(&user_files, FILES_BUDGET),
+                files: &format_files_first(&user_files, FILES_BUDGET, &starter),
                 attempt: &attempt_block(attempt),
                 verdict: "",
                 solution: "",
@@ -203,7 +206,7 @@ pub(crate) async fn run_tutor(
                 title: &exercise.title,
                 technology: &learning.technology,
                 statement: exercise.statement.as_deref().unwrap_or_default(),
-                files: &format_files(&user_files, FILES_BUDGET),
+                files: &format_files_first(&user_files, FILES_BUDGET, &starter),
                 attempt: &attempt_block(attempt),
                 verdict: &verdict_sentence(exercise.kind, &detail.attempts),
                 solution: &format_files(&solution, SOLUTION_BUDGET),
@@ -332,11 +335,18 @@ fn fence_for(text: &str) -> String {
 
 /// Los archivos de texto (UTF-8, sin NUL) en orden de ruta, cada uno en un
 /// bloque con su ruta, mientras quepan en `budget` bytes de contenido. Los
-/// que no caben se nombran con "(contenido omitido)"; los binarios se
-/// saltan.
+/// que no caben se nombran con "(content omitted)"; los binarios se saltan.
 fn format_files(files: &[RunFile], budget: usize) -> String {
+    format_files_first(files, budget, &BTreeSet::new())
+}
+
+/// Como [`format_files`], pero las rutas de `first` (las del código de
+/// partida) van antes y gastan el presupuesto primero.
+fn format_files_first(files: &[RunFile], budget: usize, first: &BTreeSet<String>) -> String {
     let mut sorted: Vec<&RunFile> = files.iter().collect();
-    sorted.sort_by(|a, b| a.path.cmp(&b.path));
+    sorted.sort_by(|a, b| {
+        (!first.contains(&a.path), &a.path).cmp(&(!first.contains(&b.path), &b.path))
+    });
     let mut used = 0;
     let mut blocks = Vec::new();
     for file in sorted {
@@ -453,10 +463,23 @@ mod tests {
         ];
         let text = format_files(&files, 10);
         assert!(text.contains("aaaaaa"));
-        assert!(text.contains("File: b.txt (contenido omitido)"));
+        assert!(text.contains("File: b.txt (content omitted)"));
         assert!(!text.contains("bbbbbb"));
         // El presupuesto es de contenido: lo que cabe después sí entra.
         assert!(text.contains("cccc"), "{text}");
+    }
+
+    #[test]
+    fn starter_files_take_the_budget_first() {
+        let files = [
+            file("a/dep.js", &[b'd'; 8]),
+            file("src/main.js", &[b'm'; 8]),
+        ];
+        let first = BTreeSet::from(["src/main.js".to_owned()]);
+        let text = format_files_first(&files, 10, &first);
+        assert!(text.starts_with("File: src/main.js\n"), "{text}");
+        assert!(text.contains("mmmmmmmm"), "{text}");
+        assert!(text.contains("File: a/dep.js (content omitted)"), "{text}");
     }
 
     #[test]

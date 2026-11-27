@@ -14,8 +14,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 use crate::exercise_fs::{
-    BACKUP_PREFIX, FileSpec, README, SOLUTION_DIR, is_reserved_root, is_valid_relative_path,
-    tooling_component,
+    BACKUP_PREFIX, FileSpec, README, SOLUTION_DIR, heavy_dir_of, is_reserved_root,
+    is_valid_relative_path, tooling_component,
 };
 use crate::exercises::{Difficulty, ExerciseEnv, ExerciseKind};
 
@@ -360,6 +360,13 @@ fn check_list<'a>(
             problems.push(format!(
                 "{list}: path `{path}` is reserved; `{README}` at the root is the statement \
                  shown to the learner: put it only in starterFiles (it is replaced by the statement)"
+            ));
+            continue;
+        }
+        if let Some(dir) = heavy_dir_of(path) {
+            problems.push(format!(
+                "{list}: path `{path}` is inside `{dir}`, a dependency or build folder that is \
+                 not copied to the container; put the exercise code elsewhere"
             ));
             continue;
         }
@@ -931,6 +938,44 @@ mod tests {
             let spec = ExerciseSpec {
                 starter_files: vec![file(ok, "x")],
                 solution_files: vec![file(ok, "y")],
+                ..tested()
+            };
+            assert_eq!(validate_spec(&spec), Ok(()), "{ok}");
+        }
+    }
+
+    #[test]
+    fn spec_rejects_code_under_heavy_folders() {
+        for bad in [
+            "node_modules/x/index.js",
+            "src/target/a.rs",
+            "build/out.js",
+            "a/__pycache__/m.py",
+            "vendor/bundle/x.rb",
+            "lib/vendor/bundle/x.rb",
+            ".venv/x.py",
+            "dist/index.js",
+        ] {
+            for list in 0..3 {
+                let mut spec = tested();
+                let target = match list {
+                    0 => &mut spec.starter_files,
+                    1 => &mut spec.test_files,
+                    _ => &mut spec.solution_files,
+                };
+                target.push(file(bad, "x"));
+                assert_mentions(&spec, "dependency or build folder");
+            }
+        }
+        for ok in [
+            "vendor/x.rb",
+            "builder/a.js",
+            "src/dist.js",
+            "build.gradle",
+            "target.txt",
+        ] {
+            let spec = ExerciseSpec {
+                starter_files: vec![file(ok, "x")],
                 ..tested()
             };
             assert_eq!(validate_spec(&spec), Ok(()), "{ok}");
