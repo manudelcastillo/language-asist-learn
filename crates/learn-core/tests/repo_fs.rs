@@ -2,8 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use learn_core::repo_fs::{
-    EntryKind, FsToolError, MAX_FILE_BYTES, READ_MAX_BYTES, READ_MAX_LINES, RepoFs,
-    SEARCH_LINE_MAX_CHARS, SEARCH_MAX_HITS,
+    EntryKind, FsToolError, LIST_MAX_ENTRIES, MAX_FILE_BYTES, READ_MAX_BYTES, READ_MAX_LINES,
+    RepoFs, SEARCH_LINE_MAX_CHARS, SEARCH_MAX_HITS,
 };
 use tempfile::TempDir;
 
@@ -64,6 +64,7 @@ fn constants_match_the_spec() {
     assert_eq!(READ_MAX_BYTES, 32 * 1024);
     assert_eq!(SEARCH_MAX_HITS, 50);
     assert_eq!(SEARCH_LINE_MAX_CHARS, 200);
+    assert_eq!(LIST_MAX_ENTRIES, 500);
 }
 
 #[test]
@@ -182,6 +183,7 @@ fn list_rejects_symlinked_dir_outside() {
     let entry = fs
         .list_dir("")
         .unwrap()
+        .entries
         .into_iter()
         .find(|e| e.name == "ext")
         .unwrap();
@@ -202,6 +204,7 @@ fn symlink_inside_root_is_allowed() {
     let names: Vec<String> = fs
         .list_dir("src_link")
         .unwrap()
+        .entries
         .into_iter()
         .map(|e| e.name)
         .collect();
@@ -225,6 +228,7 @@ fn symlink_to_excluded_file_is_excluded() {
     let entry = fs
         .list_dir("")
         .unwrap()
+        .entries
         .into_iter()
         .find(|e| e.name == "config.txt")
         .unwrap();
@@ -304,7 +308,9 @@ fn search_never_returns_excluded_files() {
 fn list_marks_excluded_without_hiding() {
     let f = fixture();
     let fs = fs_for(&f);
-    let entries = fs.list_dir("").unwrap();
+    let listing = fs.list_dir("").unwrap();
+    assert!(!listing.truncated);
+    let entries = listing.entries;
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
     let mut sorted = names.clone();
     sorted.sort();
@@ -322,7 +328,7 @@ fn list_marks_excluded_without_hiding() {
     let src = entries.iter().find(|e| e.name == "src").unwrap();
     assert_eq!(src.kind, EntryKind::Dir);
     assert_eq!(src.size, None);
-    assert_eq!(fs.list_dir(".").unwrap(), entries);
+    assert_eq!(fs.list_dir(".").unwrap().entries, entries);
 }
 
 #[test]
@@ -403,7 +409,7 @@ fn no_gitignore_dir_works() {
     write(tmp.path(), "sub/b.txt", "dos\n");
     write(tmp.path(), ".env", "SECRETO\n");
     let fs = RepoFs::new(tmp.path(), &[]).unwrap();
-    assert_eq!(fs.list_dir("").unwrap().len(), 3);
+    assert_eq!(fs.list_dir("").unwrap().entries.len(), 3);
     assert_eq!(fs.read_file("sub/b.txt", None, None).unwrap().text, "dos\n");
     assert_eq!(
         fs.read_file(".env", None, None).unwrap_err(),
@@ -602,4 +608,204 @@ fn search_truncates_long_lines() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].text.chars().count(), SEARCH_LINE_MAX_CHARS);
     assert!(hits[0].text.starts_with("aguja"));
+}
+
+#[test]
+fn search_window_keeps_late_match_visible() {
+    let f = fixture();
+    let line = format!("{}aguja{}\n", "é".repeat(1000), "o".repeat(1000));
+    write(&f.repo, "long.txt", line);
+    let hits = fs_for(&f).search("aguja", None).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].text.chars().count(), SEARCH_LINE_MAX_CHARS);
+    assert!(hits[0].text.contains("aguja"), "{}", hits[0].text);
+    // Hay contexto a ambos lados.
+    assert!(hits[0].text.starts_with('é'));
+    assert!(hits[0].text.ends_with('o'));
+}
+
+#[test]
+fn search_window_at_line_end() {
+    let f = fixture();
+    write(&f.repo, "long.txt", format!("{}aguja\n", "é".repeat(1000)));
+    let hits = fs_for(&f).search("aguja", None).unwrap();
+    assert_eq!(hits[0].text.chars().count(), SEARCH_LINE_MAX_CHARS);
+    assert!(hits[0].text.ends_with("aguja"));
+}
+
+// ---- Listados grandes ----
+
+#[test]
+fn list_dir_caps_entries_and_says_so() {
+    let f = fixture();
+    for i in 0..(LIST_MAX_ENTRIES + 20) {
+        write(&f.repo, &format!("many/f{i:04}.txt"), "x");
+    }
+    let listing = fs_for(&f).list_dir("many").unwrap();
+    assert!(listing.truncated);
+    assert_eq!(listing.entries.len(), LIST_MAX_ENTRIES);
+    // Los primeros por nombre.
+    assert_eq!(listing.entries[0].name, "f0000.txt");
+    assert_eq!(listing.entries.last().unwrap().name, "f0499.txt");
+
+    for i in 0..3 {
+        write(&f.repo, &format!("few/f{i}.txt"), "x");
+    }
+    assert!(!fs_for(&f).list_dir("few").unwrap().truncated);
+}
+
+#[test]
+fn list_dir_serializes_camel_case() {
+    let f = fixture();
+    let json = serde_json::to_value(fs_for(&f).list_dir("src").unwrap()).unwrap();
+    assert_eq!(json["truncated"], false);
+    assert!(json["entries"].is_array());
+}
+
+// ---- Patrones del usuario con `./` ----
+
+#[test]
+fn user_exclusion_with_leading_dot_slash_applies() {
+    let f = fixture();
+    write(&f.repo, "docs/guide.md", "GUIA\n");
+    write(&f.repo, "notes.txt", "NOTA\n");
+    let fs = RepoFs::new(
+        &f.repo,
+        &["./docs/**".to_owned(), "././notes.txt".to_owned()],
+    )
+    .unwrap();
+    assert_eq!(
+        fs.read_file("docs/guide.md", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert_eq!(
+        fs.read_file("notes.txt", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.search("GUIA|NOTA", None).unwrap().is_empty());
+}
+
+// ---- Reglas de git ilegibles: se excluye todo lo de debajo ----
+
+#[test]
+fn oversized_gitignore_excludes_its_dir() {
+    let f = fixture();
+    write(&f.repo, "pkg/code.rs", "fn code() {}\n");
+    write(
+        &f.repo,
+        "pkg/.gitignore",
+        "#".repeat(MAX_FILE_BYTES as usize + 1),
+    );
+    write(&f.repo, "other.rs", "fn other() {}\n");
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.read_file("pkg/code.rs", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.search("fn code", None).unwrap().is_empty());
+    // Lo de fuera de esa carpeta no se ve afectado.
+    assert!(fs.read_file("other.rs", None, None).is_ok());
+}
+
+#[test]
+fn oversized_git_info_exclude_excludes_everything() {
+    let f = fixture();
+    write(
+        &f.repo,
+        ".git/info/exclude",
+        "#".repeat(MAX_FILE_BYTES as usize + 1),
+    );
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.read_file("README.md", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.search("hola", None).unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_gitignore_excludes_its_dir() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    write(&f.repo, "pkg/code.rs", "fn code() {}\n");
+    write(&f.repo, "pkg/.gitignore", "nada\n");
+    let rules = f.repo.join("pkg/.gitignore");
+    fs::set_permissions(&rules, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&rules).is_ok() {
+        // Como root los permisos no impiden leer: no hay nada que probar.
+        return;
+    }
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.read_file("pkg/code.rs", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.read_file("README.md", None, None).is_ok());
+}
+
+// ---- Más confinamiento ----
+
+#[test]
+fn case_variant_env_is_excluded() {
+    let f = fixture();
+    write(&f.repo, ".ENV", "TOKEN=SECRETO_MAYUS\n");
+    write(&f.repo, "conf/Server.PEM", "-----BEGIN-----\n");
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.read_file(".ENV", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert_eq!(
+        fs.read_file("conf/Server.PEM", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.search("SECRETO_MAYUS", None).unwrap().is_empty());
+}
+
+#[test]
+fn trailing_slash_does_not_escape_exclusion() {
+    let f = fixture();
+    let fs = fs_for(&f);
+    for rel in [".env/", ".env//", "./.env/"] {
+        assert_eq!(
+            fs.read_file(rel, None, None).unwrap_err(),
+            FsToolError::Excluded,
+            "{rel}"
+        );
+    }
+    assert_eq!(fs.list_dir(".git/").unwrap_err(), FsToolError::Excluded);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_chain_outside_is_outside_root() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    symlink(f.outside.join("secret.txt"), f.repo.join("hop2")).unwrap();
+    symlink("hop2", f.repo.join("hop1")).unwrap();
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.read_file("hop1", None, None).unwrap_err(),
+        FsToolError::OutsideRoot
+    );
+    assert!(fs.search("SECRETO_FUERA", None).unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_dir_to_gitignored_dir_cannot_be_read() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    symlink("target", f.repo.join("build_link")).unwrap();
+    let fs = fs_for(&f);
+    assert_eq!(
+        fs.list_dir("build_link").unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert_eq!(
+        fs.read_file("build_link/out.txt", None, None).unwrap_err(),
+        FsToolError::Excluded
+    );
+    assert!(fs.search("salida", None).unwrap().is_empty());
 }

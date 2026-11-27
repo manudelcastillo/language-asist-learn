@@ -28,6 +28,8 @@ pub const READ_MAX_BYTES: usize = 32 * 1024;
 pub const SEARCH_MAX_HITS: usize = 50;
 /// Las líneas de una coincidencia se cortan a este número de caracteres.
 pub const SEARCH_LINE_MAX_CHARS: usize = 200;
+/// Tope de entradas de una llamada a `list_dir`.
+pub const LIST_MAX_ENTRIES: usize = 500;
 
 /// Un archivo es binario si tiene un byte NUL en estos primeros bytes.
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
@@ -83,6 +85,15 @@ pub struct DirEntry {
     pub excluded: bool,
 }
 
+/// El contenido de una carpeta: las primeras [`LIST_MAX_ENTRIES`] entradas
+/// por nombre y si se ha dejado alguna fuera.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirListing {
+    pub entries: Vec<DirEntry>,
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileSlice {
@@ -100,6 +111,16 @@ pub struct SearchHit {
     pub path: String,
     pub line: u32,
     pub text: String,
+}
+
+/// Las reglas de git de una carpeta.
+enum GitRules {
+    /// No tiene reglas propias.
+    None,
+    Rules(Gitignore),
+    /// Tiene reglas que no se pueden leer o entender: ante la duda, todo lo
+    /// que hay debajo se excluye.
+    ExcludeAll,
 }
 
 /// Una ruta pedida que ha pasado el confinamiento.
@@ -122,11 +143,19 @@ impl Patterns {
         let mut names = GlobSetBuilder::new();
         let mut paths = GlobSetBuilder::new();
         for raw in patterns {
-            let trimmed = raw.trim().trim_end_matches('/');
-            let (pattern, anchored) = match trimmed.strip_prefix('/') {
-                Some(rest) => (rest, true),
-                None => (trimmed, false),
-            };
+            let mut pattern = raw.trim().trim_end_matches('/');
+            // `/x` y `./x` son `x` desde la raíz; con el `./` no casaría nunca.
+            let mut anchored = false;
+            loop {
+                if let Some(rest) = pattern.strip_prefix("./") {
+                    pattern = rest;
+                } else if let Some(rest) = pattern.strip_prefix('/') {
+                    pattern = rest;
+                } else {
+                    break;
+                }
+                anchored = true;
+            }
             if pattern.is_empty() {
                 continue;
             }
@@ -157,7 +186,7 @@ pub struct RepoFs {
     root: PathBuf,
     patterns: Patterns,
     /// Reglas de git de cada carpeta (por ruta relativa), cargadas al usarlas.
-    gitignores: Mutex<HashMap<String, Option<Arc<Gitignore>>>>,
+    gitignores: Mutex<HashMap<String, Arc<GitRules>>>,
 }
 
 impl RepoFs {
@@ -182,7 +211,7 @@ impl RepoFs {
         })
     }
 
-    pub fn list_dir(&self, rel: &str) -> std::result::Result<Vec<DirEntry>, FsToolError> {
+    pub fn list_dir(&self, rel: &str) -> std::result::Result<DirListing, FsToolError> {
         let dir = self.resolve(rel)?;
         if !dir.real.is_dir() {
             return Err(FsToolError::NotADirectory);
@@ -199,7 +228,9 @@ impl RepoFs {
             entries.push(self.describe(&join(&dir.rel, &name), name));
         }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
-        Ok(entries)
+        let truncated = entries.len() > LIST_MAX_ENTRIES;
+        entries.truncate(LIST_MAX_ENTRIES);
+        Ok(DirListing { entries, truncated })
     }
 
     pub fn read_file(
@@ -246,11 +277,11 @@ impl RepoFs {
                 continue;
             };
             for (i, line) in text.lines().enumerate() {
-                if regex.is_match(line) {
+                if let Some(found) = regex.find(line) {
                     hits.push(SearchHit {
                         path: rel.clone(),
                         line: line_number(i + 1),
-                        text: line.chars().take(SEARCH_LINE_MAX_CHARS).collect(),
+                        text: window_around(line, found.start(), found.end()),
                     });
                     if hits.len() == SEARCH_MAX_HITS {
                         return Ok(hits);
@@ -426,11 +457,18 @@ impl RepoFs {
         false
     }
 
-    /// Lo que dicen las reglas de git de la ruta `parts`: manda la carpeta
+    /// Lo que dicen las reglas de git de la ruta `parts`: si alguna carpeta
+    /// de encima tiene reglas ilegibles, se excluye; si no, manda la carpeta
     /// más profunda que tenga una regla para ella.
     fn git_ignores(&self, parts: &[&str], is_dir: bool) -> bool {
+        let rules: Vec<Arc<GitRules>> = (0..parts.len())
+            .map(|depth| self.git_rules(&parts[..depth].join("/")))
+            .collect();
+        if rules.iter().any(|r| matches!(**r, GitRules::ExcludeAll)) {
+            return true;
+        }
         for depth in (0..parts.len()).rev() {
-            let Some(gitignore) = self.gitignore(&parts[..depth].join("/")) else {
+            let GitRules::Rules(gitignore) = &*rules[depth] else {
                 continue;
             };
             let below = parts[depth..].join("/");
@@ -445,24 +483,26 @@ impl RepoFs {
         false
     }
 
-    fn gitignore(&self, dir_rel: &str) -> Option<Arc<Gitignore>> {
+    fn git_rules(&self, dir_rel: &str) -> Arc<GitRules> {
         let mut cache = self
             .gitignores
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         cache
             .entry(dir_rel.to_owned())
-            .or_insert_with(|| self.load_gitignore(dir_rel).map(Arc::new))
+            .or_insert_with(|| Arc::new(self.load_git_rules(dir_rel)))
             .clone()
     }
 
     /// Las reglas de git de una carpeta del repo: su `.gitignore` y, en la
     /// raíz, `.git/info/exclude` (con menos prioridad). Solo se leen archivos
     /// normales en carpetas reales de dentro: nada de enlaces ni de fuera.
-    fn load_gitignore(&self, dir_rel: &str) -> Option<Gitignore> {
+    /// Si un archivo de reglas existe pero no se puede leer, o las reglas no
+    /// se pueden construir, se excluye todo lo de debajo.
+    fn load_git_rules(&self, dir_rel: &str) -> GitRules {
         let dir = self.root.join(dir_rel);
-        if dir.canonicalize().ok()? != dir {
-            return None;
+        if dir.canonicalize().ok().as_ref() != Some(&dir) {
+            return GitRules::None;
         }
         let mut sources = Vec::new();
         if dir_rel.is_empty() {
@@ -473,8 +513,10 @@ impl RepoFs {
         let mut builder = GitignoreBuilder::new(&dir);
         let mut any = false;
         for source in sources {
-            let Some(text) = read_rules(&dir, &source) else {
-                continue;
+            let text = match read_rules(&dir, &source) {
+                RulesFile::Absent => continue,
+                RulesFile::Unreadable => return GitRules::ExcludeAll,
+                RulesFile::Text(text) => text,
             };
             for line in text.lines() {
                 // Una línea que no se entiende se ignora, como hace git.
@@ -482,25 +524,48 @@ impl RepoFs {
             }
         }
         if !any {
-            return None;
+            return GitRules::None;
         }
-        builder.build().ok()
+        match builder.build() {
+            Ok(gitignore) => GitRules::Rules(gitignore),
+            Err(_) => GitRules::ExcludeAll,
+        }
     }
 }
 
-/// Lee un archivo de reglas solo si es un archivo normal, no un enlace, de
-/// tamaño razonable y bajo `dir` sin pasar por enlaces.
-fn read_rules(dir: &Path, path: &Path) -> Option<String> {
-    let parent = path.parent()?;
-    if parent.canonicalize().ok()? != parent || !parent.starts_with(dir) {
-        return None;
+enum RulesFile {
+    /// No hay archivo de reglas que tener en cuenta.
+    Absent,
+    /// Hay uno, pero no se puede leer entero.
+    Unreadable,
+    Text(String),
+}
+
+/// Lee un archivo de reglas. Solo cuentan los archivos normales bajo `dir`
+/// sin pasar por enlaces (git tampoco sigue un `.gitignore` enlazado); de
+/// esos, uno ilegible o de más de [`MAX_FILE_BYTES`] es `Unreadable`.
+fn read_rules(dir: &Path, path: &Path) -> RulesFile {
+    let Some(parent) = path.parent() else {
+        return RulesFile::Absent;
+    };
+    if parent.canonicalize().ok().as_deref() != Some(parent) || !parent.starts_with(dir) {
+        return RulesFile::Absent;
     }
-    let meta = fs::symlink_metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
-        return None;
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return RulesFile::Absent;
+    };
+    if !meta.is_file() {
+        return RulesFile::Absent;
     }
-    let bytes = fs::read(path).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    if meta.len() > MAX_FILE_BYTES {
+        return RulesFile::Unreadable;
+    }
+    match fs::read(path) {
+        Ok(bytes) if bytes.len() as u64 <= MAX_FILE_BYTES => {
+            RulesFile::Text(String::from_utf8_lossy(&bytes).into_owned())
+        }
+        _ => RulesFile::Unreadable,
+    }
 }
 
 /// El texto de un archivo legible: archivo normal, dentro del tamaño y no
@@ -581,6 +646,26 @@ fn slice_lines(
 /// nunca se satura de verdad.
 fn line_number(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// La línea de una coincidencia, cortada a [`SEARCH_LINE_MAX_CHARS`]
+/// caracteres alrededor de la coincidencia (bytes `start..end`) para que se
+/// vea siempre.
+fn window_around(line: &str, start: usize, end: usize) -> String {
+    let total = line.chars().count();
+    if total <= SEARCH_LINE_MAX_CHARS {
+        return line.to_owned();
+    }
+    let match_start = line[..start].chars().count();
+    let match_len = line[start..end].chars().count().min(SEARCH_LINE_MAX_CHARS);
+    let before = (SEARCH_LINE_MAX_CHARS - match_len) / 2;
+    let from = match_start
+        .saturating_sub(before)
+        .min(total - SEARCH_LINE_MAX_CHARS);
+    line.chars()
+        .skip(from)
+        .take(SEARCH_LINE_MAX_CHARS)
+        .collect()
 }
 
 fn join(rel: &str, name: &str) -> String {
