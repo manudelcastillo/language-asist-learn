@@ -138,7 +138,10 @@ impl AiError {
 
 impl From<reqwest::Error> for AiError {
     fn from(err: reqwest::Error) -> Self {
-        if err.is_timeout() {
+        // Un timeout de conexión es a la vez `is_connect` e `is_timeout`: se
+        // trata como error de red para que el mensaje lleve la URL (host
+        // inalcanzable), no como una petición lenta.
+        if err.is_timeout() && !err.is_connect() {
             return AiError::Timeout;
         }
         let url = err.url().map(redact_url);
@@ -288,6 +291,46 @@ mod tests {
             .unwrap_err();
         match AiError::from(err) {
             AiError::Network(msg) => assert!(msg.contains("127.0.0.1:9"), "{msg}"),
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn reqwest_connect_timeout_is_network_with_url() {
+        // Dirección no enrutable: la conexión no se completa y vence el
+        // timeout de conexión (5 s). Si la red la rechaza antes, también es
+        // un error de conexión; en ambos casos debe ser `Network` con el host.
+        let result = tokio::time::timeout(
+            Duration::from_secs(10),
+            http_client()
+                .get("http://10.255.255.1:11434/api/tags")
+                .send(),
+        )
+        .await
+        .expect("el timeout de conexión debe vencer antes de 10 s");
+        match AiError::from(result.unwrap_err()) {
+            AiError::Network(msg) => assert!(msg.contains("10.255.255.1:11434"), "{msg}"),
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn reqwest_expired_connect_timeout_is_network_not_timeout() {
+        // Mismo caso con un timeout de conexión de 1 ms, para que venza seguro
+        // aunque la red rechace la dirección rápido: reqwest lo marca a la vez
+        // como `is_connect` y `is_timeout`, y debe ganar `Network` con la URL.
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_millis(1))
+            .build()
+            .unwrap();
+        let err = client
+            .get("http://10.255.255.1:11434/api/tags")
+            .send()
+            .await
+            .unwrap_err();
+        assert!(err.is_connect(), "{err:?}");
+        match AiError::from(err) {
+            AiError::Network(msg) => assert!(msg.contains("10.255.255.1:11434"), "{msg}"),
             other => panic!("inesperado: {other:?}"),
         }
     }
