@@ -9,8 +9,8 @@ reales, una carpeta de ejercicios de prueba (Ajustes), una API key real y Docker
 - [ ] Abrir uno y pulsar "Preparar ejercicio": ver las etapas (descarga de la imagen,
       generación, instalación, verificación, correcciones) con una API key real.
 - [ ] Preparar un ejercicio en un stack que no sea Node (por ejemplo Python o Rust).
-- [ ] Un ejercicio "solo revisión" (sin tests): se puede ejecutar y pedir revisión, pero no
-      "Comprobar".
+- [ ] Un ejercicio "solo revisión" (sin tests ni entorno): no se puede ejecutar ni
+      "Comprobar"; se pide la revisión y después se marca como superado a mano.
 - [ ] Editar un archivo en la app y guardar (Ctrl+S): el archivo cambia en la carpeta del
       ejercicio.
 - [ ] Editar un archivo en un editor externo mientras está abierto en la app y volver a la

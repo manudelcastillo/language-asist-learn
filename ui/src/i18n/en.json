@@ -133,7 +133,7 @@
         "usage_one": "{{count}} environment · space of the environments themselves: {{size}}",
         "usage_other": "{{count}} environments · space of the environments themselves: {{size}}",
         "remove": "Delete environments",
-        "removeConfirm": "The Docker images of the exercise environments are deleted. They are rebuilt when you open an exercise again.",
+        "removeConfirm": "The Docker images of the exercise environments are deleted. To run or check an exercise again, rebuild its environment with “Rebuild environment” (in its “More” menu).",
         "removed_one": "{{count}} environment deleted",
         "removed_other": "{{count}} environments deleted"
       }

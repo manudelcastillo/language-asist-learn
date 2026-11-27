@@ -197,7 +197,7 @@ describe('Settings', () => {
 
       fireEvent.click(within(section()).getByRole('button', { name: 'Borrar entornos' }))
       const group = within(section()).getByRole('group', { name: 'Borrar entornos' })
-      expect(group.textContent).toContain('Se reconstruyen')
+      expect(group.textContent).toContain('reconstruye su entorno con «Reconstruir entorno»')
       fireEvent.click(within(group).getByRole('button', { name: 'Confirmar' }))
 
       await waitFor(() => expect(removeEnvImages).toHaveBeenCalledTimes(1))

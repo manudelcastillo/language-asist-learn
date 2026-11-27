@@ -148,7 +148,8 @@ Los paquetes quedan en `target/release/bundle/deb/` y `target/release/bundle/app
 - Tests ocultos, solución y copia del código de partida: en
   `~/.local/share/language-asist-learn/exercises/<id>/`.
 - Una imagen local `lal-exercise-<id>` por ejercicio (dependencias ya instaladas), que se
-  puede eliminar en Ajustes y se reconstruye al hacer falta.
+  puede eliminar en Ajustes; después se vuelve a crear con "Reconstruir entorno" en el
+  menú "Más" del ejercicio.
 - API keys: solo en el llavero del sistema, servicio `language-asist-learn` y cuenta
   igual al id del proveedor. Nunca en SQLite, ficheros ni logs.
 

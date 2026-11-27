@@ -133,7 +133,7 @@
         "usage_one": "{{count}} entorno · espacio propio de los entornos: {{size}}",
         "usage_other": "{{count}} entornos · espacio propio de los entornos: {{size}}",
         "remove": "Borrar entornos",
-        "removeConfirm": "Se borran las imágenes de Docker de los entornos de los ejercicios. Se reconstruyen cuando abras un ejercicio otra vez.",
+        "removeConfirm": "Se borran las imágenes de Docker de los entornos de los ejercicios. Para volver a ejecutar o comprobar un ejercicio, reconstruye su entorno con «Reconstruir entorno» (en su menú «Más»).",
         "removed_one": "{{count}} entorno borrado",
         "removed_other": "{{count}} entornos borrados"
       }

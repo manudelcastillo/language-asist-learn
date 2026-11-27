@@ -269,7 +269,8 @@ pub(crate) async fn env_images_usage(runtime: &dyn ContainerRuntime) -> ImagesUs
 }
 
 /// Borra todas las imágenes de entorno y deja sin entorno listo los
-/// ejercicios cuya imagen se borró (se reconstruye al volver a usarlo).
+/// ejercicios cuya imagen se borró (el usuario lo reconstruye con
+/// "Reconstruir entorno").
 /// Devuelve cuántas se borraron. Sin Docker (no se pueden ni listar), o si
 /// no se pudo borrar ninguna de las que había, es un error
 /// (`DockerUnavailable` si Docker dejó de responder).
