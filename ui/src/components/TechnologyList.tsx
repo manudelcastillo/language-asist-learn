@@ -114,18 +114,28 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
           footer={
             pages > 1 && (
               <nav className="pagination" aria-label={t('repo.tech.pagination')}>
-                <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>
-                  {t('repo.tech.previous')}
+                <button
+                  type="button"
+                  className="pagination__arrow"
+                  aria-label={t('repo.tech.previous')}
+                  title={t('repo.tech.previous')}
+                  disabled={current === 1}
+                  onClick={() => setPage(current - 1)}
+                >
+                  <Arrow direction="left" />
                 </button>
                 <span aria-live="polite">
                   {t('repo.tech.pageOf', { page: current, pages })}
                 </span>
                 <button
                   type="button"
+                  className="pagination__arrow"
+                  aria-label={t('repo.tech.next')}
+                  title={t('repo.tech.next')}
                   disabled={current === pages}
                   onClick={() => setPage(current + 1)}
                 >
-                  {t('repo.tech.next')}
+                  <Arrow direction="right" />
                 </button>
               </nav>
             )
@@ -185,6 +195,22 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
         </Group>
       )}
     </div>
+  )
+}
+
+/** Flecha de la paginación. */
+function Arrow({ direction }: { direction: 'left' | 'right' }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path
+        d={direction === 'left' ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 
