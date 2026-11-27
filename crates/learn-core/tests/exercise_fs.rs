@@ -1,0 +1,864 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use learn_core::Error;
+use learn_core::exercise_fs::{
+    BACKUP_PREFIX, ExerciseFiles, FileSpec, FsError, MAX_EDIT_BYTES, NodeKind, RunFile,
+    SOLUTION_DIR, create_unique_dir, exercise_dir, slug,
+};
+use tempfile::TempDir;
+
+fn spec(path: &str, content: &str) -> FileSpec {
+    FileSpec {
+        path: path.to_owned(),
+        content: content.to_owned(),
+    }
+}
+
+fn put(root: &Path, rel: &str, content: impl AsRef<[u8]>) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+/// `workspace` y `internal` recién creadas; `outside` es una carpeta hermana
+/// con un secreto, para comprobar que nada se sale de `workspace`.
+struct Fixture {
+    _tmp: TempDir,
+    workspace: PathBuf,
+    internal: PathBuf,
+    outside: PathBuf,
+    files: ExerciseFiles,
+}
+
+fn fixture() -> Fixture {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace = tmp.path().join("workspace");
+    let internal = tmp.path().join("internal");
+    let outside = tmp.path().join("fuera");
+    fs::create_dir_all(&workspace).unwrap();
+    fs::create_dir_all(&internal).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    put(&outside, "secreto.txt", "SECRETO");
+    let workspace = workspace.canonicalize().unwrap();
+    let files = ExerciseFiles::new(workspace.clone(), internal.clone());
+    Fixture {
+        _tmp: tmp,
+        workspace,
+        internal,
+        outside,
+        files,
+    }
+}
+
+/// Un ejercicio ya preparado: enunciado, dos archivos de partida, un test
+/// oculto y la solución.
+fn initialised() -> Fixture {
+    let f = fixture();
+    f.files
+        .init(
+            "# Enunciado\n",
+            &[
+                spec("src/main.js", "// tu código\n"),
+                spec("package.json", "{}\n"),
+            ],
+            &[spec("test/main.test.js", "test();\n")],
+            &[spec("src/main.js", "// solución\n")],
+        )
+        .unwrap();
+    f
+}
+
+fn paths(files: &[RunFile]) -> Vec<&str> {
+    files.iter().map(|f| f.path.as_str()).collect()
+}
+
+fn bytes_of<'a>(files: &'a [RunFile], path: &str) -> &'a [u8] {
+    &files.iter().find(|f| f.path == path).unwrap().bytes
+}
+
+fn backups(workspace: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(workspace)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with(BACKUP_PREFIX))
+        .collect();
+    names.sort();
+    names
+}
+
+// ---------------------------------------------------------------- nombres
+
+#[test]
+fn slug_examples() {
+    assert_eq!(
+        slug("Anatomía de una story (CSF)"),
+        "anatomia-de-una-story-csf"
+    );
+    assert_eq!(slug("¿¡!?"), "ejercicio");
+    assert_eq!(slug(""), "ejercicio");
+    assert_eq!(slug("  Ñandú  --  ÁRBOL  "), "nandu-arbol");
+
+    let long = "ab ".repeat(67); // 201 caracteres
+    let s = slug(&long[..200]);
+    assert!(s.len() <= 60, "{s}");
+    assert!(!s.ends_with('-'), "{s}");
+    assert!(s.starts_with("ab-ab-"));
+}
+
+#[test]
+fn exercise_dir_layout() {
+    let dir = exercise_dir(
+        Path::new("/raiz"),
+        "Storybook a fondo",
+        3,
+        "Anatomía de una story",
+        7,
+        "Tu primera story",
+    );
+    assert_eq!(
+        dir,
+        Path::new("/raiz/storybook-a-fondo/03-anatomia-de-una-story/07-tu-primera-story")
+    );
+}
+
+#[test]
+fn exercise_dir_without_section() {
+    let dir = exercise_dir(Path::new("/raiz"), "Plan", 0, "", 12, "Algo");
+    assert_eq!(dir, Path::new("/raiz/plan/00-sin-seccion/12-algo"));
+}
+
+#[test]
+fn create_unique_dir_never_reuses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let wanted = tmp.path().join("plan/01-sec/01-ej");
+    put(&wanted, "mio.txt", "trabajo");
+
+    let made = create_unique_dir(&wanted).unwrap();
+    assert_eq!(
+        made,
+        tmp.path()
+            .join("plan/01-sec/01-ej-2")
+            .canonicalize()
+            .unwrap()
+    );
+    assert!(made.is_dir());
+    assert_eq!(fs::read_dir(&made).unwrap().count(), 0);
+    assert_eq!(
+        fs::read_to_string(wanted.join("mio.txt")).unwrap(),
+        "trabajo"
+    );
+
+    let third = create_unique_dir(&wanted).unwrap();
+    assert!(third.ends_with("01-ej-3"));
+
+    // Una carpeta que no existe se crea tal cual, con sus padres.
+    let fresh = tmp.path().join("otro/plan/x");
+    assert_eq!(
+        create_unique_dir(&fresh).unwrap(),
+        fresh.canonicalize().unwrap()
+    );
+}
+
+// ------------------------------------------------------------- init y árbol
+
+#[test]
+fn init_writes_workspace_and_internal() {
+    let f = fixture();
+    f.files
+        .init(
+            "# Enunciado\n",
+            &[
+                spec("src/main.js", "// tu código\n"),
+                spec("README.md", "pisado por el enunciado"),
+            ],
+            &[spec("test/main.test.js", "test();\n")],
+            &[spec("src/main.js", "// solución\n")],
+        )
+        .unwrap();
+
+    let ws = &f.workspace;
+    assert_eq!(
+        fs::read_to_string(ws.join("README.md")).unwrap(),
+        "# Enunciado\n"
+    );
+    assert_eq!(
+        fs::read_to_string(ws.join("src/main.js")).unwrap(),
+        "// tu código\n"
+    );
+    assert!(
+        !ws.join("test").exists(),
+        "los tests ocultos no van al usuario"
+    );
+
+    let int = &f.internal;
+    assert_eq!(
+        fs::read_to_string(int.join("statement.md")).unwrap(),
+        "# Enunciado\n"
+    );
+    assert_eq!(
+        fs::read_to_string(int.join("starter/src/main.js")).unwrap(),
+        "// tu código\n"
+    );
+    assert_eq!(
+        fs::read_to_string(int.join("tests/test/main.test.js")).unwrap(),
+        "test();\n"
+    );
+    assert_eq!(
+        fs::read_to_string(int.join("solution/src/main.js")).unwrap(),
+        "// solución\n"
+    );
+}
+
+#[test]
+fn init_validates_every_path_before_writing() {
+    for bad in ["../fuera.txt", "/abs", "a//b", "", "a/./b", "a\\b"] {
+        let f = fixture();
+        let err = f
+            .files
+            .init(
+                "# E\n",
+                &[spec("ok.txt", "x")],
+                &[spec("t.txt", "x")],
+                &[spec(bad, "x")],
+            )
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{bad}: {err:?}");
+        assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 0, "{bad}");
+        assert_eq!(fs::read_dir(&f.internal).unwrap().count(), 0, "{bad}");
+        assert!(!f.workspace.parent().unwrap().join("fuera.txt").exists());
+    }
+}
+
+#[test]
+fn init_refuses_a_workspace_with_content() {
+    let f = fixture();
+    put(&f.workspace, "mio.txt", "trabajo");
+    let err = f
+        .files
+        .init("# E\n", &[spec("mio.txt", "pisado")], &[], &[])
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("mio.txt")).unwrap(),
+        "trabajo"
+    );
+}
+
+#[test]
+fn tree_lists_nested_sorted() {
+    let f = fixture();
+    put(&f.workspace, "zeta.txt", "z");
+    put(&f.workspace, "alfa.txt", "aa");
+    put(&f.workspace, "src/b.js", "b");
+    put(&f.workspace, "src/a.js", "a");
+    put(&f.workspace, "src/lib/c.js", "c");
+    put(&f.workspace, "_solucion/s.js", "s");
+    put(&f.workspace, "_copia-20261127-101010/x.js", "x");
+
+    let tree = f.files.tree().unwrap();
+    let listed: Vec<(&str, NodeKind, Option<u64>)> = tree
+        .iter()
+        .map(|n| (n.path.as_str(), n.kind, n.size))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("_copia-20261127-101010", NodeKind::Dir, None),
+            ("_copia-20261127-101010/x.js", NodeKind::File, Some(1)),
+            ("_solucion", NodeKind::Dir, None),
+            ("_solucion/s.js", NodeKind::File, Some(1)),
+            ("src", NodeKind::Dir, None),
+            ("src/lib", NodeKind::Dir, None),
+            ("src/lib/c.js", NodeKind::File, Some(1)),
+            ("src/a.js", NodeKind::File, Some(1)),
+            ("src/b.js", NodeKind::File, Some(1)),
+            ("alfa.txt", NodeKind::File, Some(2)),
+            ("zeta.txt", NodeKind::File, Some(1)),
+        ]
+    );
+}
+
+#[test]
+fn tree_is_capped() {
+    let f = fixture();
+    for i in 0..2_100 {
+        put(&f.workspace, &format!("f{i}.txt"), "");
+    }
+    assert_eq!(f.files.tree().unwrap().len(), 2_000);
+}
+
+// ---------------------------------------------------------- leer y escribir
+
+#[test]
+fn write_then_read_roundtrip() {
+    let f = fixture();
+    let written = f.files.write("hola.txt", "¡hola!\n").unwrap();
+    assert_eq!(written.path, "hola.txt");
+    assert_eq!(written.text, "¡hola!\n");
+    assert!(!written.modified_at.is_empty());
+
+    let read = f.files.read("hola.txt").unwrap();
+    assert_eq!(read, written);
+
+    // Sobrescribir un archivo existente reemplaza su contenido y no deja
+    // temporales.
+    f.files.write("hola.txt", "adiós\n").unwrap();
+    assert_eq!(f.files.read("hola.txt").unwrap().text, "adiós\n");
+    assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_keeps_permissions_of_existing_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture();
+    put(&f.workspace, "run.sh", "#!/bin/sh\n");
+    fs::set_permissions(
+        f.workspace.join("run.sh"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    f.files.write("run.sh", "#!/bin/sh\necho hola\n").unwrap();
+    let mode = fs::metadata(f.workspace.join("run.sh"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o755);
+}
+
+#[test]
+fn write_creates_parent_dirs() {
+    let f = fixture();
+    f.files.write("a/b/c.txt", "c").unwrap();
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("a/b/c.txt")).unwrap(),
+        "c"
+    );
+}
+
+#[test]
+fn write_rejects_too_large_and_directories() {
+    let f = fixture();
+    let big = "a".repeat(MAX_EDIT_BYTES + 1);
+    assert_eq!(f.files.write("big.txt", &big), Err(FsError::TooLarge));
+    assert!(!f.workspace.join("big.txt").exists());
+
+    fs::create_dir(f.workspace.join("dir")).unwrap();
+    assert_eq!(f.files.write("dir", "x"), Err(FsError::NotAFile));
+}
+
+#[test]
+fn read_binary_is_rejected() {
+    let f = fixture();
+    put(&f.workspace, "img.bin", b"PNG\0\x01\x02");
+    assert_eq!(f.files.read("img.bin"), Err(FsError::Binary));
+    put(&f.workspace, "latin1.txt", b"caf\xe9");
+    assert_eq!(f.files.read("latin1.txt"), Err(FsError::Binary));
+}
+
+#[test]
+fn read_over_1mb_is_rejected() {
+    let f = fixture();
+    put(&f.workspace, "big.txt", "a".repeat(MAX_EDIT_BYTES + 1));
+    assert_eq!(f.files.read("big.txt"), Err(FsError::TooLarge));
+    put(&f.workspace, "justo.txt", "a".repeat(MAX_EDIT_BYTES));
+    assert!(f.files.read("justo.txt").is_ok());
+}
+
+#[test]
+fn read_missing_and_directory() {
+    let f = fixture();
+    assert_eq!(f.files.read("nada.txt"), Err(FsError::NotFound));
+    assert_eq!(f.files.read("nada/x.txt"), Err(FsError::NotFound));
+    fs::create_dir(f.workspace.join("dir")).unwrap();
+    assert_eq!(f.files.read("dir"), Err(FsError::NotAFile));
+}
+
+#[test]
+fn create_dir_and_conflicts() {
+    let f = fixture();
+    f.files.create_dir("a/b").unwrap();
+    assert!(f.workspace.join("a/b").is_dir());
+    assert_eq!(f.files.create_dir("a/b"), Err(FsError::AlreadyExists));
+    put(&f.workspace, "file.txt", "x");
+    assert_eq!(f.files.create_dir("file.txt"), Err(FsError::AlreadyExists));
+    assert_eq!(
+        f.files.create_dir("file.txt/sub"),
+        Err(FsError::AlreadyExists)
+    );
+}
+
+#[test]
+fn rename_does_not_overwrite() {
+    let f = fixture();
+    put(&f.workspace, "a.txt", "A");
+    put(&f.workspace, "b.txt", "B");
+    assert_eq!(
+        f.files.rename("a.txt", "b.txt"),
+        Err(FsError::AlreadyExists)
+    );
+    assert_eq!(fs::read_to_string(f.workspace.join("a.txt")).unwrap(), "A");
+    assert_eq!(fs::read_to_string(f.workspace.join("b.txt")).unwrap(), "B");
+
+    f.files.rename("a.txt", "sub/c.txt").unwrap();
+    assert!(!f.workspace.join("a.txt").exists());
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("sub/c.txt")).unwrap(),
+        "A"
+    );
+
+    assert_eq!(f.files.rename("nada", "otra"), Err(FsError::NotFound));
+    assert_eq!(
+        f.files.rename("sub", "sub/dentro"),
+        Err(FsError::InvalidPath)
+    );
+}
+
+#[test]
+fn delete_dir_recursive() {
+    let f = fixture();
+    put(&f.workspace, "src/a/b.txt", "b");
+    put(&f.workspace, "src/c.txt", "c");
+    put(&f.workspace, "otro.txt", "o");
+    f.files.delete("src").unwrap();
+    assert!(!f.workspace.join("src").exists());
+    f.files.delete("otro.txt").unwrap();
+    assert!(!f.workspace.join("otro.txt").exists());
+    assert!(f.workspace.is_dir());
+    assert_eq!(f.files.delete("otro.txt"), Err(FsError::NotFound));
+}
+
+#[test]
+fn fs_errors_map_to_core_errors() {
+    assert!(matches!(Error::from(FsError::NotFound), Error::NotFound(_)));
+    for e in [
+        FsError::OutsideWorkspace,
+        FsError::AlreadyExists,
+        FsError::NotAFile,
+        FsError::Binary,
+        FsError::TooLarge,
+        FsError::InvalidPath,
+    ] {
+        assert!(matches!(Error::from(e), Error::InvalidInput(_)));
+    }
+}
+
+// ----------------------------------------------------------- confinamiento
+
+#[test]
+fn write_rejects_parent_escape() {
+    let f = fixture();
+    let long = "a".repeat(256);
+    for bad in [
+        "../x",
+        "a/../../x",
+        "/abs",
+        "a//b",
+        "",
+        "./x",
+        "a/.",
+        "a/",
+        "a\\..\\x",
+        "a\0b",
+        long.as_str(),
+    ] {
+        assert_eq!(
+            f.files.write(bad, "x"),
+            Err(FsError::InvalidPath),
+            "{bad:?}"
+        );
+        assert_eq!(f.files.read(bad), Err(FsError::InvalidPath), "{bad:?}");
+        assert_eq!(
+            f.files.create_dir(bad),
+            Err(FsError::InvalidPath),
+            "{bad:?}"
+        );
+        assert_eq!(f.files.delete(bad), Err(FsError::InvalidPath), "{bad:?}");
+        assert_eq!(
+            f.files.rename(bad, "y"),
+            Err(FsError::InvalidPath),
+            "{bad:?}"
+        );
+        assert_eq!(
+            f.files.rename("y", bad),
+            Err(FsError::InvalidPath),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 0);
+    assert!(!f.outside.parent().unwrap().join("x").exists());
+    assert_eq!(fs::read_dir(&f.outside).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn write_through_symlinked_dir_is_rejected() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    symlink(&f.outside, f.workspace.join("out")).unwrap();
+    assert_eq!(f.files.write("out/x", "x"), Err(FsError::OutsideWorkspace));
+    assert_eq!(
+        f.files.write("out/deep/x", "x"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert_eq!(f.files.create_dir("out/d"), Err(FsError::OutsideWorkspace));
+    assert_eq!(
+        f.files.read("out/secreto.txt"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert_eq!(
+        f.files.delete("out/secreto.txt"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert!(!f.outside.join("x").exists());
+    assert!(!f.outside.join("deep").exists());
+    assert!(!f.outside.join("d").exists());
+    assert!(f.outside.join("secreto.txt").exists());
+
+    // También un enlace que apunta dentro: no se atraviesa ningún enlace.
+    fs::create_dir(f.workspace.join("real")).unwrap();
+    symlink(f.workspace.join("real"), f.workspace.join("alias")).unwrap();
+    assert_eq!(
+        f.files.write("alias/x", "x"),
+        Err(FsError::OutsideWorkspace)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn write_to_symlink_file_is_rejected() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    let secret = f.outside.join("secreto.txt");
+    symlink(&secret, f.workspace.join("link.txt")).unwrap();
+    assert_eq!(
+        f.files.write("link.txt", "pisado"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert_eq!(f.files.read("link.txt"), Err(FsError::OutsideWorkspace));
+    assert_eq!(fs::read_to_string(&secret).unwrap(), "SECRETO");
+    assert!(
+        fs::symlink_metadata(f.workspace.join("link.txt"))
+            .unwrap()
+            .is_symlink()
+    );
+
+    // Un enlace roto tampoco se usa para crear su destino.
+    let target = f.outside.join("nuevo.txt");
+    symlink(&target, f.workspace.join("roto.txt")).unwrap();
+    assert_eq!(
+        f.files.write("roto.txt", "x"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert!(!target.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_to_outside_is_rejected() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    put(&f.workspace, "mio.txt", "trabajo");
+    symlink(&f.outside, f.workspace.join("out")).unwrap();
+
+    assert_eq!(
+        f.files.rename("mio.txt", "out/mio.txt"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert_eq!(
+        f.files.rename("out/secreto.txt", "robado.txt"),
+        Err(FsError::OutsideWorkspace)
+    );
+    assert_eq!(
+        f.files.rename("mio.txt", "../mio.txt"),
+        Err(FsError::InvalidPath)
+    );
+    assert_eq!(
+        f.files.rename("mio.txt", "out"),
+        Err(FsError::AlreadyExists)
+    );
+    assert!(f.workspace.join("mio.txt").exists());
+    assert!(!f.outside.join("mio.txt").exists());
+    assert!(!f.workspace.join("robado.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_symlink_removes_link_not_target() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    symlink(&f.outside, f.workspace.join("out")).unwrap();
+    symlink(f.outside.join("secreto.txt"), f.workspace.join("s.txt")).unwrap();
+    f.files.delete("out").unwrap();
+    f.files.delete("s.txt").unwrap();
+    assert!(fs::symlink_metadata(f.workspace.join("out")).is_err());
+    assert!(fs::symlink_metadata(f.workspace.join("s.txt")).is_err());
+    assert_eq!(
+        fs::read_to_string(f.outside.join("secreto.txt")).unwrap(),
+        "SECRETO"
+    );
+
+    // Borrar una carpeta con un enlace dentro no toca el destino del enlace.
+    put(&f.workspace, "dir/a.txt", "a");
+    symlink(&f.outside, f.workspace.join("dir/out")).unwrap();
+    f.files.delete("dir").unwrap();
+    assert!(f.outside.join("secreto.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn tree_does_not_follow_symlinks() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    put(&f.workspace, "a.txt", "a");
+    symlink(&f.outside, f.workspace.join("out")).unwrap();
+    let tree = f.files.tree().unwrap();
+    let listed: Vec<(&str, NodeKind, Option<u64>)> = tree
+        .iter()
+        .map(|n| (n.path.as_str(), n.kind, n.size))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("a.txt", NodeKind::File, Some(1)),
+            ("out", NodeKind::File, None),
+        ]
+    );
+}
+
+// --------------------------------------------------- archivos para ejecutar
+
+#[test]
+fn run_files_skip_solution_backups_and_big_files() {
+    let f = fixture();
+    put(&f.workspace, "src/main.js", "main");
+    put(&f.workspace, "README.md", "# E");
+    put(&f.workspace, "_solucion/src/main.js", "sol");
+    put(&f.workspace, "_copia-20261127-101010/src/main.js", "old");
+    put(&f.workspace, "src/_solucion/ok.js", "anidada sí");
+    put(&f.workspace, ".git/config", "[core]");
+    put(&f.workspace, "lib/.git/HEAD", "ref");
+    put(&f.workspace, "big.bin", vec![b'a'; 1024 * 1024 + 1]);
+    put(&f.workspace, "justo.bin", vec![b'a'; 1024 * 1024]);
+
+    let files = f.files.run_files().unwrap();
+    assert_eq!(
+        paths(&files),
+        vec![
+            "README.md",
+            "justo.bin",
+            "src/_solucion/ok.js",
+            "src/main.js"
+        ]
+    );
+    assert_eq!(bytes_of(&files, "src/main.js"), b"main");
+}
+
+#[cfg(unix)]
+#[test]
+fn run_files_skip_symlinks() {
+    use std::os::unix::fs::symlink;
+    let f = fixture();
+    put(&f.workspace, "a.txt", "a");
+    symlink(&f.outside, f.workspace.join("out")).unwrap();
+    symlink(f.outside.join("secreto.txt"), f.workspace.join("s.txt")).unwrap();
+    assert_eq!(paths(&f.files.run_files().unwrap()), vec!["a.txt"]);
+}
+
+#[test]
+fn check_files_tests_win_and_report_shadowed() {
+    let f = initialised();
+    put(&f.workspace, "test/main.test.js", "trampa();\n");
+    put(&f.workspace, "notas.txt", "n");
+
+    let check = f.files.check_files().unwrap();
+    assert_eq!(
+        paths(&check.files),
+        vec![
+            "README.md",
+            "notas.txt",
+            "package.json",
+            "src/main.js",
+            "test/main.test.js"
+        ]
+    );
+    assert_eq!(bytes_of(&check.files, "test/main.test.js"), b"test();\n");
+    assert_eq!(check.shadowed, vec!["test/main.test.js".to_owned()]);
+    // En disco no se toca.
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("test/main.test.js")).unwrap(),
+        "trampa();\n"
+    );
+
+    let f = initialised();
+    assert!(f.files.check_files().unwrap().shadowed.is_empty());
+}
+
+#[test]
+fn verify_files_with_and_without_solution() {
+    let f = initialised();
+    // Lo que el usuario cambie no cuenta para verificar.
+    put(&f.workspace, "src/main.js", "cambiado");
+
+    let without = f.files.verify_files(false).unwrap();
+    assert_eq!(
+        paths(&without),
+        vec!["package.json", "src/main.js", "test/main.test.js"]
+    );
+    assert_eq!(bytes_of(&without, "src/main.js"), b"// tu c\xc3\xb3digo\n");
+
+    let with = f.files.verify_files(true).unwrap();
+    assert_eq!(paths(&with), paths(&without));
+    assert_eq!(bytes_of(&with, "src/main.js"), "// solución\n".as_bytes());
+}
+
+// ------------------------------------------------ restablecer y solución
+
+#[test]
+fn reset_backs_up_then_restores() {
+    let f = initialised();
+    put(&f.workspace, "src/main.js", "mi trabajo");
+    put(&f.workspace, "src/extra/util.js", "util");
+    put(&f.workspace, "README.md", "mis notas");
+    fs::remove_file(f.workspace.join("package.json")).unwrap();
+    f.files.reveal_solution().unwrap();
+
+    let backup = f.files.reset().unwrap();
+    assert!(backup.starts_with(BACKUP_PREFIX), "{backup}");
+    let stamp = &backup[BACKUP_PREFIX.len()..];
+    assert_eq!(stamp.len(), "20261127-101010".len(), "{backup}");
+    assert!(
+        stamp
+            .chars()
+            .enumerate()
+            .all(|(i, c)| if i == 8 { c == '-' } else { c.is_ascii_digit() }),
+        "{backup}"
+    );
+
+    // El trabajo del usuario, entero, en la copia.
+    let b = f.workspace.join(&backup);
+    assert_eq!(
+        fs::read_to_string(b.join("src/main.js")).unwrap(),
+        "mi trabajo"
+    );
+    assert_eq!(
+        fs::read_to_string(b.join("src/extra/util.js")).unwrap(),
+        "util"
+    );
+    assert_eq!(
+        fs::read_to_string(b.join("README.md")).unwrap(),
+        "mis notas"
+    );
+    assert!(!b.join(SOLUTION_DIR).exists());
+
+    // El código de partida vuelve; la solución sigue donde estaba.
+    let ws = &f.workspace;
+    assert_eq!(
+        fs::read_to_string(ws.join("src/main.js")).unwrap(),
+        "// tu código\n"
+    );
+    assert_eq!(fs::read_to_string(ws.join("package.json")).unwrap(), "{}\n");
+    assert_eq!(
+        fs::read_to_string(ws.join("README.md")).unwrap(),
+        "# Enunciado\n"
+    );
+    assert!(!ws.join("src/extra").exists());
+    assert!(ws.join(SOLUTION_DIR).join("src/main.js").exists());
+}
+
+#[test]
+fn reset_restores_statement_over_starter_readme() {
+    let f = fixture();
+    f.files
+        .init("# Enunciado\n", &[spec("README.md", "partida")], &[], &[])
+        .unwrap();
+    f.files.reset().unwrap();
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("README.md")).unwrap(),
+        "# Enunciado\n"
+    );
+}
+
+#[test]
+fn reset_twice_keeps_both_backups() {
+    let f = initialised();
+    put(&f.workspace, "src/main.js", "primero");
+    let first = f.files.reset().unwrap();
+    put(&f.workspace, "src/main.js", "segundo");
+    let second = f.files.reset().unwrap();
+
+    assert_ne!(first, second);
+    assert_eq!(backups(&f.workspace), {
+        let mut v = vec![first.clone(), second.clone()];
+        v.sort();
+        v
+    });
+    assert_eq!(
+        fs::read_to_string(f.workspace.join(&first).join("src/main.js")).unwrap(),
+        "primero"
+    );
+    assert_eq!(
+        fs::read_to_string(f.workspace.join(&second).join("src/main.js")).unwrap(),
+        "segundo"
+    );
+    // La segunda copia no contiene la primera.
+    assert!(!f.workspace.join(&second).join(&first).exists());
+}
+
+#[test]
+fn reset_without_internal_moves_nothing() {
+    let f = initialised();
+    put(&f.workspace, "src/main.js", "mi trabajo");
+    f.files.remove_internal().unwrap();
+    assert!(f.files.reset().is_err());
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("src/main.js")).unwrap(),
+        "mi trabajo"
+    );
+    assert!(backups(&f.workspace).is_empty());
+}
+
+#[test]
+fn reveal_solution_copies_without_touching_user_files() {
+    let f = initialised();
+    put(&f.workspace, "src/main.js", "mi trabajo");
+    f.files.reveal_solution().unwrap();
+    let sol = f.workspace.join(SOLUTION_DIR);
+    assert_eq!(
+        fs::read_to_string(sol.join("src/main.js")).unwrap(),
+        "// solución\n"
+    );
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("src/main.js")).unwrap(),
+        "mi trabajo"
+    );
+
+    // Una segunda vez reemplaza la solución anterior.
+    put(&sol, "sobra.txt", "x");
+    f.files.reveal_solution().unwrap();
+    assert!(!sol.join("sobra.txt").exists());
+    assert!(sol.join("src/main.js").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn reveal_solution_does_not_follow_a_symlinked_solution_dir() {
+    use std::os::unix::fs::symlink;
+    let f = initialised();
+    symlink(&f.outside, f.workspace.join(SOLUTION_DIR)).unwrap();
+    assert!(f.files.reveal_solution().is_err());
+    assert!(f.outside.join("secreto.txt").exists());
+    assert!(!f.outside.join("src").exists());
+}
+
+#[test]
+fn remove_internal_leaves_workspace() {
+    let f = initialised();
+    f.files.remove_internal().unwrap();
+    assert!(!f.internal.exists());
+    assert!(f.workspace.join("src/main.js").exists());
+    assert!(f.workspace.join("README.md").exists());
+    // Sin nada que borrar, no falla.
+    f.files.remove_internal().unwrap();
+}

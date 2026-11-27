@@ -590,10 +590,16 @@ fn read_text(path: &Path) -> std::result::Result<String, FsToolError> {
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(FsToolError::TooLarge);
     }
-    if bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
+    if looks_binary(&bytes) {
         return Err(FsToolError::Binary);
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Si un contenido es binario: tiene un byte NUL en sus primeros
+/// [`BINARY_SNIFF_BYTES`] bytes.
+pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0)
 }
 
 /// Corta el texto al rango pedido (líneas desde 1, ambos extremos
@@ -675,7 +681,7 @@ fn window_around(line: &str, start: usize, end: usize) -> String {
         .collect()
 }
 
-fn join(rel: &str, name: &str) -> String {
+pub(crate) fn join(rel: &str, name: &str) -> String {
     if rel.is_empty() {
         name.to_owned()
     } else {

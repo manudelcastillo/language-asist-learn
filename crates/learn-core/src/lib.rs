@@ -1,6 +1,7 @@
 pub mod ai;
 mod app;
 mod error;
+pub mod exercise_fs;
 pub mod exercises;
 pub mod explore;
 mod learn;
