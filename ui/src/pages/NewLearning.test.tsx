@@ -1,0 +1,121 @@
+import { fireEvent, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { describe, expect, test, vi } from 'vitest'
+import { AppError } from '../api/client'
+import { FakeClient, type FakeClientOptions } from '../api/fakeClient'
+import { renderWithApp } from '../test/renderWithApp'
+import NewLearning from './NewLearning'
+
+/** Acciones de usuario mínimas sobre `fireEvent` (el proyecto no usa user-event). */
+const userShim = {
+  click: (el: HTMLElement) => fireEvent.click(el),
+  type: (el: HTMLElement, text: string) => fireEvent.change(el, { target: { value: text } }),
+}
+
+
+async function renderNew(options: FakeClientOptions = {}, client = new FakeClient(options)) {
+  const user = userShim
+  await renderWithApp(
+    <MemoryRouter initialEntries={['/new']}>
+      <Routes>
+        <Route path="/new" element={<NewLearning />} />
+        <Route path="/learnings/:id" element={<p>página del plan</p>} />
+        <Route path="/repos/:id" element={<p>página del repo</p>} />
+      </Routes>
+    </MemoryRouter>,
+    client,
+  )
+  return { client, user }
+}
+
+describe('NewLearning', () => {
+  test('una palabra vacía muestra un error y no llama a startLearning', async () => {
+    const { client, user } = await renderNew()
+    const spy = vi.spyOn(client, 'startLearning')
+    await user.click(screen.getByRole('button', { name: 'Crear plan' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('palabra')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  test('con "docker" crea el plan y navega a él', async () => {
+    const { client, user } = await renderNew()
+    const spy = vi.spyOn(client, 'startLearning')
+    await user.type(screen.getByLabelText('Tecnología o palabra clave'), 'docker')
+    await user.click(screen.getByRole('button', { name: 'Crear plan' }))
+    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect(spy).toHaveBeenCalledWith({ keyword: 'docker' })
+  })
+
+  test('mientras espera deshabilita el formulario y avisa; al fallar vuelve a habilitarlo', async () => {
+    const client = new FakeClient()
+    let reject: (e: unknown) => void = () => {}
+    vi.spyOn(client, 'startLearning').mockReturnValue(
+      new Promise((_resolve, rej) => {
+        reject = rej
+      }),
+    )
+    const { user } = await renderNew({}, client)
+    await user.type(screen.getByLabelText('Tecnología o palabra clave'), 'docker')
+    await user.click(screen.getByRole('button', { name: 'Crear plan' }))
+    expect((await screen.findByRole('status')).textContent).toContain('generando el plan')
+    expect((screen.getByRole('button', { name: 'Crear plan' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Tecnología o palabra clave') as HTMLInputElement).disabled).toBe(true)
+    reject(new AppError('ai.network', 'sin red'))
+    expect((await screen.findByRole('alert')).textContent).toContain('No se puede conectar')
+    expect((screen.getByRole('button', { name: 'Crear plan' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  test('si pickFolder devuelve null no hace nada', async () => {
+    const { client, user } = await renderNew({ pickedFolder: null })
+    const spy = vi.spyOn(client, 'addRepo')
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    expect(spy).not.toHaveBeenCalled()
+    expect(screen.queryByText('Permitir y explorar')).toBeNull()
+  })
+
+  test('con una ruta añade el repo y muestra el panel de permiso', async () => {
+    const { client, user } = await renderNew({ pickedFolder: '/home/u/mi-repo' })
+    const spy = vi.spyOn(client, 'addRepo')
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    expect(await screen.findByRole('button', { name: 'Permitir y explorar' })).toBeTruthy()
+    expect(spy).toHaveBeenCalledWith('/home/u/mi-repo')
+    expect(screen.getByText('/home/u/mi-repo')).toBeTruthy()
+  })
+
+  test('permitir en el panel lleva a la página del repo', async () => {
+    const { user } = await renderNew({ pickedFolder: '/home/u/mi-repo' })
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    await user.click(await screen.findByRole('button', { name: 'Permitir y explorar' }))
+    expect(await screen.findByText('página del repo')).toBeTruthy()
+  })
+
+  test('cancelar el panel lo oculta y deja el repo sin permiso', async () => {
+    const { client, user } = await renderNew({ pickedFolder: '/home/u/mi-repo' })
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('button', { name: 'Permitir y explorar' })).toBeNull()
+    const [repo] = await client.listRepos()
+    expect(repo.permissionGrantedAt).toBeNull()
+  })
+
+  test('un repo con permiso previo navega directo', async () => {
+    const client = new FakeClient({ pickedFolder: '/home/u/mi-repo' })
+    client.seedRepo({
+      path: '/home/u/mi-repo',
+      name: 'mi-repo',
+      permissionGrantedAt: new Date().toISOString(),
+    })
+    const { user } = await renderNew({}, client)
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    expect(await screen.findByText('página del repo')).toBeTruthy()
+  })
+
+  test('si addRepo falla muestra el error', async () => {
+    const client = new FakeClient({ pickedFolder: '/x' })
+    client.failWith('addRepo', new AppError('invalidInput', 'no es una carpeta'))
+    const { user } = await renderNew({}, client)
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('no es una carpeta')
+  })
+})

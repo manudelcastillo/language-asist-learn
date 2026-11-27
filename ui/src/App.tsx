@@ -9,7 +9,10 @@ import ErrorMessage from './components/ErrorMessage'
 import Layout from './components/Layout'
 import { OperationsProvider } from './operations'
 import Home from './pages/Home'
+import LearningPage from './pages/LearningPage'
+import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
+import RepoPage from './pages/RepoPage'
 import Settings from './pages/Settings'
 
 const routes = [
@@ -19,6 +22,9 @@ const routes = [
     children: [
       { index: true, element: <Home /> },
       { path: 'onboarding', element: <Onboarding /> },
+      { path: 'new', element: <NewLearning /> },
+      { path: 'repos/:repoId', element: <RepoPage /> },
+      { path: 'learnings/:learningId', element: <LearningPage /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

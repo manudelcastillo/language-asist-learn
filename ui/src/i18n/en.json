@@ -76,9 +76,18 @@
     },
     "learnings": {
       "title": "My learnings",
-      "empty": "You have no learnings yet. They arrive in milestone 2."
+      "empty": "You have no learnings yet.",
+      "noRepo": "no repo",
+      "progress": "Progress of {{technology}}"
     },
-    "settingsLink": "Open app settings"
+    "settingsLink": "Open app settings",
+    "newLearning": "New learning",
+    "repos": {
+      "title": "Repos",
+      "empty": "You have not added any repo yet.",
+      "granted": "Permission granted",
+      "notGranted": "No permission"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -139,5 +148,44 @@
   "toast": {
     "region": "Notifications",
     "close": "Close notification"
+  },
+  "newLearning": {
+    "title": "New learning",
+    "created": "Plan created",
+    "generating": "Generating the plan… This may take a few seconds.",
+    "emptyKeyword": "Enter a keyword or technology.",
+    "noPlan": "The plan was not created.",
+    "fromRepo": {
+      "title": "From a local repo",
+      "text": "Choose a folder and the AI will explore it (read-only) to suggest what to learn.",
+      "pick": "Choose folder…"
+    },
+    "keyword": {
+      "title": "A technology",
+      "text": "Enter a technology or keyword and the AI will prepare a learning plan.",
+      "label": "Technology or keyword",
+      "placeholder": "docker",
+      "submit": "Create plan"
+    }
+  },
+  "permission": {
+    "title": "Read permission",
+    "defaultModel": "default",
+    "text": "You allow the {{provider}} AI (model {{model}}) to read the files in this folder, read-only, to detect technologies. Pieces of code will be sent to the provider.",
+    "textLocal": "You allow the local Ollama AI (local model {{model}}) to read the files in this folder, read-only, to detect technologies. Nothing leaves your machine.",
+    "defaultExclusions": "Default exclusions",
+    "defaultExclusionsHint": "Always ignored, in addition to what git ignores.",
+    "userExclusions": "Your exclusions",
+    "addExclusionLabel": "Add exclusion",
+    "add": "Add",
+    "removeExclusion": "Remove exclusion {{pattern}}",
+    "cancel": "Cancel",
+    "allow": "Allow and explore"
+  },
+  "repo": {
+    "title": "Repository"
+  },
+  "learning": {
+    "title": "Learning plan"
   }
 }

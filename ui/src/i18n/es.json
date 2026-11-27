@@ -76,9 +76,18 @@
     },
     "learnings": {
       "title": "Mis aprendizajes",
-      "empty": "Aún no tienes aprendizajes. Llegarán en el hito 2."
+      "empty": "Aún no tienes aprendizajes.",
+      "noRepo": "sin repo",
+      "progress": "Progreso de {{technology}}"
     },
-    "settingsLink": "Abrir ajustes de la app"
+    "settingsLink": "Abrir ajustes de la app",
+    "newLearning": "Nuevo aprendizaje",
+    "repos": {
+      "title": "Repos",
+      "empty": "Aún no has añadido ningún repo.",
+      "granted": "Con permiso",
+      "notGranted": "Sin permiso"
+    }
   },
   "settings": {
     "title": "Ajustes",
@@ -139,5 +148,44 @@
   "toast": {
     "region": "Notificaciones",
     "close": "Cerrar notificación"
+  },
+  "newLearning": {
+    "title": "Nuevo aprendizaje",
+    "created": "Plan creado",
+    "generating": "Estamos generando el plan… Puede tardar unos segundos.",
+    "emptyKeyword": "Escribe una palabra clave o tecnología.",
+    "noPlan": "El plan no se ha creado.",
+    "fromRepo": {
+      "title": "Desde un repo local",
+      "text": "Elige una carpeta y la IA la explorará (solo lectura) para proponerte qué aprender.",
+      "pick": "Elegir carpeta…"
+    },
+    "keyword": {
+      "title": "Una tecnología",
+      "text": "Escribe una tecnología o palabra clave y la IA preparará un plan de aprendizaje.",
+      "label": "Tecnología o palabra clave",
+      "placeholder": "docker",
+      "submit": "Crear plan"
+    }
+  },
+  "permission": {
+    "title": "Permiso de lectura",
+    "defaultModel": "por defecto",
+    "text": "Permites que la IA de {{provider}} (modelo {{model}}) lea los archivos de esta carpeta, solo en lectura, para detectar tecnologías. Fragmentos del código se enviarán al proveedor.",
+    "textLocal": "Permites que la IA local de Ollama (modelo local {{model}}) lea los archivos de esta carpeta, solo en lectura, para detectar tecnologías. Nada sale de tu equipo.",
+    "defaultExclusions": "Exclusiones por defecto",
+    "defaultExclusionsHint": "Siempre se ignoran, además de lo que ignora git.",
+    "userExclusions": "Tus exclusiones",
+    "addExclusionLabel": "Añadir exclusión",
+    "add": "Añadir",
+    "removeExclusion": "Quitar exclusión {{pattern}}",
+    "cancel": "Cancelar",
+    "allow": "Permitir y explorar"
+  },
+  "repo": {
+    "title": "Repositorio"
+  },
+  "learning": {
+    "title": "Plan de aprendizaje"
   }
 }
