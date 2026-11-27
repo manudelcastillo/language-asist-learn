@@ -1,6 +1,7 @@
 //! Tipos comunes a todos los proveedores de IA y el contrato [`AiProvider`].
 
 pub mod anthropic;
+pub mod factory;
 pub mod json;
 pub mod ollama;
 pub mod openai;
