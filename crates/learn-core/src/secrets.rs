@@ -18,7 +18,9 @@ pub struct KeyringSecretStore {
 
 impl KeyringSecretStore {
     pub fn new(service: &str) -> Self {
-        Self { service: service.to_owned() }
+        Self {
+            service: service.to_owned(),
+        }
     }
 
     fn entry(&self, account: &str) -> Result<keyring::Entry> {
@@ -70,7 +72,10 @@ impl SecretStore for MemorySecretStore {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<()> {
-        self.secrets.lock().unwrap().insert(account.to_owned(), secret.to_owned());
+        self.secrets
+            .lock()
+            .unwrap()
+            .insert(account.to_owned(), secret.to_owned());
         Ok(())
     }
 
@@ -87,7 +92,9 @@ pub struct FailingSecretStore;
 #[cfg(any(test, feature = "test-util"))]
 impl FailingSecretStore {
     fn unavailable<T>() -> Result<T> {
-        Err(Error::SecretStoreUnavailable("llavero simulado no disponible".into()))
+        Err(Error::SecretStoreUnavailable(
+            "llavero simulado no disponible".into(),
+        ))
     }
 }
 

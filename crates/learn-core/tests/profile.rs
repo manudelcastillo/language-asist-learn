@@ -1,15 +1,21 @@
+use learn_core::Error;
 use learn_core::profile::{KnownLanguage, LearnerProfileInput, Level, ProfileRepo};
 use learn_core::settings::UiLanguage;
 use learn_core::store::Store;
-use learn_core::Error;
 
 fn lang(name: &str, level: Level) -> KnownLanguage {
-    KnownLanguage { name: name.into(), level }
+    KnownLanguage {
+        name: name.into(),
+        level,
+    }
 }
 
 fn input() -> LearnerProfileInput {
     LearnerProfileInput {
-        known_languages: vec![lang("Rust", Level::Advanced), lang("Python", Level::Intermediate)],
+        known_languages: vec![
+            lang("Rust", Level::Advanced),
+            lang("Python", Level::Intermediate),
+        ],
         years_experience: Some(8),
         project_kinds: "backends".into(),
         ..Default::default()
@@ -50,7 +56,10 @@ fn save_rejects_empty_languages() {
     let store = Store::open_in_memory().unwrap();
     let mut i = input();
     i.known_languages.clear();
-    assert!(matches!(ProfileRepo::save(&store, i), Err(Error::InvalidInput(_))));
+    assert!(matches!(
+        ProfileRepo::save(&store, i),
+        Err(Error::InvalidInput(_))
+    ));
 }
 
 #[test]
@@ -58,7 +67,10 @@ fn save_rejects_blank_language_name() {
     let store = Store::open_in_memory().unwrap();
     let mut i = input();
     i.known_languages.push(lang("   ", Level::Beginner));
-    assert!(matches!(ProfileRepo::save(&store, i), Err(Error::InvalidInput(_))));
+    assert!(matches!(
+        ProfileRepo::save(&store, i),
+        Err(Error::InvalidInput(_))
+    ));
 }
 
 #[test]
@@ -117,7 +129,10 @@ fn save_overwrites_corrupt_stored_profile() {
             Ok(())
         })
         .unwrap();
-    assert!(matches!(ProfileRepo::current(&store), Err(Error::InvalidInput(_))));
+    assert!(matches!(
+        ProfileRepo::current(&store),
+        Err(Error::InvalidInput(_))
+    ));
     let saved = ProfileRepo::save(&store, input()).unwrap();
     assert_eq!(saved.id.to_string(), id);
     let cur = ProfileRepo::current(&store).unwrap().unwrap();

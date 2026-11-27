@@ -73,7 +73,10 @@ mod tests {
     #[test]
     fn error_serializes_kind_and_message() {
         let value = serde_json::to_value(Error::NotFound("perfil".into())).unwrap();
-        assert_eq!(value, json!({"kind": "notFound", "message": "no encontrado: perfil"}));
+        assert_eq!(
+            value,
+            json!({"kind": "notFound", "message": "no encontrado: perfil"})
+        );
     }
 
     #[test]

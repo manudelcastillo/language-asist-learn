@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
-use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::settings::UiLanguage;
@@ -122,7 +122,11 @@ fn validate(input: &LearnerProfileInput) -> Result<()> {
             "indica al menos un lenguaje conocido".into(),
         ));
     }
-    if input.known_languages.iter().any(|k| k.name.trim().is_empty()) {
+    if input
+        .known_languages
+        .iter()
+        .any(|k| k.name.trim().is_empty())
+    {
         return Err(Error::InvalidInput(
             "el nombre del lenguaje no puede estar vacío".into(),
         ));
@@ -188,6 +192,10 @@ impl ProfileRepo {
             )?;
             Ok(())
         })?;
-        Ok(LearnerProfile { id, data: input, updated_at })
+        Ok(LearnerProfile {
+            id,
+            data: input,
+            updated_at,
+        })
     }
 }

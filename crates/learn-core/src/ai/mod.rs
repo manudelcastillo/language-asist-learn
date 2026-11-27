@@ -312,7 +312,8 @@ mod tests {
 
     #[test]
     fn redact_url_strips_userinfo_query_and_fragment() {
-        let url = reqwest::Url::parse("https://u:p@api.example.com:8443/v1/models?key=s#f").unwrap();
+        let url =
+            reqwest::Url::parse("https://u:p@api.example.com:8443/v1/models?key=s#f").unwrap();
         assert_eq!(redact_url(&url), "https://api.example.com:8443/v1/models");
     }
 }
