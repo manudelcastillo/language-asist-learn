@@ -1,17 +1,12 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, makeSettings } from '../api/fakeClient'
 import type { Repo } from '../api/types'
 import { renderWithApp } from '../test/renderWithApp'
+import { userShim } from '../test/userShim'
 import PermissionPanel from './PermissionPanel'
-
-/** Acciones de usuario mínimas sobre `fireEvent` (el proyecto no usa user-event). */
-const userShim = {
-  click: (el: HTMLElement) => fireEvent.click(el),
-  type: (el: HTMLElement, text: string) => fireEvent.change(el, { target: { value: text } }),
-}
 
 
 async function renderPanel(options: { client?: FakeClient; onCancel?: boolean } = {}) {
@@ -135,7 +130,9 @@ describe('PermissionPanel', () => {
     const { user, onGranted, repo } = await renderPanel({ client })
     await screen.findByText('.env')
     await user.click(screen.getByRole('button', { name: 'Permitir y explorar' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('Falta la API key')
+    expect(await screen.findByText('No se pudo iniciar la exploración')).toBeTruthy()
+    expect(await screen.findByText(/Falta la API key/)).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect((await client.getRepo(repo.id)).permissionGrantedAt).not.toBeNull()
     await vi.waitFor(() => expect(onGranted).toHaveBeenCalledTimes(1))
   })

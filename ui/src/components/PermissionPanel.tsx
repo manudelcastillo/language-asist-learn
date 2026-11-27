@@ -1,9 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { Repo } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from './ErrorMessage'
+import { errorTitle } from './errorText'
 
 interface Props {
   repo: Repo
@@ -68,9 +71,12 @@ export default function PermissionPanel({ repo, onGranted, onCancel }: Props) {
       try {
         await api.startDetection(repo.id)
       } catch (e) {
-        // El permiso ya está dado: la página del repo permite reintentar.
-        setError(e)
-        setBusy(false)
+        // El permiso ya está dado y la página del repo permite reintentar;
+        // como el panel se desmonta al navegar, el aviso va en un toast.
+        const { kind, message } = AppError.from(e)
+        toast.error(t('permission.detectionFailed'), {
+          description: [errorTitle(t, kind), message].filter((x) => x !== '').join(' '),
+        })
       }
       onGranted(granted)
     } catch (e) {

@@ -1,10 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { AppError } from '../api/client'
-import { ERROR_KINDS, type ErrorKind } from '../api/types'
-
-function isKnownKind(kind: string): kind is ErrorKind {
-  return (ERROR_KINDS as readonly string[]).includes(kind)
-}
+import type { ErrorKind } from '../api/types'
+import { errorTitle } from './errorText'
 
 /**
  * Kinds cuyo texto traducido ya lo dice todo: el `message` del core (en
@@ -30,7 +27,7 @@ const SELF_EXPLANATORY: ReadonlySet<string> = new Set<ErrorKind>([
 export default function ErrorMessage({ error }: { error: unknown }) {
   const { t } = useTranslation()
   const { kind, message } = AppError.from(error)
-  const title = isKnownKind(kind) ? t(`errors.${kind}`) : t('errors.generic')
+  const title = errorTitle(t, kind)
   return (
     <div role="alert" className="error-message">
       <p className="error-message__title">{title}</p>

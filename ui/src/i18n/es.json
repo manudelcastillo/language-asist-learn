@@ -180,7 +180,8 @@
     "add": "Añadir",
     "removeExclusion": "Quitar exclusión {{pattern}}",
     "cancel": "Cancelar",
-    "allow": "Permitir y explorar"
+    "allow": "Permitir y explorar",
+    "detectionFailed": "No se pudo iniciar la exploración"
   },
   "repo": {
     "title": "Repositorio"

@@ -1,16 +1,11 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, makeSettings, type FakeClientOptions } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
+import { userShim } from '../test/userShim'
 import Home from './Home'
-
-/** Acciones de usuario mínimas sobre `fireEvent` (el proyecto no usa user-event). */
-const userShim = {
-  click: (el: HTMLElement) => fireEvent.click(el),
-  type: (el: HTMLElement, text: string) => fireEvent.change(el, { target: { value: text } }),
-}
 
 
 async function renderHome(options: FakeClientOptions = {}) {
@@ -81,7 +76,7 @@ describe('Home', () => {
   test('lista aprendizajes con repo, progreso y enlace, y repos con su permiso', async () => {
     const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
     const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: new Date().toISOString() })
-    const other = client.seedRepo({ name: 'otro-repo' })
+    client.seedRepo({ name: 'otro-repo' })
     const learning = client.seedLearning({
       technology: 'Rust',
       repoId: repo.id,
@@ -104,7 +99,6 @@ describe('Home', () => {
     expect(repoLink.getAttribute('href')).toBe(`/repos/${repo.id}`)
     expect(repoLink.textContent).toContain('Con permiso')
     expect(screen.getByRole('link', { name: /otro-repo/ }).textContent).toContain('Sin permiso')
-    expect(other.id).toBeTruthy()
   })
 
   test('"Nuevo aprendizaje" lleva a /new', async () => {

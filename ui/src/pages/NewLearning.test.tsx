@@ -1,16 +1,11 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, type FakeClientOptions } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
+import { userShim } from '../test/userShim'
 import NewLearning from './NewLearning'
-
-/** Acciones de usuario mínimas sobre `fireEvent` (el proyecto no usa user-event). */
-const userShim = {
-  click: (el: HTMLElement) => fireEvent.click(el),
-  type: (el: HTMLElement, text: string) => fireEvent.change(el, { target: { value: text } }),
-}
 
 
 async function renderNew(options: FakeClientOptions = {}, client = new FakeClient(options)) {
@@ -117,5 +112,16 @@ describe('NewLearning', () => {
     const { user } = await renderNew({}, client)
     await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
     expect((await screen.findByRole('alert')).textContent).toContain('no es una carpeta')
+  })
+
+  test('si la exploración no arranca tras el permiso, navega al repo y avisa con un toast', async () => {
+    const client = new FakeClient({ pickedFolder: '/home/u/mi-repo' })
+    client.failWith('startDetection', new AppError('missingApiKey', ''))
+    const { user } = await renderNew({}, client)
+    await user.click(screen.getByRole('button', { name: 'Elegir carpeta…' }))
+    await user.click(await screen.findByRole('button', { name: 'Permitir y explorar' }))
+    expect(await screen.findByText('página del repo')).toBeTruthy()
+    expect(await screen.findByText('No se pudo iniciar la exploración')).toBeTruthy()
+    expect(await screen.findByText(/Falta la API key/)).toBeTruthy()
   })
 })
