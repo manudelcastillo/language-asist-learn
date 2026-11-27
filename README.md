@@ -1,6 +1,7 @@
 # language-asist-learn
 
-App de escritorio (Tauri 2 + React) para aprender idiomas con ayuda de IA. Guarda tu
+App de escritorio (Tauri 2 + React) para aprender lenguajes de programación, tecnologías
+y frameworks internos con ayuda de IA, partiendo de los lenguajes que ya dominas. Guarda tu
 perfil de aprendizaje en local y se conecta al proveedor de IA que elijas (Anthropic,
 OpenAI o Ollama, este último en modo best-effort). La interfaz está en español e inglés
 y por defecto sigue el idioma del sistema. Este repositorio contiene el hito 1 (base):
