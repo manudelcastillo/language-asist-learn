@@ -509,14 +509,22 @@ impl LearningRepo {
     }
 
     pub fn find_by_technology(store: &Store, technology_id: Uuid) -> Result<Option<Learning>> {
-        store.with_conn(|conn| {
-            conn.query_row(
+        store.with_tx(|conn| Self::find_by_technology_in(conn, technology_id))
+    }
+
+    /// [`LearningRepo::find_by_technology`] sobre una conexión dada (dentro
+    /// de una transacción).
+    pub(crate) fn find_by_technology_in(
+        conn: &Connection,
+        technology_id: Uuid,
+    ) -> Result<Option<Learning>> {
+        Ok(conn
+            .query_row(
                 &format!("{LEARNING_SELECT} WHERE l.technology_id = ?1 ORDER BY l.rowid LIMIT 1"),
                 [technology_id.to_string()],
                 learning_from_row,
             )
-            .optional()
-        })
+            .optional()?)
     }
 
     /// Borra el plan con sus secciones. Su uso de IA se conserva.

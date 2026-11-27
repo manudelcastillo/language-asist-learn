@@ -177,23 +177,34 @@ struct NewPlan<'a> {
 /// Guarda un plan nuevo y todo lo que lo acompaña en una sola transacción,
 /// salvo que se haya cancelado: confirma la tecnología, registra las
 /// lecturas (con `operation`) y el uso. Devuelve el id del plan.
+///
+/// Si la tecnología ya tiene plan (otra llamada lo guardó mientras esta
+/// esperaba a la IA), no crea otro: descarta el nuevo, registra las lecturas
+/// y el uso en el existente y devuelve su id.
 fn save_new_plan(store: &Store, cancel: Option<&CancellationToken>, plan: NewPlan) -> Result<Uuid> {
     store.with_tx(|conn| {
         if let Some(cancel) = cancel {
             not_cancelled(cancel)?;
         }
-        if let Some(technology_id) = plan.technology_id {
-            TechRepo::confirm_in(conn, technology_id)?;
-        }
-        let id = LearningRepo::create_in(
-            conn,
-            plan.technology,
-            plan.technology_id,
-            plan.repo_id,
-            plan.lang,
-            plan.notes,
-            plan.draft,
-        )?;
+        let existing = match plan.technology_id {
+            Some(technology_id) => {
+                TechRepo::confirm_in(conn, technology_id)?;
+                LearningRepo::find_by_technology_in(conn, technology_id)?
+            }
+            None => None,
+        };
+        let id = match existing {
+            Some(learning) => learning.id,
+            None => LearningRepo::create_in(
+                conn,
+                plan.technology,
+                plan.technology_id,
+                plan.repo_id,
+                plan.lang,
+                plan.notes,
+                plan.draft,
+            )?,
+        };
         if let Some(repo_id) = plan.repo_id {
             RepoRepo::log_reads_in(conn, repo_id, plan.operation, plan.files_read)?;
         }
