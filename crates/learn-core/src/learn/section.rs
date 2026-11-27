@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::{
     Regenerations, Streamed, configured_provider, not_cancelled, profile_block,
-    require_not_exploring, stream_text,
+    record_usage_separately, require_not_exploring, stream_text,
 };
 use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role};
 use crate::learnings::LearningRepo;
@@ -111,14 +111,27 @@ pub(crate) async fn run_section(
         max_tokens: Some(SECTION_MAX_TOKENS),
         json_schema: None,
     };
+    let scope = UsageScope {
+        repo_id: learning.repo_id,
+        learning_id: Some(learning.id),
+    };
+    let streamed = stream_text(job.provider.as_ref(), req, cancel, |delta| {
+        operations.section_delta(op_id, job.section_id, delta);
+    })
+    .await;
     let Streamed {
         text: content,
         usage,
         ..
-    } = stream_text(job.provider.as_ref(), req, cancel, |delta| {
-        operations.section_delta(op_id, job.section_id, delta);
-    })
-    .await?;
+    } = match streamed {
+        Ok(streamed) => streamed,
+        Err(failure) => {
+            // Lo que el proveedor informó antes de fallar se gastó igual.
+            operations.add_usage(op_id, failure.usage);
+            record_usage_separately(store, SECTION, &job.model, scope, failure.usage);
+            return Err(failure.into());
+        }
+    };
     operations.add_usage(op_id, usage);
     let content = content.trim_end();
     if content.is_empty() {
@@ -127,10 +140,6 @@ pub(crate) async fn run_section(
     store.with_tx(|conn| {
         not_cancelled(cancel)?;
         LearningRepo::set_section_content_in(conn, job.section_id, content)?;
-        let scope = UsageScope {
-            repo_id: learning.repo_id,
-            learning_id: Some(learning.id),
-        };
         record_usage(conn, SECTION, &job.model, scope, usage)
     })
 }

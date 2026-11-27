@@ -328,6 +328,11 @@ async fn stream_yields_deltas_and_usage() {
     assert_eq!(
         events,
         vec![
+            Ok(StreamEvent::Usage(Usage {
+                input_tokens: 5,
+                cached_input_tokens: 0,
+                output_tokens: 0
+            })),
             Ok(StreamEvent::TextDelta("Ho".into())),
             Ok(StreamEvent::TextDelta("la".into())),
             Ok(StreamEvent::Done {
@@ -379,6 +384,11 @@ data: {\"type\":\"message_stop\"}
     assert_eq!(
         events,
         vec![
+            Ok(StreamEvent::Usage(Usage {
+                input_tokens: 3,
+                cached_input_tokens: 0,
+                output_tokens: 0
+            })),
             Ok(StreamEvent::TextDelta("Sí".into())),
             Ok(StreamEvent::Done {
                 usage: Usage {
@@ -413,7 +423,14 @@ data: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\
 
     assert_eq!(
         events,
-        vec![Err(AiError::InvalidResponse("Overloaded".into()))]
+        vec![
+            Ok(StreamEvent::Usage(Usage {
+                input_tokens: 3,
+                cached_input_tokens: 0,
+                output_tokens: 0
+            })),
+            Err(AiError::InvalidResponse("Overloaded".into()))
+        ]
     );
 }
 
@@ -439,7 +456,17 @@ data: {\"type\":\"message_stop\"}
 
     let events = collect_stream(&provider(&server), request(vec![user("Hola")])).await;
 
-    assert_eq!(events, vec![Err(AiError::Refusal)]);
+    assert_eq!(
+        events,
+        vec![
+            Ok(StreamEvent::Usage(Usage {
+                input_tokens: 3,
+                cached_input_tokens: 0,
+                output_tokens: 0
+            })),
+            Err(AiError::Refusal)
+        ]
+    );
 }
 
 #[tokio::test]
@@ -483,14 +510,21 @@ data: {\"type\":\"message_stop\"}
 
     assert_eq!(
         events,
-        vec![Ok(StreamEvent::Done {
-            usage: Usage {
+        vec![
+            Ok(StreamEvent::Usage(Usage {
                 input_tokens: 3,
                 cached_input_tokens: 0,
                 output_tokens: 0
-            },
-            truncated: false
-        })]
+            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 3,
+                    cached_input_tokens: 0,
+                    output_tokens: 0
+                },
+                truncated: false
+            })
+        ]
     );
 }
 
@@ -903,14 +937,21 @@ data: {\"type\":\"message_stop\"}
 
     assert_eq!(
         events,
-        vec![Ok(StreamEvent::Done {
-            usage: Usage {
+        vec![
+            Ok(StreamEvent::Usage(Usage {
                 input_tokens: 30,
                 cached_input_tokens: 300,
-                output_tokens: 4
-            },
-            truncated: false
-        })]
+                output_tokens: 0
+            })),
+            Ok(StreamEvent::Done {
+                usage: Usage {
+                    input_tokens: 30,
+                    cached_input_tokens: 300,
+                    output_tokens: 4
+                },
+                truncated: false
+            })
+        ]
     );
 }
 

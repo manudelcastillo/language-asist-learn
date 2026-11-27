@@ -491,11 +491,12 @@ impl EventDecoder {
         if let Some(error) = chunk.error {
             return Err(AiError::InvalidResponse(error.message));
         }
+        let reported = chunk.usage.is_some();
         if let Some(usage) = chunk.usage {
             self.usage = usage.into();
         }
         let Some(choice) = chunk.choices.into_iter().next() else {
-            return Ok(None);
+            return Ok(reported.then_some(StreamEvent::Usage(self.usage)));
         };
         if choice.finish_reason.as_deref() == Some(FINISH_REASON_LENGTH) {
             self.truncated = true;

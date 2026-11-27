@@ -484,8 +484,16 @@ async fn failed_stream_keeps_previous_content() {
     let error = op.error.unwrap();
     assert_eq!(error.kind, "ai.invalidResponse");
     assert!(error.message.contains("Overloaded"), "{}", error.message);
-    assert_eq!(h.app.learning(id).unwrap(), before);
-    assert_eq!(count(&h.store(), "SELECT COUNT(*) FROM ai_usage"), 0);
+    assert_eq!(h.app.learning(id).unwrap().sections, before.sections);
+    // Se registra la entrada que el proveedor informó antes de fallar.
+    assert_eq!(
+        count(
+            &h.store(),
+            "SELECT COUNT(*) FROM ai_usage WHERE operation = 'section' \
+             AND input_tokens = 300 AND cached_input_tokens = 40"
+        ),
+        1
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

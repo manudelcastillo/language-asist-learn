@@ -336,6 +336,11 @@ data: [DONE]
         vec![
             Ok(StreamEvent::TextDelta("Ho".into())),
             Ok(StreamEvent::TextDelta("la".into())),
+            Ok(StreamEvent::Usage(Usage {
+                input_tokens: 5,
+                cached_input_tokens: 0,
+                output_tokens: 2
+            })),
             Ok(StreamEvent::Done {
                 usage: Usage {
                     input_tokens: 5,

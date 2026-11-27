@@ -89,6 +89,9 @@ pub struct ChatResponse {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamEvent {
     TextDelta(String),
+    /// Uso conocido antes del final (p. ej. la entrada, al empezar): si el
+    /// stream falla después, es lo que se gastó. `Done` trae el definitivo.
+    Usage(Usage),
     /// Fin de la respuesta, con su uso. `truncated` si se cortó por el tope
     /// de tokens de salida.
     Done {

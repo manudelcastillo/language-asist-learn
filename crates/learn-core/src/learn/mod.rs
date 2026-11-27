@@ -160,22 +160,41 @@ struct Streamed {
     truncated: bool,
 }
 
+/// Un stream que no llegó a terminar bien, con el uso que el proveedor
+/// informó antes (cero si ninguno): quien lo recibe lo registra.
+#[derive(Debug)]
+struct StreamFailure {
+    error: Error,
+    usage: Usage,
+}
+
+impl From<StreamFailure> for Error {
+    fn from(failure: StreamFailure) -> Self {
+        failure.error
+    }
+}
+
 /// Pide `req` en streaming y devuelve el texto completo, el uso y si se
 /// cortó, llamando a `on_delta` con cada fragmento según llega. Entre
 /// fragmentos atiende la cancelación: deja de leer (soltar el stream cierra
-/// la respuesta HTTP) y devuelve `Cancelled`.
+/// la respuesta HTTP) y devuelve `Cancelled`. Si falla o se cancela a
+/// medias, el error lleva el uso informado hasta entonces.
 async fn stream_text(
     provider: &dyn AiProvider,
     req: ChatRequest,
     cancel: &CancellationToken,
     on_delta: impl Fn(&str),
-) -> Result<Streamed> {
-    let mut stream = cancellable(cancel, async { Ok(provider.stream(req).await?) }).await?;
+) -> std::result::Result<Streamed, StreamFailure> {
+    let mut usage = Usage::default();
+    let fail = |error: Error, usage: Usage| StreamFailure { error, usage };
+    let mut stream = cancellable(cancel, async { Ok(provider.stream(req).await?) })
+        .await
+        .map_err(|e| fail(e, usage))?;
     let mut content = String::new();
     loop {
         let item = tokio::select! {
             biased;
-            _ = cancel.cancelled() => return Err(Error::Cancelled),
+            _ = cancel.cancelled() => return Err(fail(Error::Cancelled, usage)),
             item = stream.next() => item,
         };
         match item {
@@ -183,6 +202,7 @@ async fn stream_text(
                 on_delta(&delta);
                 content.push_str(&delta);
             }
+            Some(Ok(StreamEvent::Usage(known))) => usage = known,
             Some(Ok(StreamEvent::Done { usage, truncated })) => {
                 return Ok(Streamed {
                     text: content,
@@ -190,12 +210,11 @@ async fn stream_text(
                     truncated,
                 });
             }
-            Some(Err(err)) => return Err(err.into()),
+            Some(Err(err)) => return Err(fail(err.into(), usage)),
             None => {
-                return Err(crate::ai::AiError::InvalidResponse(
-                    "el stream terminó sin cerrar".into(),
-                )
-                .into());
+                let err =
+                    crate::ai::AiError::InvalidResponse("el stream terminó sin cerrar".into());
+                return Err(fail(err.into(), usage));
             }
         }
     }

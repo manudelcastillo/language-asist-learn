@@ -660,8 +660,22 @@ async fn review_prompt_contains_solution_and_verdict() {
     assert!(system.contains("Markdown"), "{system}");
 }
 
+/// (operación, entrada, entrada de caché, salida) de cada fila de uso.
+fn usage_tokens(store: &Store) -> Vec<(String, i64, i64, i64)> {
+    store
+        .with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT operation, input_tokens, cached_input_tokens, output_tokens \
+                 FROM ai_usage ORDER BY rowid",
+            )?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect()
+        })
+        .unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn failed_review_saves_nothing_but_records_usage_of_partial_stream() {
+async fn failed_review_saves_nothing_but_records_the_usage_reported_before_failing() {
     let h = harness().await;
     script(
         &h.server,
@@ -672,6 +686,25 @@ async fn failed_review_saves_nothing_but_records_usage_of_partial_stream() {
     let op = h.finished(id).await;
     assert_eq!(op.status, OperationStatus::Failed);
     assert!(h.detail().review.is_none());
+    // `message_start` trajo la entrada; la salida no llegó a informarse.
+    assert_eq!(
+        usage_tokens(&h.store()),
+        [("review".to_owned(), 300, 40, 0)]
+    );
+    assert_eq!(op.usage.input_tokens, 300);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_hint_before_any_usage_records_nothing() {
+    let h = harness().await;
+    let body = sse_event(
+        "error",
+        json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}),
+    );
+    script(&h.server, vec![sse_response(body)]).await;
+    let id = h.app.start_hint(h.exercise_id, "ayuda".into()).unwrap();
+    assert_eq!(h.finished(id).await.status, OperationStatus::Failed);
+    assert!(usage_tokens(&h.store()).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

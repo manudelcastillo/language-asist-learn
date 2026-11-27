@@ -327,7 +327,13 @@ impl Preparation<'_> {
     async fn generate(&mut self, req: &mut ChatRequest) -> Result<String> {
         loop {
             let provider = self.job.provider.as_ref();
-            match stream_text(provider, req.clone(), self.cancel, |_| {}).await {
+            let streamed = stream_text(provider, req.clone(), self.cancel, |_| {}).await;
+            let streamed = streamed.map_err(|failure| {
+                // Lo informado antes de fallar se gastó: se suma y se registra.
+                self.add_usage(failure.usage);
+                failure.error
+            });
+            match streamed {
                 Ok(answer) => {
                     self.add_usage(answer.usage);
                     if answer.truncated {

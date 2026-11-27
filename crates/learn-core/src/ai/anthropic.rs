@@ -478,7 +478,7 @@ impl EventDecoder {
             Some("message_start") => {
                 let data: MessageStart = parse_event(&event.data)?;
                 self.usage = data.message.usage.into_usage(self.usage.output_tokens);
-                Ok(None)
+                Ok(Some(StreamEvent::Usage(self.usage)))
             }
             Some("content_block_delta") => {
                 let data: ContentBlockDelta = parse_event(&event.data)?;

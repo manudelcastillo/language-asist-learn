@@ -237,10 +237,19 @@ pub(crate) async fn run_tutor(
         repo_id: learning.repo_id,
         learning_id: Some(learning.id),
     };
-    let Streamed { text, usage, .. } = stream_text(job.provider.as_ref(), req, cancel, |delta| {
+    let streamed = stream_text(job.provider.as_ref(), req, cancel, |delta| {
         operations.text_delta(op_id, delta);
     })
-    .await?;
+    .await;
+    let Streamed { text, usage, .. } = match streamed {
+        Ok(streamed) => streamed,
+        Err(failure) => {
+            // Lo que el proveedor informó antes de fallar se gastó igual.
+            operations.add_usage(op_id, failure.usage);
+            record_usage_separately(store, operation, &job.model, scope, failure.usage);
+            return Err(failure.into());
+        }
+    };
     operations.add_usage(op_id, usage);
     let text = text.trim();
     if text.is_empty() {
