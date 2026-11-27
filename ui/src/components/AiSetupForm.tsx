@@ -30,13 +30,22 @@ interface Props {
   onDone(): void
   /** Muestra "Borrar API key" cuando hay una key guardada (p. ej. en Ajustes). */
   allowDeleteKey?: boolean
+  /** Avisa cuando empieza o termina una petición (p. ej. para deshabilitar otros botones). */
+  onBusyChange?(busy: boolean): void
+  /** Se llama cuando el usuario cambia cualquier campo. */
+  onEdit?(): void
 }
 
 /**
  * Configuración del proveedor de IA. Parte de los ajustes actuales. La API
  * key solo va al llavero (`setApiKey`): nunca se guarda en los ajustes.
  */
-export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
+export default function AiSetupForm({
+  onDone,
+  allowDeleteKey = false,
+  onBusyChange,
+  onEdit,
+}: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings, setSettings } = useAppState()
@@ -55,8 +64,13 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [report, setReport] = useState<ConnectionReport | null>(null)
   /** Hay una petición en curso: se deshabilitan las acciones y el proveedor. */
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusyState] = useState(false)
   const [error, setError] = useState<unknown>(null)
+
+  function setBusy(next: boolean) {
+    setBusyState(next)
+    onBusyChange?.(next)
+  }
 
   useEffect(() => {
     if (!needsApiKey(provider)) return
@@ -154,6 +168,8 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
     try {
       await api.deleteApiKey(provider)
       setHasApiKey(false)
+      // El resultado de la prueba ya no refleja la configuración.
+      setReport(null)
     } catch (e) {
       setError(e)
     } finally {
@@ -198,7 +214,7 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
   )
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} onChange={() => onEdit?.()} noValidate>
       <div className="field">
         <label htmlFor={providerId}>{t('aiSetup.provider')}</label>
         <select

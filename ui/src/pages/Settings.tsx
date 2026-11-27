@@ -16,6 +16,9 @@ export default function Settings() {
   const { t } = useTranslation()
   const { profile } = useAppState()
   const [saved, setSaved] = useState<Section | null>(null)
+  /** Al volver a editar una sección, su aviso de "Guardado" ya no vale. */
+  const edited = (section: Section) => () =>
+    setSaved((current) => (current === section ? null : current))
 
   const savedNotice = (section: Section) =>
     saved === section && (
@@ -30,19 +33,23 @@ export default function Settings() {
 
       <section aria-labelledby="settings-language">
         <h2 id="settings-language">{t('settings.language.title')}</h2>
-        <LanguageForm onSaved={() => setSaved('language')} />
+        <LanguageForm onSaved={() => setSaved('language')} onEdit={edited('language')} />
         {savedNotice('language')}
       </section>
 
       <section aria-labelledby="settings-profile">
         <h2 id="settings-profile">{t('settings.profile.title')}</h2>
-        <ProfileForm initial={profile} onSaved={() => setSaved('profile')} />
+        <ProfileForm
+          initial={profile}
+          onSaved={() => setSaved('profile')}
+          onEdit={edited('profile')}
+        />
         {savedNotice('profile')}
       </section>
 
       <section aria-labelledby="settings-ai">
         <h2 id="settings-ai">{t('settings.ai.title')}</h2>
-        <AiSetupForm allowDeleteKey onDone={() => setSaved('ai')} />
+        <AiSetupForm allowDeleteKey onDone={() => setSaved('ai')} onEdit={edited('ai')} />
         {savedNotice('ai')}
       </section>
     </section>
@@ -50,7 +57,7 @@ export default function Settings() {
 }
 
 /** Idioma de la interfaz y del contenido. El cambio se aplica al guardar. */
-function LanguageForm({ onSaved }: { onSaved(): void }) {
+function LanguageForm({ onSaved, onEdit }: { onSaved(): void; onEdit(): void }) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings, setSettings } = useAppState()
@@ -80,7 +87,7 @@ function LanguageForm({ onSaved }: { onSaved(): void }) {
   const contentId = `${id}-content`
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={handleSubmit} onChange={onEdit}>
       <div className="field">
         <label htmlFor={uiId}>{t('settings.language.ui')}</label>
         <select

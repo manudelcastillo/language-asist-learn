@@ -82,4 +82,43 @@ describe('Settings', () => {
     await screen.findByText('No hay ninguna API key guardada para este proveedor.')
     expect(await client.hasApiKey('anthropic')).toBe(false)
   })
+
+  test('el aviso "Guardado." desaparece al volver a editar la sección', async () => {
+    await renderSettings()
+
+    // Idioma
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar idioma' }))
+    await screen.findByText('Guardado.')
+    fireEvent.change(screen.getByLabelText('Idioma del contenido'), { target: { value: 'en' } })
+    expect(screen.queryByText('Guardado.')).toBeNull()
+
+    // Perfil: escribir y también añadir un lenguaje cuentan como edición.
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }))
+    await screen.findByText('Guardado.')
+    fireEvent.change(screen.getByLabelText('Lenguaje 1'), { target: { value: 'Go' } })
+    expect(screen.queryByText('Guardado.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }))
+    await screen.findByText('Guardado.')
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir lenguaje' }))
+    expect(screen.queryByText('Guardado.')).toBeNull()
+
+    // IA
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración de IA' }))
+    await screen.findByText('Guardado.')
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-nueva' } })
+    expect(screen.queryByText('Guardado.')).toBeNull()
+  })
+
+  test('borrar la API key quita el resultado ✓ de la prueba de conexión', async () => {
+    await renderSettings()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Probar conexión' }))
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toContain('✓')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar API key' }))
+
+    await screen.findByText('No hay ninguna API key guardada para este proveedor.')
+    expect(screen.queryByText(/✓/)).toBeNull()
+  })
 })

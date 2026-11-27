@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { ApiProvider } from '../api/ApiContext'
+import { AppError } from '../api/client'
 import { FakeClient } from '../api/fakeClient'
 import App from '../App'
 
@@ -51,5 +52,43 @@ describe('Onboarding', () => {
 
     expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
     expect((await client.getSettings()).ai.provider).toBe('ollama')
+  })
+
+  test('"Configurar más tarde" se deshabilita mientras se guarda la IA', async () => {
+    const client = new FakeClient()
+    await completeProfileStep(client)
+    let finishSave: () => void = () => {}
+    vi.spyOn(client, 'saveSettings').mockImplementation(
+      (settings) =>
+        new Promise<void>((resolve) => {
+          finishSave = () => {
+            void FakeClient.prototype.saveSettings.call(client, settings).then(resolve)
+          }
+        }),
+    )
+    const later = screen.getByRole('button', { name: 'Configurar más tarde' })
+    expect(later).toHaveProperty('disabled', false)
+
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'ollama' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración de IA' }))
+
+    await waitFor(() => expect(later).toHaveProperty('disabled', true))
+    finishSave()
+    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
+  })
+
+  test('"Configurar más tarde" se vuelve a habilitar si el guardado falla', async () => {
+    const client = new FakeClient()
+    await completeProfileStep(client)
+    client.failWith('saveSettings', new AppError('db', 'disco lleno'))
+
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'ollama' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración de IA' }))
+
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Configurar más tarde' })).toHaveProperty(
+      'disabled',
+      false,
+    )
   })
 })

@@ -11,6 +11,8 @@ export default function Onboarding() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [step, setStep] = useState<1 | 2>(1)
+  /** El formulario de IA está guardando: "Configurar más tarde" espera. */
+  const [aiBusy, setAiBusy] = useState(false)
   const goHome = () => void navigate('/')
 
   return (
@@ -26,9 +28,9 @@ export default function Onboarding() {
         <>
           <h1>{t('onboarding.aiTitle')}</h1>
           <p>{t('onboarding.aiIntro')}</p>
-          <AiSetupForm onDone={goHome} />
+          <AiSetupForm onDone={goHome} onBusyChange={setAiBusy} />
           <div className="actions onboarding__later">
-            <button type="button" onClick={goHome}>
+            <button type="button" disabled={aiBusy} onClick={goHome}>
               {t('onboarding.later')}
             </button>
           </div>
