@@ -22,11 +22,17 @@ const LIST_DIR: &str = "list_dir";
 const READ_FILE: &str = "read_file";
 const SEARCH: &str = "search";
 const FINISH: &str = "finish";
+/// Marca que ponen los proveedores en la entrada de una llamada cuyos
+/// argumentos no eran JSON válido.
+const INVALID_ARGUMENTS: &str = "_invalid_arguments";
 
 /// Tope de tokens de salida de cada turno del modelo.
 const TURN_MAX_TOKENS: u32 = 16_000;
 /// Caracteres del patrón de búsqueda que se muestran en el progreso.
 const ACTIVITY_PATTERN_MAX_CHARS: usize = 60;
+
+const INVALID_FINISH: &str =
+    "invalid arguments: the input of `finish` must be a JSON object matching its schema";
 
 const NUDGE: &str = "You did not call `finish`. Call `finish` now with your final answer.";
 const LIMIT_REACHED: &str = "The exploration limit has been reached. Do not request more \
@@ -210,13 +216,14 @@ pub async fn explore(
         usage = usage + response.usage;
         let calls = response.tool_calls.clone();
         let text = response.text.clone();
-        messages.push(response.into_message());
+        // Un turno sin texto ni llamadas no se guarda: Anthropic rechaza un
+        // mensaje del asistente vacío que no sea el último.
+        if !calls.is_empty() || !text.trim().is_empty() {
+            messages.push(response.into_message());
+        }
 
-        if let Some(finish) = calls
-            .iter()
-            .find(|c| c.name == FINISH && c.input.is_object())
-        {
-            return Ok(state.outcome(finish.input.clone(), usage));
+        if let Some(result) = calls.iter().find_map(finish_result) {
+            return Ok(state.outcome(result.clone(), usage));
         }
 
         if calls.is_empty() {
@@ -237,6 +244,14 @@ pub async fn explore(
             continue;
         }
 
+        if capped {
+            // Se le ofreció solo `finish` y ha pedido otra cosa: no se
+            // ejecuta, se responde cada llamada con un error y se termina.
+            let results = calls.iter().map(finish_only_result).collect();
+            messages.push(AgentMessage::ToolResults(results));
+            return Err(ExploreError::NoResult);
+        }
+
         let mut results = Vec::with_capacity(calls.len());
         for call in &calls {
             if cancel.is_cancelled() {
@@ -254,14 +269,33 @@ pub async fn explore(
         }
         messages.push(AgentMessage::ToolResults(results));
 
-        if capped {
-            // Se le ofreció solo `finish` y ha pedido otra cosa.
-            return Err(ExploreError::NoResult);
-        }
         if limit_reached(&state, usage, &limits) {
             capped = true;
             messages.push(AgentMessage::User(LIMIT_REACHED.to_owned()));
         }
+    }
+}
+
+/// El resultado que trae una llamada a `finish`, si es válido: un objeto
+/// que no sea la marca de argumentos ilegibles del proveedor.
+fn finish_result(call: &ToolCall) -> Option<&Value> {
+    let input = call.input.as_object()?;
+    (call.name == FINISH && !input.contains_key(INVALID_ARGUMENTS)).then_some(&call.input)
+}
+
+/// La respuesta, sin ejecutar nada, a una llamada que no da resultado cuando
+/// ya solo se ofrece `finish`. Dejarla sin respuesta rompería el historial.
+fn finish_only_result(call: &ToolCall) -> ToolResult {
+    let content = if call.name == FINISH {
+        INVALID_FINISH
+    } else {
+        "only `finish` is available now"
+    };
+    ToolResult {
+        call_id: call.id.clone(),
+        name: call.name.clone(),
+        content: content.to_owned(),
+        is_error: true,
     }
 }
 
@@ -360,12 +394,8 @@ impl State {
                 }
                 Ok(content)
             }
-            // Solo llega aquí un `finish` cuya entrada no es un objeto.
-            FINISH => Err(
-                "invalid arguments: the input of `finish` must be a JSON object \
-                 matching its schema"
-                    .to_owned(),
-            ),
+            // Solo llega aquí un `finish` cuya entrada no vale como resultado.
+            FINISH => Err(INVALID_FINISH.to_owned()),
             other => Err(format!(
                 "unknown tool `{other}`; available tools: list_dir, read_file, search, finish"
             )),
@@ -388,7 +418,7 @@ struct Args<'a>(&'a Map<String, Value>);
 impl<'a> Args<'a> {
     fn of(call: &'a ToolCall) -> Result<Args<'a>, String> {
         match call.input.as_object() {
-            Some(map) if map.contains_key("_invalid_arguments") => {
+            Some(map) if map.contains_key(INVALID_ARGUMENTS) => {
                 Err("invalid arguments: they are not valid JSON".to_owned())
             }
             Some(map) => Ok(Args(map)),
@@ -423,5 +453,50 @@ impl<'a> Args<'a> {
                 .map(Some)
                 .ok_or_else(|| format!("invalid arguments: `{name}` must be a positive integer")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finish_only_result_is_an_error_for_the_same_call() {
+        let call = ToolCall {
+            id: "c9".into(),
+            name: READ_FILE.into(),
+            input: json!({"path": "README.md"}),
+        };
+        assert_eq!(
+            finish_only_result(&call),
+            ToolResult {
+                call_id: "c9".into(),
+                name: READ_FILE.into(),
+                content: "only `finish` is available now".into(),
+                is_error: true,
+            }
+        );
+        let bad_finish = ToolCall {
+            name: FINISH.into(),
+            ..call
+        };
+        assert_eq!(finish_only_result(&bad_finish).content, INVALID_FINISH);
+    }
+
+    #[test]
+    fn finish_result_rejects_non_objects_and_invalid_arguments() {
+        let finish = |input: Value| ToolCall {
+            id: "f".into(),
+            name: FINISH.into(),
+            input,
+        };
+        assert!(finish_result(&finish(json!({"a": 1}))).is_some());
+        assert!(finish_result(&finish(json!("x"))).is_none());
+        assert!(finish_result(&finish(json!({"_invalid_arguments": "{"}))).is_none());
+        let other = ToolCall {
+            name: SEARCH.into(),
+            ..finish(json!({"pattern": "x"}))
+        };
+        assert!(finish_result(&other).is_none());
     }
 }

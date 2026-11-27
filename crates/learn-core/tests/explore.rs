@@ -223,6 +223,48 @@ async fn finish_with_non_object_input_is_an_error_result() {
 }
 
 #[tokio::test]
+async fn finish_with_invalid_arguments_is_not_a_result() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "finish", json!({"_invalid_arguments": "{"})),
+        finish("b"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
+    assert_eq!(progress.len(), 1);
+    let results = last_results(&provider.requests()[1]).to_vec();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].call_id, "a");
+    assert!(results[0].is_error);
+}
+
+#[tokio::test]
+async fn empty_turn_after_tools_is_not_kept_in_history() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        call("a", "list_dir", json!({})),
+        text(""),
+        finish("b"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    result.unwrap();
+    let requests = provider.requests();
+    let third = &requests[2];
+    // Usuario, asistente, resultados y el aviso: sin el turno vacío.
+    assert_eq!(third.messages.len(), 4);
+    assert!(matches!(third.messages[3], AgentMessage::User(_)));
+    assert!(!third.messages.iter().any(|m| matches!(
+        m,
+        AgentMessage::Assistant { text, tool_calls, .. } if text.is_empty() && tool_calls.is_empty()
+    )));
+
+    let provider =
+        ScriptedToolProvider::new(vec![call("a", "list_dir", json!({})), text(""), text("  ")]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert!(matches!(result, Err(ExploreError::NoResult)));
+}
+
+#[tokio::test]
 async fn text_and_calls_in_one_turn_runs_the_calls() {
     let (_tmp, fs) = repo();
     let mut turn = call("a", "read_file", json!({"path": "README.md"})).unwrap();
@@ -446,6 +488,12 @@ async fn other_call_on_finish_only_request_is_answered_then_no_result() {
     assert!(matches!(result, Err(ExploreError::NoResult)));
     assert_eq!(provider.requests().len(), 2);
     assert_eq!(provider.remaining(), 1);
+    // La llamada de después del tope no se ejecuta: ni paso, ni bytes, ni
+    // progreso.
+    let progress = progress.into_inner().unwrap();
+    assert_eq!(progress.len(), 1);
+    assert!(progress.iter().all(|p| p.steps <= p.max_steps));
+    assert_eq!(progress[0].bytes_read, 0);
 }
 
 #[tokio::test]
