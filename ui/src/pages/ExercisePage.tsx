@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
@@ -82,41 +82,60 @@ function LoadedExercise({
   const planGone = usePlanGone(exercise.learningId)
   const prepared = exercise.status === 'ready' || exercise.status === 'passed'
 
-  const reload = useCallback(() => {
-    api.getExercise(exercise.id).then(
-      (fresh) => {
-        setReloadError(null)
-        setExercise(fresh)
-      },
-      (error: unknown) => setReloadError(error),
-    )
-  }, [api, exercise.id, setExercise])
+  const reload = useCallback(
+    (): Promise<ExerciseDetail | null> =>
+      api.getExercise(exercise.id).then(
+        (fresh) => {
+          setReloadError(null)
+          setExercise(fresh)
+          return fresh
+        },
+        (error: unknown) => {
+          setReloadError(error)
+          return null
+        },
+      ),
+    [api, exercise.id, setExercise],
+  )
 
   const planPath =
     exercise.sectionId === null
       ? `/learnings/${exercise.learningId}`
       : `/learnings/${exercise.learningId}?s=${exercise.sectionId}`
 
+  const exitPath = planGone ? '/' : planPath
+
+  const header = (menu?: ReactNode) => (
+    <header className="exercise-page__header">
+      <Link to={exitPath} className="exercise-page__back">
+        <span aria-hidden="true">← </span>
+        {planGone ? t('exercise.backHome') : t('exercise.backToPlan')}
+      </Link>
+      <div className="exercise-page__title">
+        <h1>{t('exercise.heading', { position: exercise.position, title: exercise.title })}</h1>
+        <DifficultyChip difficulty={exercise.difficulty} />
+        <ExerciseStatusChip exercise={exercise} />
+        {menu}
+      </div>
+      {prepared && reloadError !== null && <ErrorMessage error={reloadError} />}
+    </header>
+  )
+
   return (
     <div className="exercise-page">
-      <header className="exercise-page__header">
-        <Link to={planGone ? '/' : planPath} className="exercise-page__back">
-          <span aria-hidden="true">← </span>
-          {planGone ? t('exercise.backHome') : t('exercise.backToPlan')}
-        </Link>
-        <div className="exercise-page__title">
-          <h1>{t('exercise.heading', { position: exercise.position, title: exercise.title })}</h1>
-          <DifficultyChip difficulty={exercise.difficulty} />
-          <ExerciseStatusChip exercise={exercise} />
-        </div>
-        {prepared && reloadError !== null && <ErrorMessage error={reloadError} />}
-      </header>
       {prepared ? (
-        <ExerciseWorkbench exercise={exercise} />
+        <ExerciseWorkbench exercise={exercise} onReload={reload} exitPath={exitPath} header={header} />
       ) : (
-        <div className="exercise-page__prep" data-scroll-root>
-          <ExercisePreparation exercise={exercise} onPrepared={reload} reloadError={reloadError} />
-        </div>
+        <>
+          {header()}
+          <div className="exercise-page__prep" data-scroll-root>
+            <ExercisePreparation
+              exercise={exercise}
+              onPrepared={() => void reload()}
+              reloadError={reloadError}
+            />
+          </div>
+        </>
       )}
     </div>
   )

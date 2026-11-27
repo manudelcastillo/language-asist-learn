@@ -164,6 +164,32 @@ describe('useExerciseFiles', () => {
     expect(await disk('src/main.py')).toBe('m2')
   })
 
+  test('unsaved nombra lo que no se ha podido guardar', async () => {
+    const { client, current } = await setup()
+    client.failWith('writeExerciseFile', new AppError('io', 'disco lleno'))
+    act(() => current().edit('src/main.py', 'm2'))
+    let saved = true
+    await act(async () => {
+      saved = await current().flush()
+    })
+    expect(saved).toBe(false)
+    expect(current().unsaved()).toEqual(['src/main.py'])
+  })
+
+  test('restart cierra las pestañas y vuelve a abrir el primer archivo como está en disco', async () => {
+    const { client, exercise, current, file } = await setup()
+    act(() => current().open('notas.txt'))
+    await settle()
+    client.touchFile(exercise.id, 'src/main.py', 'de partida\n')
+    await act(async () => {
+      await current().restart()
+    })
+    await settle()
+    expect(current().files.map((f) => f.path)).toEqual(['src/main.py'])
+    expect(current().activePath).toBe('src/main.py')
+    expect(file('src/main.py')).toMatchObject({ status: 'ready', text: 'de partida\n' })
+  })
+
   test('perder el foco de la ventana guarda lo pendiente', async () => {
     const { current, disk } = await setup()
     act(() => current().edit('src/main.py', 'al salir'))

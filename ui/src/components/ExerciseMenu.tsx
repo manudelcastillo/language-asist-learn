@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { useApi } from '../api/ApiContext'
+import type { ExerciseDetail } from '../api/types'
+import type { ExerciseAction } from '../pages/useExerciseAction'
+import ConfirmButton from './ConfirmButton'
+import ErrorMessage from './ErrorMessage'
+import RowMenu from './RowMenu'
+import { useDockerReady } from './dockerStatus'
+
+interface Props {
+  exercise: ExerciseDetail
+  /** Guarda lo pendiente; devuelve lo que no se ha podido guardar. */
+  save(): Promise<string[]>
+  /** Hay una operación del ejercicio en curso (cualquiera). */
+  operationRunning: boolean
+  /** Preparar, ejecutar o comprobar en curso: no se puede restablecer. */
+  practiceRunning: boolean
+  rebuild: ExerciseAction
+  /** Tras "Ver solución": vuelve a leer el árbol y el ejercicio. */
+  onSolutionRevealed(): void
+  /** Tras "Restablecer archivos": cierra las pestañas y vuelve a cargar los archivos. */
+  onReset(): void
+  /** El ejercicio ya no existe: hay que salir de la página. */
+  onDeleted(): void
+}
+
+/**
+ * Menú "Más" de la cabecera: ver la solución, restablecer los archivos,
+ * reconstruir el entorno, abrir la carpeta y borrar el ejercicio. Lo que
+ * cambia o borra pide confirmación; antes de restablecer o borrar se guarda
+ * lo pendiente (y si algo no se puede guardar, no se hace).
+ */
+export default function ExerciseMenu(props: Props) {
+  const { exercise, save, operationRunning, practiceRunning, rebuild } = props
+  const { t } = useTranslation()
+  const api = useApi()
+  const docker = useDockerReady()
+  const [error, setError] = useState<unknown>(null)
+  const [unsaved, setUnsaved] = useState<string[]>([])
+  const [working, setWorking] = useState(false)
+
+  /** Ejecuta una acción del menú: una a la vez, con su error en línea. */
+  async function perform(action: () => Promise<void>, { saveFirst = false } = {}) {
+    if (working) return
+    setWorking(true)
+    setError(null)
+    setUnsaved([])
+    try {
+      if (saveFirst) {
+        const pending = await save()
+        if (pending.length > 0) {
+          setUnsaved(pending)
+          return
+        }
+      }
+      await action()
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const revealSolution = () =>
+    perform(async () => {
+      await api.revealSolution(exercise.id)
+      toast.success(t('exercise.menu.solutionDone'))
+      props.onSolutionRevealed()
+    })
+
+  const reset = () =>
+    perform(
+      async () => {
+        const folder = await api.resetExercise(exercise.id)
+        toast.success(t('exercise.menu.resetDone', { folder }))
+        props.onReset()
+      },
+      { saveFirst: true },
+    )
+
+  const remove = () =>
+    perform(
+      async () => {
+        await api.deleteExercise(exercise.id)
+        toast.success(t('exercise.menu.deleted'))
+        props.onDeleted()
+      },
+      { saveFirst: true },
+    )
+
+  const openFolder = () => perform(() => api.openExerciseFolder(exercise.id))
+
+  return (
+    <div className="exercise-menu">
+      <RowMenu label={t('exercise.menu.label')}>
+        {(close) => {
+          const then = (action: () => Promise<void>) => () => {
+            close()
+            void action()
+          }
+          return (
+            <>
+              <ConfirmButton
+                label={t('exercise.menu.solution')}
+                message={t('exercise.menu.solutionConfirm')}
+                disabled={working}
+                onConfirm={then(revealSolution)}
+              />
+              <ConfirmButton
+                label={t('exercise.menu.reset')}
+                message={t('exercise.menu.resetConfirm')}
+                disabled={working || practiceRunning}
+                onConfirm={then(reset)}
+              />
+              {exercise.kind === 'tested' && (
+                <button
+                  type="button"
+                  disabled={operationRunning || rebuild.busy || !rebuild.loaded || !docker.ready}
+                  onClick={then(async () => {
+                    await rebuild.start(() => api.startRebuild(exercise.id))
+                  })}
+                >
+                  {t('exercise.menu.rebuild')}
+                </button>
+              )}
+              <button type="button" disabled={working} onClick={then(openFolder)}>
+                {t('exercise.menu.openFolder')}
+              </button>
+              <ConfirmButton
+                label={t('exercise.menu.delete')}
+                message={t('exercise.menu.deleteConfirm', { path: exercise.workspacePath ?? '' })}
+                disabled={working}
+                onConfirm={then(remove)}
+              />
+            </>
+          )
+        }}
+      </RowMenu>
+      {unsaved.length > 0 && (
+        <p role="alert" className="error-message">
+          {t('exercise.unsaved', { files: unsaved.join(', ') })}
+        </p>
+      )}
+      {error !== null && <ErrorMessage error={error} />}
+    </div>
+  )
+}

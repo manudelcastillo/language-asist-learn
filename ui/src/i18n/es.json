@@ -434,7 +434,9 @@
     },
     "panel": {
       "label": "Información del ejercicio",
-      "statement": "Enunciado"
+      "statement": "Enunciado",
+      "hints": "Pistas",
+      "review": "Revisión"
     },
     "files": {
       "label": "Archivos",
@@ -479,6 +481,68 @@
       "message": "No se han podido guardar estos archivos: {{files}}. Si sales ahora, se pierden esos cambios.",
       "leave": "Salir sin guardar",
       "stay": "Quedarme"
+    },
+    "unsaved": "No se han podido guardar estos archivos: {{files}}. Resuélvelo en el editor antes de seguir.",
+    "output": {
+      "label": "Salida",
+      "run": "Ejecutar",
+      "check": "Comprobar",
+      "review": "Pedir revisión",
+      "rebuild": "Reconstruir entorno",
+      "envMissing": "El entorno del ejercicio no está listo: reconstrúyelo para ejecutar y comprobar.",
+      "empty": "Ejecuta o comprueba tu código para ver aquí la salida.",
+      "emptyReviewOnly": "Este ejercicio no tiene tests: cuando lo tengas, pide una revisión.",
+      "passed": "Los tests pasan",
+      "failed": "Los tests no pasan",
+      "timedOut": "Tiempo agotado",
+      "finished": "Ejecución terminada (código {{code}})",
+      "duration": "{{seconds}} s",
+      "noOutput": "Sin salida.",
+      "outputLabel": "Salida de la ejecución",
+      "history": "Intentos anteriores ({{count}})",
+      "kind": {
+        "run": "Ejecutar",
+        "check": "Comprobar"
+      },
+      "passedToast": "¡Enhorabuena! Los tests pasan."
+    },
+    "chat": {
+      "label": "Conversación con el tutor",
+      "empty": "Pregunta lo que quieras sobre el ejercicio: el tutor te dará pistas, no la solución.",
+      "input": "Mensaje para el tutor",
+      "placeholder": "Escribe tu pregunta (Mayús+Intro para saltar de línea)",
+      "send": "Enviar",
+      "counter": "{{count}}/{{max}}",
+      "quick": {
+        "hint": "Dame una pista",
+        "error": "No entiendo el error"
+      }
+    },
+    "review": {
+      "empty": "Aún no has pedido ninguna revisión. La IA leerá tu código y te dirá qué mejorar.",
+      "date": "Revisión del {{date}}",
+      "markPassed": "Marcar como superado",
+      "marked": "Ejercicio superado"
+    },
+    "aiNotice": {
+      "title": "Antes de enviar a la IA",
+      "message": "Para responderte se envían el código del ejercicio y la última salida a {{provider}}, el proveedor de IA que tienes configurado. Solo se envía cuando tú lo pides.",
+      "accept": "Entendido, enviar",
+      "cancel": "Cancelar"
+    },
+    "menu": {
+      "label": "Más",
+      "solution": "Ver solución",
+      "solutionConfirm": "Se copia la solución de referencia en la carpeta _solucion/ de tus archivos. Mejor si lo has intentado antes.",
+      "solutionDone": "La solución está en _solucion/.",
+      "reset": "Restablecer archivos",
+      "resetConfirm": "Tus archivos vuelven al código de partida. Antes, lo que tienes ahora se guarda en una copia (_copia-<fecha>/) dentro de la carpeta del ejercicio.",
+      "resetDone": "Archivos restablecidos. Tu versión anterior está en {{folder}}/.",
+      "rebuild": "Reconstruir entorno",
+      "openFolder": "Abrir carpeta",
+      "delete": "Borrar ejercicio",
+      "deleteConfirm": "Se borra el ejercicio de la app. La carpeta de archivos se conserva en {{path}}.",
+      "deleted": "Ejercicio borrado"
     }
   }
 }

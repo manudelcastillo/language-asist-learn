@@ -51,8 +51,15 @@ export interface ExerciseFiles {
   flush(): Promise<boolean>
   /** Hay cambios sin guardar o guardados por hacer (al momento, sin esperar al render). */
   pending(): boolean
+  /** Rutas con cambios sin guardar (al momento, sin esperar al render). */
+  unsaved(): string[]
   /** Vuelve a pedir el árbol y a leer las pestañas abiertas (cambios hechos fuera). */
   refresh(): Promise<void>
+  /**
+   * Cierra todas las pestañas sin guardar y vuelve a cargar el árbol y el
+   * primer archivo de partida (tras "Restablecer archivos").
+   */
+  restart(): Promise<void>
   keepMine(path: string): void
   loadFromDisk(path: string): void
   /** Escribe de nuevo un archivo que ya no existe. */
@@ -203,21 +210,26 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
       void load(path)
     }
 
+    /** Carga el árbol y, sin pestañas abiertas, abre el primer archivo de partida. */
+    async function loadDefault() {
+      const nodes = await reloadTree()
+      const path = nodes && defaultFile(nodes)
+      if (path && tabsRef.current.files.length === 0) open(path)
+    }
+
     let started = false
     /** Carga el árbol y abre el primer archivo de partida (una vez). */
     function start() {
       if (started) return
       started = true
-      void reloadTree().then((nodes) => {
-        const path = nodes && defaultFile(nodes)
-        if (path && tabsRef.current.files.length === 0) open(path)
-      })
+      void loadDefault()
     }
 
     const actions: Actions = {
       open,
       save: (path) => saves.save(path),
       pending: () => tabsRef.current.files.some((f) => f.dirty || saves.busy(f.path)),
+      unsaved: () => tabsRef.current.files.filter((f) => f.dirty).map((f) => f.path),
       async flush() {
         const paths = tabsRef.current.files.filter((f) => f.dirty || saves.busy(f.path)).map((f) => f.path)
         await Promise.all(paths.map((path) => saves.save(path)))
@@ -243,6 +255,13 @@ export function useExerciseFiles(exerciseId: string): ExerciseFiles {
       },
       async refresh() {
         await Promise.all([reloadTree(), ...tabsRef.current.files.map((f) => recheck(f.path))])
+      },
+      async restart() {
+        const paths = tabsRef.current.files.map((f) => f.path)
+        paths.forEach((path) => saves.cancel(path))
+        await Promise.all(paths.map((path) => saves.settled(path)))
+        commit((t) => withoutTabs(t, () => true))
+        await loadDefault()
       },
       keepMine(path) {
         update(path, keptMine)

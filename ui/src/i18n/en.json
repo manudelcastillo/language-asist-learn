@@ -434,7 +434,9 @@
     },
     "panel": {
       "label": "Exercise information",
-      "statement": "Statement"
+      "statement": "Statement",
+      "hints": "Hints",
+      "review": "Review"
     },
     "files": {
       "label": "Files",
@@ -479,6 +481,68 @@
       "message": "These files couldn't be saved: {{files}}. If you leave now, those changes are lost.",
       "leave": "Leave without saving",
       "stay": "Stay"
+    },
+    "unsaved": "These files could not be saved: {{files}}. Sort it out in the editor before continuing.",
+    "output": {
+      "label": "Output",
+      "run": "Run",
+      "check": "Check",
+      "review": "Ask for a review",
+      "rebuild": "Rebuild environment",
+      "envMissing": "The exercise environment is not ready: rebuild it to run and check.",
+      "empty": "Run or check your code to see the output here.",
+      "emptyReviewOnly": "This exercise has no tests: when you are done, ask for a review.",
+      "passed": "Tests pass",
+      "failed": "Tests fail",
+      "timedOut": "Timed out",
+      "finished": "Run finished (exit code {{code}})",
+      "duration": "{{seconds}} s",
+      "noOutput": "No output.",
+      "outputLabel": "Run output",
+      "history": "Previous attempts ({{count}})",
+      "kind": {
+        "run": "Run",
+        "check": "Check"
+      },
+      "passedToast": "Well done! Tests pass."
+    },
+    "chat": {
+      "label": "Conversation with the tutor",
+      "empty": "Ask anything about the exercise: the tutor will give you hints, not the solution.",
+      "input": "Message for the tutor",
+      "placeholder": "Type your question (Shift+Enter for a new line)",
+      "send": "Send",
+      "counter": "{{count}}/{{max}}",
+      "quick": {
+        "hint": "Give me a hint",
+        "error": "I don't understand the error"
+      }
+    },
+    "review": {
+      "empty": "You have not asked for a review yet. The AI will read your code and tell you what to improve.",
+      "date": "Review from {{date}}",
+      "markPassed": "Mark as passed",
+      "marked": "Exercise passed"
+    },
+    "aiNotice": {
+      "title": "Before sending to the AI",
+      "message": "To answer you, the exercise code and the latest output are sent to {{provider}}, your configured AI provider. It is only sent when you ask.",
+      "accept": "Got it, send",
+      "cancel": "Cancel"
+    },
+    "menu": {
+      "label": "More",
+      "solution": "Show solution",
+      "solutionConfirm": "The reference solution is copied into the _solucion/ folder of your files. Better if you have tried first.",
+      "solutionDone": "The solution is in _solucion/.",
+      "reset": "Reset files",
+      "resetConfirm": "Your files go back to the starter code. Before that, what you have now is kept in a copy (_copia-<date>/) inside the exercise folder.",
+      "resetDone": "Files reset. Your previous version is in {{folder}}/.",
+      "rebuild": "Rebuild environment",
+      "openFolder": "Open folder",
+      "delete": "Delete exercise",
+      "deleteConfirm": "The exercise is deleted from the app. Its files folder is kept at {{path}}.",
+      "deleted": "Exercise deleted"
     }
   }
 }

@@ -1,7 +1,7 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, type ExerciseSeed } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
@@ -366,5 +366,186 @@ describe('ExercisePage: preparado', () => {
       fireEvent.keyDown(input, { key: 'Enter' })
     })
     expect((await screen.findByRole('textbox', { name: 'notas.md' })) as HTMLTextAreaElement).toBeTruthy()
+  })
+})
+
+describe('ExercisePage: practicar', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  async function ready(seed: ExerciseSeed = {}) {
+    const ctx = setup(seed)
+    const router = await renderPage(ctx.client, ctx.exercise.id)
+    await screen.findByRole('textbox', { name: 'src/main.py' })
+    // Docker comprobado y operaciones cargadas.
+    await act(async () => {})
+    return { ...ctx, router }
+  }
+
+  async function runningOf(client: FakeClient, kind: string) {
+    const ops = await client.listOperations()
+    return ops.find((op) => op.kind === kind && op.status === 'running')!.id
+  }
+
+  const panelTab = (name: string) => screen.getByRole('tab', { name })
+
+  test('"Comprobar" guarda lo escrito antes de lanzar', async () => {
+    const { client, exercise, write } = await ready()
+    const startCheck = vi.spyOn(client, 'startCheck')
+    fireEvent.change(editor('src/main.py'), { target: { value: 'def suma(a, b):\n    return a + b\n' } })
+    await act(async () => user.click(button('Comprobar')))
+    expect(write).toHaveBeenCalledWith(exercise.id, 'src/main.py', 'def suma(a, b):\n    return a + b\n')
+    expect(write.mock.invocationCallOrder[0]).toBeLessThan(startCheck.mock.invocationCallOrder[0])
+  })
+
+  test('comprobar con éxito: enhorabuena, "Superado" y "Pedir revisión" destacado', async () => {
+    const { client } = await ready()
+    expect(button('Pedir revisión').className).not.toContain('button--primary')
+    await act(async () => user.click(button('Comprobar')))
+    const id = await runningOf(client, 'check')
+    await act(async () => client.completeOperation(id, { attempt: { passed: true, output: 'ok' } }))
+    expect(await screen.findByText('¡Enhorabuena! Los tests pasan.')).toBeTruthy()
+    expect(screen.getByText('Superado')).toBeTruthy()
+    expect(button('Pedir revisión').className).toContain('button--primary')
+  })
+
+  test('la revisión se pide con aviso, se ve en streaming, se guarda y sigue al volver', async () => {
+    const { client } = await ready()
+    const startReview = vi.spyOn(client, 'startReview')
+    await act(async () => user.click(button('Pedir revisión')))
+    expect(panelTab('Revisión').getAttribute('aria-selected')).toBe('true')
+    const dialog = screen.getByRole('alertdialog', { name: 'Antes de enviar a la IA' })
+    expect(startReview).not.toHaveBeenCalled()
+    await act(async () => user.click(within(dialog).getByRole('button', { name: 'Entendido, enviar' })))
+    expect(startReview).toHaveBeenCalledTimes(1)
+    const id = await runningOf(client, 'review')
+    act(() => client.emit({ type: 'textDelta', operationId: id, delta: 'Va **bien**' }))
+    expect(await screen.findByText('bien')).toBeTruthy()
+    await act(async () => client.completeOperation(id, { content: 'Buen trabajo con `suma`.' }))
+    const panel = screen.getByRole('tabpanel', { name: 'Revisión' })
+    expect(await within(panel).findByText('suma')).toBeTruthy()
+    expect(within(panel).getByText(/Revisión del/)).toBeTruthy()
+    act(() => user.click(panelTab('Enunciado')))
+    act(() => user.click(panelTab('Revisión')))
+    expect(within(screen.getByRole('tabpanel', { name: 'Revisión' })).getByText('suma')).toBeTruthy()
+    // Ya avisado: la siguiente no pregunta.
+    await act(async () => user.click(within(screen.getByRole('tabpanel', { name: 'Revisión' })).getByRole('button', { name: 'Pedir revisión' })))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(startReview).toHaveBeenCalledTimes(2)
+  })
+
+  test('una revisión anterior sigue a la vista si la nueva falla', async () => {
+    const { client } = await ready({
+      review: { id: 'r1', content: 'La revisión de antes', createdAt: '2026-11-20T09:00:00Z' },
+    })
+    localStorage.setItem('lal.aiNoticeAccepted', '1')
+    act(() => user.click(panelTab('Revisión')))
+    const panel = screen.getByRole('tabpanel', { name: 'Revisión' })
+    await act(async () => user.click(within(panel).getByRole('button', { name: 'Pedir revisión' })))
+    expect(within(panel).getByText('La revisión de antes')).toBeTruthy()
+    await act(async () => client.failOperation(await runningOf(client, 'review'), { kind: 'ai.network', message: 'sin red' }))
+    expect(within(panel).getByRole('alert').textContent).toContain('sin red')
+    expect(within(panel).getByText('La revisión de antes')).toBeTruthy()
+  })
+
+  test('"Marcar como superado" solo en reviewOnly con revisión', async () => {
+    const review = { id: 'r1', content: 'Bien hecho', createdAt: '2026-11-20T09:00:00Z' }
+    await ready({ review })
+    act(() => user.click(panelTab('Revisión')))
+    expect(screen.queryByRole('button', { name: 'Marcar como superado' })).toBeNull()
+    cleanup()
+    await ready({ kind: 'reviewOnly' })
+    act(() => user.click(panelTab('Revisión')))
+    expect(screen.queryByRole('button', { name: 'Marcar como superado' })).toBeNull()
+    cleanup()
+    await ready({ kind: 'reviewOnly', review })
+    act(() => user.click(panelTab('Revisión')))
+    await act(async () => user.click(button('Marcar como superado')))
+    expect(await screen.findByText('Superado')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Marcar como superado' })).toBeNull()
+  })
+
+  test('las pestañas conservan lo escrito en el chat', async () => {
+    await ready()
+    act(() => user.click(panelTab('Pistas')))
+    user.type(screen.getByRole('textbox', { name: 'Mensaje para el tutor' }), 'a medias')
+    act(() => user.click(panelTab('Enunciado')))
+    act(() => user.click(panelTab('Pistas')))
+    expect((screen.getByRole('textbox', { name: 'Mensaje para el tutor' }) as HTMLTextAreaElement).value).toBe('a medias')
+  })
+
+  async function menuItem(name: string) {
+    await act(async () => user.click(button('Más')))
+    return button(name)
+  }
+
+  async function confirmMenu(name: string) {
+    await act(async () => user.click(await menuItem(name)))
+    const group = screen.getByRole('group', { name })
+    await act(async () => user.click(within(group).getByRole('button', { name: 'Confirmar' })))
+  }
+
+  test('"Ver solución" tras confirmar copia la solución y aparece _solucion/ en el árbol', async () => {
+    const { client } = await ready()
+    const reveal = vi.spyOn(client, 'revealSolution')
+    await confirmMenu('Ver solución')
+    expect(reveal).toHaveBeenCalledTimes(1)
+    const nav = screen.getByRole('navigation', { name: 'Archivos' })
+    expect(await within(nav).findByRole('button', { name: '_solucion' })).toBeTruthy()
+    expect(await screen.findByText(/_solucion\//)).toBeTruthy()
+  })
+
+  test('"Restablecer archivos" guarda, restablece, nombra la copia y recarga el árbol y las pestañas', async () => {
+    const { client, exercise } = await ready()
+    const reset = vi.spyOn(client, 'resetExercise')
+    fireEvent.change(editor('src/main.py'), { target: { value: 'lo mío' } })
+    await confirmMenu('Restablecer archivos')
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/Tu versión anterior está en _copia-/)).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Archivos' })
+    expect(await within(nav).findByRole('button', { name: /^_copia-/ })).toBeTruthy()
+    expect((await screen.findByRole('textbox', { name: 'src/main.py' })) as HTMLTextAreaElement).toBeTruthy()
+    expect(editor('src/main.py').value).toBe('def suma(a, b):\n    pass\n')
+    const backup = (await client.exerciseTree(exercise.id)).find((n) => n.path.endsWith('/src/main.py'))!
+    expect((await client.readExerciseFile(exercise.id, backup.path)).text).toBe('lo mío')
+  })
+
+  test('"Restablecer archivos" está deshabilitado mientras se comprueba', async () => {
+    await ready()
+    await act(async () => user.click(button('Comprobar')))
+    expect((await menuItem('Restablecer archivos')).disabled).toBe(true)
+    expect(button('Reconstruir entorno').disabled).toBe(true)
+  })
+
+  test('"Reconstruir entorno" y "Abrir carpeta" llaman a su método', async () => {
+    const { client, exercise } = await ready()
+    const rebuild = vi.spyOn(client, 'startRebuild')
+    const open = vi.spyOn(client, 'openExerciseFolder')
+    await act(async () => user.click(await menuItem('Abrir carpeta')))
+    expect(open).toHaveBeenCalledWith(exercise.id)
+    await act(async () => user.click(await menuItem('Reconstruir entorno')))
+    expect(rebuild).toHaveBeenCalledWith(exercise.id)
+    expect(screen.getByRole('status').textContent).toContain('Preparando el ejercicio…')
+  })
+
+  test('un error al abrir la carpeta se muestra', async () => {
+    const { client } = await ready()
+    client.failWith('openExerciseFolder', new AppError('io', 'sin gestor de archivos'))
+    await act(async () => user.click(await menuItem('Abrir carpeta')))
+    expect(screen.getByRole('alert').textContent).toContain('sin gestor de archivos')
+  })
+
+  test('"Borrar ejercicio" dice que la carpeta se conserva y vuelve al plan', async () => {
+    const { client, exercise } = await ready()
+    const remove = vi.spyOn(client, 'deleteExercise')
+    await act(async () => user.click(await menuItem('Borrar ejercicio')))
+    const group = screen.getByRole('group', { name: 'Borrar ejercicio' })
+    expect(group.textContent).toContain(exercise.workspacePath!)
+    fireEvent.change(editor('src/main.py'), { target: { value: 'sin guardar' } })
+    await act(async () => user.click(within(group).getByRole('button', { name: 'Confirmar' })))
+    expect(remove).toHaveBeenCalledWith(exercise.id)
+    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })

@@ -1758,9 +1758,251 @@ textarea.code-editor--fallback {
   border-bottom-color: var(--color-error);
 }
 
-/* Reservada para la salida de "Ejecutar" y "Comprobar" */
-.exercise-editor__output:empty {
-  display: none;
+/* Salida de "Ejecutar" y "Comprobar", bajo el editor; plegada, una sola barra */
+.output-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border);
+}
+
+.output-panel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.output-panel__bar button {
+  height: 2rem;
+  padding: 0 var(--space-3);
+  font-size: 0.875rem;
+}
+
+.output-panel__toggle {
+  margin-right: auto;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
+}
+
+.output-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.output-panel__actions > .docker-gate__note,
+.output-panel__actions > .docker-gate__checking,
+.output-panel__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.output-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 40vh;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.output-panel__body > p {
+  margin: 0;
+}
+
+.output-panel__running {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.attempt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.attempt__verdict {
+  margin: 0;
+  font-weight: 600;
+}
+
+.attempt__verdict--passed {
+  color: var(--color-success);
+}
+
+.attempt__verdict--failed,
+.attempt__verdict--timedOut {
+  color: var(--color-error);
+}
+
+.attempt__meta {
+  color: var(--color-text-muted);
+  font-weight: normal;
+}
+
+/* Espacios tal cual, desplazamiento propio y seleccionable */
+.attempt__output {
+  max-height: 16rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  white-space: pre;
+  user-select: text;
+}
+
+.output-panel__history > button {
+  height: 2rem;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.875rem;
+}
+
+.output-panel__attempts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.output-panel__attempts button {
+  width: 100%;
+  height: 2rem;
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.8125rem;
+}
+
+.output-panel__attempts button[aria-pressed='true'] {
+  background: var(--color-code-bg);
+  color: var(--color-accent);
+}
+
+/* Menú "Más" de la cabecera, a la derecha del título */
+.exercise-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* Aviso de lo que se envía a la IA: informa, no alarma */
+.ai-notice {
+  border-color: var(--color-border);
+  background: var(--color-code-bg);
+}
+
+/* Pistas: la conversación se desplaza; el cuadro de texto queda debajo */
+.exercise-panel__body--chat:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.tutor-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.tutor-chat__log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 12rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-message {
+  max-width: 92%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.chat-message--user {
+  align-self: flex-end;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.chat-message--user > p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.chat-message--assistant {
+  align-self: flex-start;
+  border: 1px solid var(--color-border);
+}
+
+.tutor-chat__thinking,
+.review-panel__thinking {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.tutor-chat__form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tutor-chat__form > textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.tutor-chat__quick,
+.tutor-chat__send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tutor-chat__quick > button {
+  height: 2rem;
+  font-size: 0.8125rem;
+}
+
+.tutor-chat__send {
+  justify-content: flex-end;
+}
+
+.tutor-chat__counter {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* La revisión anterior, atenuada mientras llega la nueva */
+.review-panel__saved--stale {
+  opacity: 0.5;
 }
 
 .exercise-panel {
