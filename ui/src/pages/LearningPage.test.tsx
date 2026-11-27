@@ -72,8 +72,13 @@ function emitDelta(client: FakeClient, operationId: string, sectionId: string, d
   act(() => client.emit({ type: 'sectionDelta', operationId, sectionId, delta }))
 }
 
-/** La operación de sección más reciente que ha creado `startSection`. */
+/**
+ * La operación de sección más reciente que ha creado `startSection`. La
+ * generación arranca en un efecto: con la suite cargada puede llegar algo
+ * después del primer render, así que se espera a que haya una llamada.
+ */
 async function lastSectionOp(spy: { mock: { results: { value: unknown }[] } }) {
+  await vi.waitFor(() => expect(spy.mock.results.length).toBeGreaterThan(0))
   return (await spy.mock.results.at(-1)!.value) as string
 }
 
@@ -264,7 +269,7 @@ describe('LearningPage', () => {
     const row = within(nav()).getAllByRole('listitem')[1]
     user.click(within(row).getByRole('button', { name: 'Quitar' }))
     user.click(within(row).getByRole('button', { name: 'Confirmar' }))
-    await vi.waitFor(() => expect(current().textContent).toContain('Traits'))
+    expect(current().textContent).toContain('Traits')
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
   })
 
