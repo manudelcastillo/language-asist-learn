@@ -154,7 +154,8 @@ describe('LearningPage', () => {
 
     emitDelta(client, opId, section.id, '## Primeros ')
     emitDelta(client, opId, section.id, 'pasos')
-    expect(within(content()).getByRole('heading', { name: 'Primeros pasos' })).toBeTruthy()
+    // El texto en streaming se pinta como mucho cada 80 ms: el último llega enseguida.
+    expect(await within(content()).findByRole('heading', { name: 'Primeros pasos' })).toBeTruthy()
     expect(within(content()).queryByText('Generando…')).toBeNull()
     expect(startSection).toHaveBeenCalledTimes(1)
 

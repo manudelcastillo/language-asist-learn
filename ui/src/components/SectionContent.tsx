@@ -8,6 +8,7 @@ import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
+import StreamingMarkdown from './StreamingMarkdown'
 
 /** La página lleva h1 (plan) y h2 (sección): un `#` del contenido sale como h3. */
 const CONTENT_HEADING_OFFSET = 2
@@ -71,7 +72,7 @@ export default function SectionContent({
 
   let body = null
   if (running && stream !== '') {
-    body = <Markdown source={stream} headingOffset={CONTENT_HEADING_OFFSET} />
+    body = <StreamingMarkdown source={stream} headingOffset={CONTENT_HEADING_OFFSET} />
   } else if (section.content !== null) {
     body = (
       <div className={running ? 'section-content__stale' : undefined}>
