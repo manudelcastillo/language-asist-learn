@@ -1,0 +1,131 @@
+//! Propuesta de tres ejercicios para una sección con contenido.
+
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::{Regenerations, ai_context, record_lost_usage, require_not_exploring};
+use crate::ai::json::complete_json;
+use crate::ai::{AiError, ChatMessage, ChatRequest, Role, Usage};
+use crate::exercise_spec::{outline_output_schema, parse_difficulty};
+use crate::exercises::{Difficulty, Exercise, ExerciseRepo, OutlineDraft};
+use crate::learnings::LearningRepo;
+use crate::ops::Operations;
+use crate::prompts;
+use crate::secrets::SecretStore;
+use crate::store::Store;
+use crate::usage::UsageScope;
+use crate::{Error, Result};
+
+/// Nombre de la propuesta de ejercicios en `ai_usage`.
+const EXERCISES: &str = "exercises";
+/// Ejercicios que se guardan como mucho por propuesta.
+const MAX_PROPOSED: usize = 3;
+
+/// Lee la respuesta de la IA: recorta títulos y metas, descarta los de título
+/// vacío, se queda con los 3 primeros y exige al menos uno.
+fn parse_outlines(result: &Value) -> Result<Vec<OutlineDraft>> {
+    let entries = result
+        .get("exercises")
+        .and_then(Value::as_array)
+        .ok_or_else(|| {
+            AiError::InvalidResponse("la propuesta no trae la lista de ejercicios".into())
+        })?;
+    let text = |entry: &Value, key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    let drafts: Vec<OutlineDraft> = entries
+        .iter()
+        .filter_map(|entry| {
+            let title = text(entry, "title");
+            (!title.is_empty()).then(|| OutlineDraft {
+                title,
+                goal: text(entry, "goal"),
+                difficulty: parse_difficulty(&text(entry, "difficulty"))
+                    .unwrap_or(Difficulty::Medium),
+            })
+        })
+        .take(MAX_PROPOSED)
+        .collect();
+    if drafts.is_empty() {
+        return Err(
+            AiError::InvalidResponse("la propuesta no trae ningún ejercicio".into()).into(),
+        );
+    }
+    Ok(drafts)
+}
+
+/// Pide a la IA tres ejercicios de dificultad creciente para la sección y
+/// los guarda, numerados a continuación de los que ya tenga. Espera a la IA:
+/// no es una operación en segundo plano. El uso se registra también si la
+/// respuesta no sirve.
+pub(crate) async fn propose_exercises(
+    store: &Store,
+    secrets: &dyn SecretStore,
+    http: crate::ai::HttpClients,
+    operations: &Operations,
+    regenerations: &Regenerations,
+    section_id: Uuid,
+) -> Result<Vec<Exercise>> {
+    let section = LearningRepo::section(store, section_id)?;
+    if section
+        .content
+        .as_deref()
+        .is_none_or(|c| c.trim().is_empty())
+    {
+        return Err(Error::InvalidInput(
+            "la sección aún no tiene contenido: genéralo antes de pedir ejercicios".into(),
+        ));
+    }
+    let learning_id = section.learning_id;
+    regenerations.require_idle(learning_id)?;
+    require_not_exploring(operations, learning_id)?;
+    let learning = LearningRepo::get(store, learning_id)?;
+    let notes = LearningRepo::repo_notes(store, learning_id)?.filter(|n| !n.trim().is_empty());
+    let existing: Vec<String> = ExerciseRepo::list_for_learning(store, learning_id)?
+        .into_iter()
+        .filter(|e| e.section_id == Some(section_id))
+        .map(|e| e.title)
+        .collect();
+    let ai = ai_context(store, secrets, http)?;
+
+    let req = ChatRequest {
+        model: ai.model.clone(),
+        system: Some(prompts::exercise_outline_system(
+            &ai.profile,
+            learning.language,
+            notes.is_some(),
+        )),
+        messages: vec![ChatMessage {
+            role: Role::User,
+            content: prompts::exercise_outline_task(
+                &learning.technology,
+                &section,
+                &existing,
+                notes.as_deref(),
+            ),
+        }],
+        max_tokens: None,
+        json_schema: Some(outline_output_schema()),
+    };
+    let (value, usage): (Value, Usage) = complete_json(ai.provider.as_ref(), req).await?;
+    let scope = UsageScope {
+        repo_id: learning.repo_id,
+        learning_id: Some(learning_id),
+    };
+    let drafts = match parse_outlines(&value) {
+        Ok(drafts) => drafts,
+        Err(err) => {
+            record_lost_usage(store, EXERCISES, &ai.model, scope, usage);
+            return Err(err);
+        }
+    };
+    // El uso se guarda aparte: los tokens se gastaron aunque el plan o la
+    // sección desaparezcan mientras se esperaba a la IA.
+    record_lost_usage(store, EXERCISES, &ai.model, scope, usage);
+    ExerciseRepo::add_outlines(store, learning_id, Some(section_id), drafts)
+}

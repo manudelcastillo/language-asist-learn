@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, ModelInfo, http_clients};
+use crate::exercises::Exercise;
 use crate::learn::{self, PlanStart, Regenerations};
 use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
@@ -384,6 +385,25 @@ impl App {
             &inner.operations,
             &inner.regenerations,
             learning_id,
+        )
+        .await
+    }
+
+    /// Pide a la IA tres ejercicios de dificultad creciente para la sección
+    /// (que debe tener contenido) y los guarda a continuación de los que ya
+    /// tenga. Espera a la IA, sin operación en segundo plano. Se niega
+    /// (`InvalidInput`) sin contenido, o si el plan se está regenerando o
+    /// explorando. Si la IA no devuelve ningún ejercicio utilizable es
+    /// `InvalidResponse`; si devuelve más de tres, se guardan los tres primeros.
+    pub async fn propose_exercises(&self, section_id: Uuid) -> Result<Vec<Exercise>> {
+        let inner = &self.inner;
+        learn::propose_exercises(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            &inner.operations,
+            &inner.regenerations,
+            section_id,
         )
         .await
     }

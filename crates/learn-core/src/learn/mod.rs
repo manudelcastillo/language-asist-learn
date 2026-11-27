@@ -7,6 +7,7 @@
 //! [`section`] (contenido de una sección).
 
 mod detect;
+mod exercises;
 mod plan;
 mod section;
 
@@ -17,7 +18,7 @@ use uuid::Uuid;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, Usage};
-use crate::ops::{Operation, OperationStatus, Operations};
+use crate::ops::{Operation, OperationKind, OperationStatus, Operations};
 use crate::profile::ProfileRepo;
 use crate::repos::{Repo, RepoRepo};
 use crate::secrets::SecretStore;
@@ -27,6 +28,7 @@ use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
+pub(crate) use exercises::propose_exercises;
 pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
     regenerate_plan, run_focused_plan, run_reexploration,
@@ -134,6 +136,21 @@ async fn cancellable<T>(
         _ = cancel.cancelled() => Err(Error::Cancelled),
         result = fut => result,
     }
+}
+
+/// `InvalidInput` si el plan se está explorando.
+fn require_not_exploring(operations: &Operations, learning_id: Uuid) -> Result<()> {
+    let exploring = operations.list().iter().any(|op| {
+        op.kind == OperationKind::Explore
+            && op.status == OperationStatus::Running
+            && op.learning_id == Some(learning_id)
+    });
+    if exploring {
+        return Err(Error::InvalidInput(
+            "se está explorando el repo del plan: espera a que termine".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Pide cancelar todas las operaciones en curso del repo.

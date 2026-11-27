@@ -2,6 +2,7 @@ pub mod ai;
 mod app;
 mod error;
 pub mod exercise_fs;
+pub mod exercise_spec;
 pub mod exercises;
 pub mod explore;
 mod learn;

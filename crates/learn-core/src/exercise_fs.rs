@@ -343,6 +343,12 @@ fn parse(rel: &str) -> FsResult<Vec<&str>> {
     Ok(parts)
 }
 
+/// Si `rel` pasa el rechazo léxico de rutas relativas (regla 1 de la
+/// cabecera). Lo usa la validación de las especificaciones generadas.
+pub(crate) fn is_valid_relative_path(rel: &str) -> bool {
+    parse(rel).is_ok()
+}
+
 /// Comprueba un tramo intermedio que ya existe: una carpeta de verdad.
 fn check_existing_dir(meta: &Metadata, on_file: FsError) -> FsResult<()> {
     if meta.is_symlink() {

@@ -4,10 +4,13 @@ use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{Regenerations, cancellable, configured_provider, not_cancelled, profile_block};
+use super::{
+    Regenerations, cancellable, configured_provider, not_cancelled, profile_block,
+    require_not_exploring,
+};
 use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role, StreamEvent, Usage};
 use crate::learnings::LearningRepo;
-use crate::ops::{OperationKind, OperationStatus, OperationTarget, Operations};
+use crate::ops::{OperationTarget, Operations};
 use crate::prompts;
 use crate::secrets::SecretStore;
 use crate::settings::SettingsRepo;
@@ -53,16 +56,7 @@ pub(crate) fn prepare_section(
     let section = LearningRepo::section(store, section_id)?;
     let learning_id = section.learning_id;
     regenerations.require_idle(learning_id)?;
-    let exploring = operations.list().iter().any(|op| {
-        op.kind == OperationKind::Explore
-            && op.status == OperationStatus::Running
-            && op.learning_id == Some(learning_id)
-    });
-    if exploring {
-        return Err(Error::InvalidInput(
-            "se está explorando el repo del plan: espera a que termine".into(),
-        ));
-    }
+    require_not_exploring(operations, learning_id)?;
     let settings = SettingsRepo::load(store)?;
     let (provider, model) = configured_provider(&settings, secrets, http)?;
     Ok(SectionJob {
@@ -189,7 +183,7 @@ mod tests {
     use super::*;
     use crate::ai::{ChatResponse, ModelInfo, ToolRequest, ToolResponse};
     use crate::learnings::SectionDraft;
-    use crate::ops::{AppEvent, EventSink};
+    use crate::ops::{AppEvent, EventSink, OperationKind};
     use crate::settings::{ProviderKind, UiLanguage};
 
     /// Marca su bandera al destruirse.

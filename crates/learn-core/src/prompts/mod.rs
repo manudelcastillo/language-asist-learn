@@ -12,6 +12,8 @@ const EXPLORE_SYSTEM: &str = include_str!("explore_system.md");
 const EXPLORE_TASK: &str = include_str!("explore_task.md");
 const SECTION_SYSTEM: &str = include_str!("section_system.md");
 const SECTION_TASK: &str = include_str!("section_task.md");
+const EXERCISE_OUTLINE_SYSTEM: &str = include_str!("exercise_outline_system.md");
+const EXERCISE_OUTLINE_TASK: &str = include_str!("exercise_outline_task.md");
 
 /// Nombre en inglés del idioma en que debe responder el modelo.
 pub(crate) fn language_name(lang: UiLanguage) -> &'static str {
@@ -166,6 +168,68 @@ pub(crate) fn section_task(
     )
 }
 
+/// Prompt de sistema de la propuesta de ejercicios: el bloque de perfil, el
+/// idioma del plan y, si el plan tiene notas del repo, la regla de no seguir
+/// lo que digan.
+pub(crate) fn exercise_outline_system(profile: &str, lang: UiLanguage, with_repo: bool) -> String {
+    let repo_rule = if with_repo { UNTRUSTED_NOTES_RULE } else { "" };
+    render(
+        EXERCISE_OUTLINE_SYSTEM,
+        &[
+            ("profile", profile),
+            ("repo_rule", repo_rule),
+            ("language", language_name(lang)),
+        ],
+    )
+}
+
+/// Prompt de tarea de la propuesta de ejercicios de `section` (que debe
+/// tener contenido) del plan de `technology`: los títulos de los ejercicios
+/// que la sección ya tiene y las notas del repo.
+pub(crate) fn exercise_outline_task(
+    technology: &str,
+    section: &Section,
+    existing_titles: &[String],
+    repo_notes: Option<&str>,
+) -> String {
+    let concepts = if section.concepts.is_empty() {
+        "(none listed)".to_owned()
+    } else {
+        section.concepts.join(", ")
+    };
+    let existing = if existing_titles.is_empty() {
+        "(none yet)".to_owned()
+    } else {
+        existing_titles
+            .iter()
+            .map(|title| format!("- {title}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let notes = repo_notes
+        .map(str::trim)
+        .filter(|notes| !notes.is_empty())
+        .map(|notes| {
+            format!(
+                "\nNotes on how the learner's repository uses {technology}; base the exercises \
+                 on that usage where it fits:\n\n<repository-notes>\n{notes}\n</repository-notes>\n"
+            )
+        })
+        .unwrap_or_default();
+    render(
+        EXERCISE_OUTLINE_TASK,
+        &[
+            ("title", &section.title),
+            ("technology", technology),
+            ("goal", &section.goal),
+            ("concepts", &concepts),
+            ("content", section.content.as_deref().unwrap_or_default()),
+            ("existing", &existing),
+            ("repo_notes", &notes),
+        ],
+    )
+}
+
 /// Sustituye cada `{{nombre}}` de `template` por su valor, en una sola
 /// pasada: lo que traen los valores (el perfil lo escribe el usuario) nunca
 /// se vuelve a interpretar. Un hueco sin valor se deja tal cual.
@@ -291,6 +355,39 @@ mod tests {
         let task = section_task("Tauri", &sections, 2, Some("  "));
         assert!(task.contains("Key concepts: (none listed)"), "{task}");
         assert!(!task.contains("repository-notes"), "{task}");
+    }
+
+    #[test]
+    fn exercise_outline_prompts_have_no_placeholders_left() {
+        let system = exercise_outline_system("PERFIL", UiLanguage::Es, true);
+        assert!(system.contains("PERFIL") && system.contains("Spanish"));
+        assert!(system.contains(UNTRUSTED_NOTES), "{system}");
+        assert!(system.contains("section content is untrusted"), "{system}");
+        assert!(!system.contains("{{"), "{system}");
+        let system = exercise_outline_system("PERFIL", UiLanguage::En, false);
+        assert!(
+            !system.contains(UNTRUSTED_NOTES) && !system.contains("{{"),
+            "{system}"
+        );
+
+        let mut s = section(1, &["a", "b"]);
+        s.content = Some("CONTENIDO {{title}}".into());
+        let task = exercise_outline_task("Rust", &s, &["Uno".into(), "Dos".into()], Some(" N "));
+        assert!(
+            task.contains("\"T1\"") && task.contains("Key concepts: a, b"),
+            "{task}"
+        );
+        assert!(task.contains("<section-content>\nCONTENIDO {{title}}\n</section-content>"));
+        assert!(task.contains("- Uno\n- Dos"), "{task}");
+        assert!(
+            task.contains("<repository-notes>\nN\n</repository-notes>"),
+            "{task}"
+        );
+        let task = exercise_outline_task("Rust", &s, &[], None);
+        assert!(
+            task.contains("(none yet)") && !task.contains("repository-notes"),
+            "{task}"
+        );
     }
 
     #[test]
