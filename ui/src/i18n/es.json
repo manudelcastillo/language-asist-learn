@@ -1,0 +1,36 @@
+{
+  "app": {
+    "name": "language-asist-learn",
+    "loading": "Cargando…"
+  },
+  "nav": {
+    "settings": "Ajustes"
+  },
+  "onboarding": {
+    "title": "Cuéntanos sobre ti"
+  },
+  "home": {
+    "title": "Inicio"
+  },
+  "settings": {
+    "title": "Ajustes"
+  },
+  "errors": {
+    "generic": "Algo ha fallado",
+    "db": "Error en la base de datos local",
+    "io": "Error al leer o escribir ficheros",
+    "notFound": "No se ha encontrado",
+    "invalidInput": "Los datos no son válidos",
+    "secretStoreUnavailable": "No se puede usar el llavero del sistema. Instala gnome-keyring o KWallet, desbloquéalo y vuelve a intentarlo.",
+    "missingApiKey": "Falta la API key del proveedor. Añádela en Ajustes.",
+    "ai": {
+      "auth": "API key no válida",
+      "rateLimited": "El proveedor de IA ha limitado las peticiones. Espera un poco y vuelve a intentarlo.",
+      "network": "No se puede conectar con el proveedor de IA",
+      "timeout": "El proveedor de IA ha tardado demasiado en responder",
+      "refusal": "El modelo se ha negado a responder",
+      "invalidResponse": "Respuesta inesperada del proveedor de IA",
+      "http": "El proveedor de IA ha devuelto un error"
+    }
+  }
+}

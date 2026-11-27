@@ -1,0 +1,36 @@
+{
+  "app": {
+    "name": "language-asist-learn",
+    "loading": "Loading…"
+  },
+  "nav": {
+    "settings": "Settings"
+  },
+  "onboarding": {
+    "title": "Tell us about yourself"
+  },
+  "home": {
+    "title": "Home"
+  },
+  "settings": {
+    "title": "Settings"
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "db": "Local database error",
+    "io": "Error reading or writing files",
+    "notFound": "Not found",
+    "invalidInput": "The data is not valid",
+    "secretStoreUnavailable": "The system keyring is not available. Install gnome-keyring or KWallet, unlock it and try again.",
+    "missingApiKey": "The provider's API key is missing. Add it in Settings.",
+    "ai": {
+      "auth": "Invalid API key",
+      "rateLimited": "The AI provider is rate limiting requests. Wait a moment and try again.",
+      "network": "Could not connect to the AI provider",
+      "timeout": "The AI provider took too long to respond",
+      "refusal": "The model refused to respond",
+      "invalidResponse": "Unexpected response from the AI provider",
+      "http": "The AI provider returned an error"
+    }
+  }
+}

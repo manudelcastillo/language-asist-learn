@@ -1,0 +1,47 @@
+import { describe, expect, test } from 'vitest'
+import { ERROR_KINDS } from '../api/types'
+import en from './en.json'
+import es from './es.json'
+import i18n from '.'
+
+function keyPaths(value: unknown, prefix = ''): string[] {
+  if (typeof value !== 'object' || value === null) return [prefix]
+  return Object.entries(value).flatMap(([key, child]) =>
+    keyPaths(child, prefix ? `${prefix}.${key}` : key),
+  )
+}
+
+describe('i18n', () => {
+  test('es y en tienen exactamente las mismas claves', () => {
+    expect(keyPaths(en).sort()).toEqual(keyPaths(es).sort())
+  })
+
+  test.each(['es', 'en'])('hay texto para cada kind de error en %s', (lng) => {
+    const t = i18n.getFixedT(lng)
+    for (const kind of [...ERROR_KINDS, 'generic']) {
+      const key = `errors.${kind}`
+      expect(i18n.exists(key, { lng }), key).toBe(true)
+      expect(typeof t(key), key).toBe('string')
+    }
+  })
+
+  test('las claves con punto como ai.auth resuelven', () => {
+    expect(i18n.getFixedT('es')('errors.ai.auth')).toBe('API key no válida')
+    expect(i18n.getFixedT('en')('errors.ai.auth')).toBe('Invalid API key')
+  })
+
+  test('el error del llavero explica gnome-keyring o KWallet', () => {
+    for (const lng of ['es', 'en']) {
+      const text = i18n.getFixedT(lng)('errors.secretStoreUnavailable')
+      expect(text).toContain('gnome-keyring')
+      expect(text).toContain('KWallet')
+    }
+  })
+
+  test('cambiar de idioma actualiza el lang del documento', async () => {
+    await i18n.changeLanguage('en')
+    expect(document.documentElement.lang).toBe('en')
+    await i18n.changeLanguage('es')
+    expect(document.documentElement.lang).toBe('es')
+  })
+})

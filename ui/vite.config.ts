@@ -7,5 +7,5 @@ export default defineConfig({
   // Tauri espera el servidor de desarrollo en un puerto fijo.
   server: { port: 5173, strictPort: true },
   clearScreen: false,
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },
 })
