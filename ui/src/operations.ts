@@ -1,7 +1,7 @@
 // Estado de las operaciones en segundo plano (detección, exploración,
-// sección), alimentado por los eventos `app-event` del core. Sigue vivo al
-// cambiar de pantalla: las páginas solo leen con `useOperation` y
-// `useSectionStream`.
+// sección y las de ejercicio), alimentado por los eventos `app-event` del
+// core. Sigue vivo al cambiar de pantalla: las páginas solo leen con
+// `useOperation`, `useSectionStream` y `useTextStream`.
 
 import {
   createContext,
@@ -27,6 +27,8 @@ interface OperationsState {
   order: readonly string[]
   /** Por `sectionId`, mientras su operación no termina. */
   streams: Readonly<Record<string, SectionStream>>
+  /** Texto de las pistas y revisiones por id de operación, mientras no termina. */
+  texts: Readonly<Record<string, string>>
   /** Ya ha llegado (o ha fallado) la lista inicial de `listOperations`. */
   loaded: boolean
 }
@@ -36,7 +38,7 @@ type Action =
   | { type: 'loaded'; operations: Operation[] }
   | { type: 'loadFailed' }
 
-const EMPTY: OperationsState = { byId: {}, order: [], streams: {}, loaded: false }
+const EMPTY: OperationsState = { byId: {}, order: [], streams: {}, texts: {}, loaded: false }
 
 function isTerminal(op: Operation): boolean {
   return op.status !== 'running'
@@ -44,9 +46,9 @@ function isTerminal(op: Operation): boolean {
 
 /**
  * Guarda el estado de una operación. Una operación terminada ya no cambia
- * (los eventos pueden llegar desordenados), y al terminar una sección su
- * texto acumulado se borra: con `done` la página recarga el contenido
- * guardado, y con fallo o cancelación el texto parcial no debe quedarse.
+ * (los eventos pueden llegar desordenados), y al terminar se borra su texto
+ * acumulado (de sección o de pista/revisión): con `done` la página recarga
+ * lo guardado, y con fallo o cancelación el texto parcial no debe quedarse.
  */
 function applyOperation(state: OperationsState, op: Operation): OperationsState {
   const current = state.byId[op.id]
@@ -59,7 +61,12 @@ function applyOperation(state: OperationsState, op: Operation): OperationsState 
     const { [op.sectionId]: _cleared, ...rest } = streams
     streams = rest
   }
-  return { ...state, byId, order, streams }
+  let texts = state.texts
+  if (isTerminal(op) && op.id in texts) {
+    const { [op.id]: _cleared, ...rest } = texts
+    texts = rest
+  }
+  return { ...state, byId, order, streams, texts }
 }
 
 /**
@@ -78,6 +85,14 @@ function applyDelta(
   const previous = state.streams[sectionId]
   const text = previous?.operationId === operationId ? previous.text + delta : delta
   return { ...state, streams: { ...state.streams, [sectionId]: { operationId, text } } }
+}
+
+/** Como `applyDelta`, para el texto de una pista o revisión (por operación). */
+function applyTextDelta(state: OperationsState, operationId: string, delta: string): OperationsState {
+  const op = state.byId[operationId]
+  if (op && isTerminal(op)) return state
+  const text = (state.texts[operationId] ?? '') + delta
+  return { ...state, texts: { ...state.texts, [operationId]: text } }
 }
 
 /**
@@ -103,6 +118,7 @@ function reduce(state: OperationsState, action: Action): OperationsState {
   if (event.type === 'sectionDelta') {
     return applyDelta(state, event.operationId, event.sectionId, event.delta)
   }
+  if (event.type === 'textDelta') return applyTextDelta(state, event.operationId, event.delta)
   const { type: _type, ...op } = event
   return applyOperation(state, op)
 }
@@ -155,6 +171,7 @@ export interface OperationMatch {
   learningId?: string
   sectionId?: string
   technologyId?: string
+  exerciseId?: string
 }
 
 function matches(op: Operation, match: OperationMatch): boolean {
@@ -163,7 +180,8 @@ function matches(op: Operation, match: OperationMatch): boolean {
     (match.repoId === undefined || op.repoId === match.repoId) &&
     (match.learningId === undefined || op.learningId === match.learningId) &&
     (match.sectionId === undefined || op.sectionId === match.sectionId) &&
-    (match.technologyId === undefined || op.technologyId === match.technologyId)
+    (match.technologyId === undefined || op.technologyId === match.technologyId) &&
+    (match.exerciseId === undefined || op.exerciseId === match.exerciseId)
   )
 }
 
@@ -229,4 +247,14 @@ export function useOperationDone(
  */
 export function useSectionStream(sectionId: string): string {
   return useOperationsState().streams[sectionId]?.text ?? ''
+}
+
+/**
+ * Texto de la pista o la revisión que genera la operación `operationId`
+ * mientras está en curso; `''` sin operación o al terminar (entonces hay que
+ * recargar el ejercicio, que ya tiene el mensaje o la revisión guardados).
+ */
+export function useTextStream(operationId: string | undefined): string {
+  const { texts } = useOperationsState()
+  return operationId === undefined ? '' : (texts[operationId] ?? '')
 }

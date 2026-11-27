@@ -119,7 +119,12 @@
     "running": {
       "detect": "Detecting technologies…",
       "explore": "Exploring the repository…",
-      "section": "Generating the section…"
+      "section": "Generating the section…",
+      "prepare": "Preparing the exercise…",
+      "run": "Running…",
+      "check": "Checking…",
+      "hint": "Thinking of a hint…",
+      "review": "Reviewing your solution…"
     },
     "progress": "{{steps}}/{{maxSteps}} steps · {{kb}} KB read",
     "cancel": "Cancel",
@@ -143,8 +148,12 @@
       "refusal": "The model refused to respond",
       "invalidResponse": "Unexpected response from the AI provider",
       "http": "The AI provider returned an error",
-      "toolsUnsupported": "The chosen model does not support tools, which are needed to explore a repository. Pick another model in Settings or continue with keywords only."
-    }
+      "toolsUnsupported": "The chosen model does not support tools, which are needed to explore a repository. Pick another model in Settings or continue with keywords only.",
+      "truncated": "The AI's answer was cut off because it was too long. Try again; if it was an exercise, it came out too large."
+    },
+    "dockerUnavailable": "Docker is not available. See how to get it ready in Settings › Exercises.",
+    "docker": "Docker reported an error",
+    "exerciseUnverifiable": "Could not prepare a working exercise after several attempts"
   },
   "toast": {
     "region": "Notifications",
@@ -310,5 +319,34 @@
   "confirm": {
     "confirm": "Confirm",
     "cancel": "Cancel"
+  },
+  "docker": {
+    "checking": "Checking Docker…",
+    "recheck": "Check again",
+    "copy": "Copy",
+    "copied": "Command copied",
+    "fix": "See how to fix it",
+    "why": "Exercises run in Docker containers, isolated from your computer and without network access.",
+    "logout": "Then log out and back in (or restart your computer) so the group change takes effect.",
+    "guide": "We don't know which commands to use on your distribution. Follow the official installation guide:",
+    "notInstalled": {
+      "title": "Docker is not installed",
+      "body": "Install and start it with these commands in a terminal:",
+      "short": "Docker is not installed."
+    },
+    "notRunning": {
+      "title": "Docker is not running",
+      "body": "Docker is installed, but its service is stopped. Start it (and enable it at boot) with:",
+      "short": "Docker is not running."
+    },
+    "permissionDenied": {
+      "title": "No permission to use Docker",
+      "body": "Your user cannot use Docker. Add it to the docker group with:",
+      "short": "Your user is not allowed to use Docker."
+    },
+    "unknown": {
+      "title": "Could not check Docker",
+      "short": "Could not check Docker."
+    }
   }
 }

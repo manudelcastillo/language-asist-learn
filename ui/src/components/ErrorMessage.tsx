@@ -17,6 +17,7 @@ const SELF_EXPLANATORY: ReadonlySet<string> = new Set<ErrorKind>([
   'notFound',
   'cancelled',
   'ai.toolsUnsupported',
+  'ai.truncated',
 ])
 
 /**

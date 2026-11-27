@@ -1350,3 +1350,80 @@ a.button--primary:hover {
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
 }
+
+/* --- Docker --- */
+
+/* "Comprobando Docker…" mientras llega el estado */
+.docker-gate__checking {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* Aviso breve junto a un botón que Docker deja deshabilitado */
+.docker-gate__note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.docker-gate > p {
+  margin: 0 0 var(--space-3);
+}
+
+.docker-gate .actions {
+  margin-top: var(--space-5);
+}
+
+.docker-gate__url {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+/* Comando para la terminal, en monoespaciado, con su botón "Copiar" */
+.command-block {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.command-block__text {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: pre;
+  user-select: all;
+}
+
+/* --- Editor de código --- */
+
+/* Rellena su contenedor, que le da el alto (la pantalla del ejercicio). */
+.code-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Mientras Monaco carga, o si no puede cargar */
+textarea.code-editor--fallback {
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3);
+  resize: none;
+  overflow: auto;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}

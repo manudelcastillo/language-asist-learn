@@ -1,0 +1,174 @@
+// Única puerta de la UI al paquete `monaco-editor`. Se carga bajo demanda
+// (import dinámico): va en su propio trozo del build, que solo se descarga
+// al abrir un editor. Todo sale del propio build (también el worker y la
+// fuente de iconos): nada se pide a la red, como exige la CSP.
+//
+// Para que pese poco se carga el núcleo del editor con unas pocas
+// funciones (buscar, plegar, comentar…), el coloreado sencillo
+// ("basic-languages") de los lenguajes de `LANGUAGES` y solo el worker
+// genérico del editor: sin los servicios de TypeScript, JSON, CSS ni HTML.
+
+import type * as MonacoApi from 'monaco-editor/editor/editor.api'
+
+export type Monaco = typeof MonacoApi
+export type MonacoEditor = MonacoApi.editor.IStandaloneCodeEditor
+export type MonacoModel = MonacoApi.editor.ITextModel
+
+/** Lenguaje de Monaco por extensión (en minúsculas). */
+const LANGUAGES: Readonly<Record<string, string>> = {
+  '.ts': 'typescript',
+  '.tsx': 'typescript',
+  '.js': 'javascript',
+  '.jsx': 'javascript',
+  '.json': 'json',
+  '.py': 'python',
+  '.rs': 'rust',
+  '.go': 'go',
+  '.java': 'java',
+  '.rb': 'ruby',
+  '.php': 'php',
+  '.c': 'c',
+  '.h': 'c',
+  '.cpp': 'cpp',
+  '.cs': 'csharp',
+  '.css': 'css',
+  '.html': 'html',
+  '.md': 'markdown',
+  '.sh': 'shell',
+  '.yml': 'yaml',
+  '.yaml': 'yaml',
+  // No hay coloreado de TOML: el de INI se le parece.
+  '.toml': 'ini',
+  '.sql': 'sql',
+  '.ex': 'elixir',
+  '.swift': 'swift',
+  '.kt': 'kotlin',
+}
+
+/** El id de lenguaje de Monaco para un archivo; `plaintext` si no se conoce. */
+export function languageForPath(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  if (name === 'Dockerfile') return 'dockerfile'
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0) return 'plaintext'
+  return LANGUAGES[name.slice(dot).toLowerCase()] ?? 'plaintext'
+}
+
+/**
+ * Registra los lenguajes de `LANGUAGES`; cada uno carga su coloreado la
+ * primera vez que se usa. Cada `import` es literal para que el build los
+ * encuentre.
+ */
+function registerLanguages(): Promise<unknown> {
+  return Promise.all([
+    import('monaco-editor/languages/definitions/typescript/register'),
+    import('monaco-editor/languages/definitions/javascript/register'),
+    import('monaco-editor/languages/definitions/python/register'),
+    import('monaco-editor/languages/definitions/rust/register'),
+    import('monaco-editor/languages/definitions/go/register'),
+    import('monaco-editor/languages/definitions/java/register'),
+    import('monaco-editor/languages/definitions/ruby/register'),
+    import('monaco-editor/languages/definitions/php/register'),
+    import('monaco-editor/languages/definitions/cpp/register'),
+    import('monaco-editor/languages/definitions/csharp/register'),
+    import('monaco-editor/languages/definitions/css/register'),
+    import('monaco-editor/languages/definitions/html/register'),
+    import('monaco-editor/languages/definitions/markdown/register'),
+    import('monaco-editor/languages/definitions/shell/register'),
+    import('monaco-editor/languages/definitions/yaml/register'),
+    import('monaco-editor/languages/definitions/ini/register'),
+    import('monaco-editor/languages/definitions/sql/register'),
+    import('monaco-editor/languages/definitions/elixir/register'),
+    import('monaco-editor/languages/definitions/swift/register'),
+    import('monaco-editor/languages/definitions/kotlin/register'),
+    import('monaco-editor/languages/definitions/dockerfile/register'),
+  ])
+}
+
+/** Funciones del editor que se cargan, además del núcleo. */
+function loadFeatures(): Promise<unknown> {
+  return Promise.all([
+    // Iconos (buscar, plegar…): la fuente va en el build.
+    import('monaco-editor/features/codicon/register'),
+    import('monaco-editor/features/find/register'),
+    import('monaco-editor/features/folding/register'),
+    import('monaco-editor/features/comment/register'),
+    import('monaco-editor/features/bracketMatching/register'),
+    import('monaco-editor/features/linesOperations/register'),
+    import('monaco-editor/features/multicursor/register'),
+    import('monaco-editor/features/wordOperations/register'),
+    import('monaco-editor/features/clipboard/register'),
+    import('monaco-editor/features/contextmenu/register'),
+    import('monaco-editor/features/cursorUndo/register'),
+    import('monaco-editor/features/indentation/register'),
+    import('monaco-editor/features/wordHighlighter/register'),
+  ])
+}
+
+/**
+ * JSON no tiene coloreado sencillo (solo el servicio completo, con su
+ * worker): basta con esta gramática mínima.
+ */
+const JSON_LANGUAGE: MonacoApi.languages.IMonarchLanguage = {
+  tokenizer: {
+    root: [
+      [/"(?:[^"\\]|\\.)*"(?=\s*:)/, 'type'],
+      [/"(?:[^"\\]|\\.)*"/, 'string'],
+      [/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/, 'number'],
+      [/\b(?:true|false|null)\b/, 'keyword'],
+      [/[{}[\],:]/, 'delimiter'],
+    ],
+  },
+}
+
+const JSON_CONFIGURATION: MonacoApi.languages.LanguageConfiguration = {
+  brackets: [
+    ['{', '}'],
+    ['[', ']'],
+  ],
+  autoClosingPairs: [
+    { open: '{', close: '}' },
+    { open: '[', close: ']' },
+    { open: '"', close: '"', notIn: ['string'] },
+  ],
+}
+
+function registerJson(monaco: Monaco): void {
+  monaco.languages.register({ id: 'json', extensions: ['.json'], aliases: ['JSON', 'json'] })
+  monaco.languages.setMonarchTokensProvider('json', JSON_LANGUAGE)
+  monaco.languages.setLanguageConfiguration('json', JSON_CONFIGURATION)
+}
+
+async function importMonaco(): Promise<Monaco> {
+  const [monaco, { default: EditorWorker }] = await Promise.all([
+    import('monaco-editor/editor/editor.api'),
+    // El worker sale del build y se sirve desde la app (`worker-src 'self'`).
+    import('monaco-editor/editor/editor.worker?worker'),
+    loadFeatures(),
+  ])
+  self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
+  await registerLanguages()
+  registerJson(monaco)
+  return monaco
+}
+
+/** En jsdom (los tests) Monaco no puede funcionar: ni se intenta. */
+function unsupported(): boolean {
+  return navigator.userAgent.includes('jsdom')
+}
+
+let loading: Promise<Monaco> | null = null
+
+/**
+ * Carga Monaco una sola vez. Falla en jsdom o si el trozo no se puede
+ * cargar; entonces `CodeEditor` se queda con su `<textarea>` (y el próximo
+ * editor que se abra lo vuelve a intentar).
+ */
+export function loadMonaco(): Promise<Monaco> {
+  if (unsupported()) return Promise.reject(new Error('Monaco no funciona en jsdom'))
+  loading ??= importMonaco().catch((error: unknown) => {
+    loading = null
+    throw error
+  })
+  return loading
+}

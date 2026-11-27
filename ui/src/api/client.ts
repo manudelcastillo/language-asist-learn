@@ -4,7 +4,13 @@ import type {
   AppSettings,
   ConnectionReport,
   Direction,
+  DockerReport,
+  Exercise,
+  ExerciseDetail,
+  FileContent,
+  FileNode,
   FileRead,
+  ImagesUsage,
   LearnerProfile,
   LearnerProfileInput,
   Learning,
@@ -94,6 +100,70 @@ export interface ApiClient {
   /** Genera el contenido de la sección en segundo plano; devuelve el id de la operación. */
   startSection(sectionId: string): Promise<string>
 
+  // --- Ejercicios ---
+
+  /** Estado de Docker con los comandos que lo arreglan. Nunca falla por Docker. */
+  dockerStatus(): Promise<DockerReport>
+  /**
+   * Pide a la IA tres ejercicios (fácil, medio, difícil) para la sección y
+   * los devuelve como esquemas (`outlined`). Espera a la IA. Exige que la
+   * sección tenga contenido.
+   */
+  proposeExercises(sectionId: string): Promise<Exercise[]>
+  /**
+   * Prepara un ejercicio `outlined` o `failed` en segundo plano (operación
+   * `prepare`); exige Docker listo (`dockerUnavailable`). Devuelve el id de
+   * la operación.
+   */
+  startExercise(exerciseId: string): Promise<string>
+  getExercise(id: string): Promise<ExerciseDetail>
+
+  // Archivos de la carpeta de trabajo de un ejercicio preparado. Las rutas
+  // son relativas, con `/`, sin `.`, `..` ni partes vacías.
+
+  /** Carpetas antes que archivos en cada nivel, y por nombre. */
+  exerciseTree(id: string): Promise<FileNode[]>
+  /** Un binario o un archivo de más de 1 MB es `invalidInput`. */
+  readExerciseFile(id: string, path: string): Promise<FileContent>
+  /** Crea o sustituye el archivo, y las carpetas que falten. */
+  writeExerciseFile(id: string, path: string, text: string): Promise<FileContent>
+  createExerciseDir(id: string, path: string): Promise<void>
+  /** El destino no debe existir. */
+  renameExerciseEntry(id: string, from: string, to: string): Promise<void>
+  /** Borra un archivo o una carpeta entera. */
+  deleteExerciseEntry(id: string, path: string): Promise<void>
+
+  // Operaciones sobre un ejercicio: devuelven el id de la operación. Preparar
+  // (y reconstruir), ejecutar y comprobar se excluyen en un mismo ejercicio.
+
+  /** "Ejecutar": exige `canRun`, el entorno listo y Docker. */
+  startRun(exerciseId: string): Promise<string>
+  /** "Comprobar": exige un ejercicio `tested`, el entorno listo y Docker. */
+  startCheck(exerciseId: string): Promise<string>
+  /** Reconstruye el entorno (operación `prepare`); exige `tested` y Docker. */
+  startRebuild(exerciseId: string): Promise<string>
+  /** Pide una pista con `message`; el texto llega por `useTextStream`. */
+  startHint(exerciseId: string, message: string): Promise<string>
+  /** Pide la revisión de la solución; el texto llega por `useTextStream`. */
+  startReview(exerciseId: string): Promise<string>
+  /** Solo los `reviewOnly` con una revisión. */
+  markExercisePassed(exerciseId: string): Promise<Exercise>
+  /** Copia la solución de referencia a `_solucion/` en la carpeta de trabajo. */
+  revealSolution(exerciseId: string): Promise<Exercise>
+  /**
+   * Mueve lo del usuario a `_copia-<fecha>/`, vuelve a poner el código de
+   * partida y devuelve el nombre de la copia.
+   */
+  resetExercise(exerciseId: string): Promise<string>
+  /** Cancela sus operaciones y lo borra; la carpeta de trabajo no se toca. */
+  deleteExercise(exerciseId: string): Promise<void>
+  /** Sin Docker, `{count: 0, bytes: 0}`. */
+  envImagesUsage(): Promise<ImagesUsage>
+  /** Borra las imágenes de entorno y devuelve cuántas. */
+  removeEnvImages(): Promise<number>
+  /** Abre la carpeta de trabajo en el gestor de archivos. */
+  openExerciseFolder(exerciseId: string): Promise<void>
+
   // --- Operaciones ---
 
   /** En curso y terminadas hace menos de 10 minutos, en orden de inicio. */
@@ -102,7 +172,8 @@ export interface ApiClient {
   cancelOperation(id: string): Promise<void>
   /**
    * Recibe los eventos del core (`app-event`). Devuelve la función que deja
-   * de escuchar. Las páginas usan `useOperation` y `useSectionStream`.
+   * de escuchar. Las páginas usan `useOperation`, `useSectionStream` y
+   * `useTextStream`.
    */
   subscribe(listener: (event: AppEvent) => void): () => void
 }

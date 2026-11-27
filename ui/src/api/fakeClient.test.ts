@@ -485,3 +485,320 @@ describe('FakeClient: aprendizajes', () => {
     expect((await client.listLearnings()).map((l) => l.technology)).toEqual(['B', 'A'])
   })
 })
+
+describe('FakeClient: ejercicios', () => {
+  test('seedExercise → startCheck → completeOperation: el intento queda y el ejercicio pasa', async () => {
+    const { client, events } = recording()
+    const exercise = client.seedExercise({ title: 'Suma' })
+    expect(exercise).toMatchObject({ status: 'ready', kind: 'tested', envReady: true })
+
+    const id = await client.startCheck(exercise.id)
+    expect((await client.listOperations())[0]).toMatchObject({
+      id,
+      kind: 'check',
+      status: 'running',
+      exerciseId: exercise.id,
+      learningId: exercise.learningId,
+      sectionId: null,
+    })
+
+    client.completeOperation(id, { attempt: { passed: true, output: '3 passed' } })
+
+    expect(events.at(-1)).toMatchObject({ type: 'operation', id, status: 'done' })
+    const detail = await client.getExercise(exercise.id)
+    expect(detail.status).toBe('passed')
+    expect(detail.attempts).toEqual([
+      expect.objectContaining({ kind: 'check', passed: true, exitCode: 0, output: '3 passed' }),
+    ])
+    const learning = await client.getLearning(exercise.learningId)
+    expect(learning.exercises.find((e) => e.id === exercise.id)?.status).toBe('passed')
+  })
+
+  test('un check que no pasa deja el ejercicio listo; el intento más reciente va primero', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise()
+    const run = await client.startRun(exercise.id)
+    client.completeOperation(run, { attempt: { output: 'hola' } })
+    const check = await client.startCheck(exercise.id)
+    client.completeOperation(check, { attempt: { passed: false, exitCode: 1 } })
+    const detail = await client.getExercise(exercise.id)
+    expect(detail.status).toBe('ready')
+    expect(detail.attempts.map((a) => [a.kind, a.passed])).toEqual([
+      ['check', false],
+      ['run', null],
+    ])
+  })
+
+  test('preparar, ejecutar y comprobar se excluyen sobre un ejercicio; pista y revisión no', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise()
+    await client.startRun(exercise.id)
+    expect((await rejection(client.startCheck(exercise.id))).kind).toBe('invalidInput')
+    expect((await rejection(client.startRebuild(exercise.id))).kind).toBe('invalidInput')
+    await client.startHint(exercise.id, '¿Y ahora?')
+    expect((await rejection(client.startHint(exercise.id, 'otra'))).kind).toBe('invalidInput')
+    await client.startReview(exercise.id)
+    // Otro ejercicio no se ve afectado.
+    await client.startCheck(client.seedExercise().id)
+  })
+
+  test('las operaciones de práctica exigen ejercicio preparado, su tipo y entorno, y Docker', async () => {
+    const client = new FakeClient()
+    const outlined = client.seedExercise({ status: 'outlined' })
+    expect((await rejection(client.startRun(outlined.id))).kind).toBe('invalidInput')
+    const reviewOnly = client.seedExercise({ kind: 'reviewOnly', canRun: false, envReady: false })
+    expect((await rejection(client.startCheck(reviewOnly.id))).kind).toBe('invalidInput')
+    expect((await rejection(client.startRebuild(reviewOnly.id))).kind).toBe('invalidInput')
+    const noRun = client.seedExercise({ canRun: false })
+    expect((await rejection(client.startRun(noRun.id))).kind).toBe('invalidInput')
+    const noEnv = client.seedExercise({ envReady: false })
+    expect((await rejection(client.startCheck(noEnv.id))).kind).toBe('invalidInput')
+    // Reconstruir es justo para un entorno que no está listo.
+    const rebuild = await client.startRebuild(noEnv.id)
+    expect((await client.listOperations()).at(-1)).toMatchObject({ id: rebuild, kind: 'prepare' })
+    client.completeOperation(rebuild)
+    expect((await client.getExercise(noEnv.id)).envReady).toBe(true)
+
+    client.setDocker({ state: 'notRunning', commands: ['sudo systemctl enable --now docker'] })
+    expect(await client.dockerStatus()).toEqual({
+      state: 'notRunning',
+      commands: ['sudo systemctl enable --now docker'],
+    })
+    const ready = client.seedExercise()
+    const error = await rejection(client.startCheck(ready.id))
+    expect(error.kind).toBe('dockerUnavailable')
+    // Pistas y revisiones no necesitan Docker.
+    await client.startReview(ready.id)
+  })
+
+  test('startExercise prepara un ejercicio sin preparar y completarlo lo deja listo', async () => {
+    const { client, events } = recording()
+    const exercise = client.seedExercise({ status: 'outlined' })
+    expect(exercise).toMatchObject({ statement: null, kind: null, workspacePath: null })
+    expect((await rejection(client.exerciseTree(exercise.id))).kind).toBe('invalidInput')
+
+    const id = await client.startExercise(exercise.id)
+    expect((await rejection(client.startExercise(exercise.id))).kind).toBe('invalidInput')
+    client.updateOperation(id, { stage: 'pullingImage', percent: 40 })
+    expect(events.at(-1)).toMatchObject({ id, status: 'running', stage: 'pullingImage', percent: 40 })
+
+    client.completeOperation(id, {
+      prepare: { statement: '# Suma', files: { 'src/suma.py': 'def suma(): ...\n' } },
+    })
+
+    const detail = await client.getExercise(exercise.id)
+    expect(detail).toMatchObject({
+      status: 'ready',
+      kind: 'tested',
+      statement: '# Suma',
+      canRun: true,
+      envReady: true,
+    })
+    expect(detail.workspacePath).toEqual(expect.any(String))
+    expect((await client.exerciseTree(exercise.id)).map((n) => n.path)).toEqual([
+      'src',
+      'src/suma.py',
+      'README.md',
+    ])
+    expect((await rejection(client.startExercise(exercise.id))).kind).toBe('invalidInput')
+  })
+
+  test('startExercise exige Docker listo', async () => {
+    const client = new FakeClient()
+    client.setDocker({ state: 'notInstalled', commands: [] })
+    const exercise = client.seedExercise({ status: 'failed', note: 'falló' })
+    expect((await rejection(client.startExercise(exercise.id))).kind).toBe('dockerUnavailable')
+  })
+
+  test('una preparación que no se verifica deja el ejercicio failed con la nota', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ status: 'outlined' })
+    const id = await client.startExercise(exercise.id)
+    client.failOperation(id, { kind: 'exerciseUnverifiable', message: 'los tests no fallan' })
+    expect(await client.getExercise(exercise.id)).toMatchObject({
+      status: 'failed',
+      note: 'los tests no fallan',
+    })
+    // Se puede volver a intentar.
+    await client.startExercise(exercise.id)
+  })
+
+  test('proposeExercises exige contenido y añade tres esquemas de dificultad creciente', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning({
+      sections: [{ title: 'Sin contenido' }, { title: 'Con contenido', content: '# Hola' }],
+    })
+    const [empty, full] = learning.sections
+    expect((await rejection(client.proposeExercises(empty.id))).kind).toBe('invalidInput')
+
+    const first = await client.proposeExercises(full.id)
+    expect(first.map((e) => [e.difficulty, e.status, e.position, e.sectionId])).toEqual([
+      ['easy', 'outlined', 1, full.id],
+      ['medium', 'outlined', 2, full.id],
+      ['hard', 'outlined', 3, full.id],
+    ])
+    const more = await client.proposeExercises(full.id)
+    expect(more.map((e) => e.position)).toEqual([4, 5, 6])
+    expect((await client.getLearning(learning.id)).exercises).toHaveLength(6)
+  })
+
+  test('archivos: árbol, leer, escribir y un cambio externo cambian modifiedAt', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({
+      statement: '# Enunciado',
+      files: { 'src/main.py': 'print(1)\n', 'src/lib/util.py': '', 'setup.cfg': 'x' },
+    })
+    expect(await client.exerciseTree(exercise.id)).toEqual([
+      { path: 'src', kind: 'dir', size: null },
+      { path: 'src/lib', kind: 'dir', size: null },
+      { path: 'src/lib/util.py', kind: 'file', size: 0 },
+      { path: 'src/main.py', kind: 'file', size: 9 },
+      { path: 'README.md', kind: 'file', size: 11 },
+      { path: 'setup.cfg', kind: 'file', size: 1 },
+    ])
+
+    const read = await client.readExerciseFile(exercise.id, 'src/main.py')
+    expect(read.text).toBe('print(1)\n')
+    const written = await client.writeExerciseFile(exercise.id, 'src/main.py', 'print(2)\n')
+    expect(written).toMatchObject({ path: 'src/main.py', text: 'print(2)\n' })
+    expect(written.modifiedAt).not.toBe(read.modifiedAt)
+
+    client.touchFile(exercise.id, 'src/main.py', 'print(3)\n')
+    const touched = await client.readExerciseFile(exercise.id, 'src/main.py')
+    expect(touched.text).toBe('print(3)\n')
+    expect(touched.modifiedAt).not.toBe(written.modifiedAt)
+
+    // Escribir crea las carpetas que falten.
+    await client.writeExerciseFile(exercise.id, 'nuevo/dentro/a.txt', 'a')
+    expect((await client.exerciseTree(exercise.id)).map((n) => n.path)).toContain('nuevo/dentro')
+  })
+
+  test.each(['../x', '/etc/passwd', 'a//b', './a', 'a/../b', '', 'a\\b'])(
+    'archivos: la ruta %j no es válida',
+    async (path) => {
+      const client = new FakeClient()
+      const exercise = client.seedExercise()
+      expect((await rejection(client.readExerciseFile(exercise.id, path))).kind).toBe(
+        'invalidInput',
+      )
+      expect((await rejection(client.writeExerciseFile(exercise.id, path, 'x'))).kind).toBe(
+        'invalidInput',
+      )
+    },
+  )
+
+  test('archivos: crear carpeta, renombrar y borrar', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ files: { 'src/main.py': 'x' } })
+    const id = exercise.id
+    expect((await rejection(client.readExerciseFile(id, 'nada.py'))).kind).toBe('notFound')
+    expect((await rejection(client.readExerciseFile(id, 'src'))).kind).toBe('invalidInput')
+
+    await client.createExerciseDir(id, 'docs')
+    expect((await rejection(client.createExerciseDir(id, 'docs'))).kind).toBe('invalidInput')
+
+    await client.renameExerciseEntry(id, 'src', 'codigo')
+    expect((await client.readExerciseFile(id, 'codigo/main.py')).text).toBe('x')
+    expect((await rejection(client.renameExerciseEntry(id, 'docs', 'README.md'))).kind).toBe(
+      'invalidInput',
+    )
+    expect((await rejection(client.renameExerciseEntry(id, 'docs', 'docs/a'))).kind).toBe(
+      'invalidInput',
+    )
+
+    await client.deleteExerciseEntry(id, 'codigo')
+    expect((await client.exerciseTree(id)).map((n) => n.path)).toEqual(['docs', 'README.md'])
+    expect((await rejection(client.deleteExerciseEntry(id, 'codigo'))).kind).toBe('notFound')
+  })
+
+  test('revealSolution copia la solución a _solucion/ y resetExercise guarda una copia', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({
+      statement: '# E',
+      files: { 'main.py': 'inicio' },
+      solution: { 'main.py': 'resuelto' },
+    })
+    const revealed = await client.revealSolution(exercise.id)
+    expect(revealed.solutionRevealed).toBe(true)
+    expect((await client.readExerciseFile(exercise.id, '_solucion/main.py')).text).toBe('resuelto')
+
+    await client.writeExerciseFile(exercise.id, 'main.py', 'mío')
+    await client.writeExerciseFile(exercise.id, 'extra.py', 'otro')
+    const backup = await client.resetExercise(exercise.id)
+    expect(backup).toMatch(/^_copia-\d{8}-\d{6}$/)
+    expect((await client.readExerciseFile(exercise.id, 'main.py')).text).toBe('inicio')
+    expect((await client.readExerciseFile(exercise.id, `${backup}/main.py`)).text).toBe('mío')
+    expect((await client.readExerciseFile(exercise.id, `${backup}/extra.py`)).text).toBe('otro')
+    expect((await client.readExerciseFile(exercise.id, '_solucion/main.py')).text).toBe('resuelto')
+    const paths = (await client.exerciseTree(exercise.id)).map((n) => n.path)
+    expect(paths).not.toContain('extra.py')
+
+    // No mientras corre una comprobación.
+    await client.startCheck(exercise.id)
+    expect((await rejection(client.resetExercise(exercise.id))).kind).toBe('invalidInput')
+  })
+
+  test('pistas y revisiones: mensajes, revisión y marcar como superado', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ kind: 'reviewOnly', canRun: false, envReady: false })
+    expect((await rejection(client.startHint(exercise.id, '   '))).kind).toBe('invalidInput')
+    expect((await rejection(client.markExercisePassed(exercise.id))).kind).toBe('invalidInput')
+
+    const hint = await client.startHint(exercise.id, ' ¿Cómo empiezo? ')
+    expect((await client.getExercise(exercise.id)).messages).toEqual([
+      expect.objectContaining({ role: 'user', content: '¿Cómo empiezo?' }),
+    ])
+    client.completeOperation(hint, { content: 'Mira la función suma.' })
+    const review = await client.startReview(exercise.id)
+    client.completeOperation(review, { content: 'Bien hecho.' })
+
+    const detail = await client.getExercise(exercise.id)
+    expect(detail.messages.map((m) => [m.role, m.content])).toEqual([
+      ['user', '¿Cómo empiezo?'],
+      ['assistant', 'Mira la función suma.'],
+    ])
+    expect(detail.review?.content).toBe('Bien hecho.')
+    expect((await client.markExercisePassed(exercise.id)).status).toBe('passed')
+    expect(
+      (await rejection(client.markExercisePassed(client.seedExercise().id))).kind,
+    ).toBe('invalidInput')
+  })
+
+  test('deleteExercise lo quita del plan y cancela sus operaciones; deleteLearning borra los suyos', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise()
+    const other = client.seedExercise({ learningId: exercise.learningId })
+    const op = await client.startCheck(exercise.id)
+
+    await client.deleteExercise(exercise.id)
+    expect((await client.listOperations())[0]).toMatchObject({ id: op, status: 'cancelled' })
+    expect((await rejection(client.getExercise(exercise.id))).kind).toBe('notFound')
+    expect((await client.getLearning(exercise.learningId)).exercises.map((e) => e.id)).toEqual([
+      other.id,
+    ])
+
+    await client.deleteLearning(exercise.learningId)
+    expect((await rejection(client.getExercise(other.id))).kind).toBe('notFound')
+  })
+
+  test('entornos: uso, borrado (deja envReady a false) y sin Docker', async () => {
+    const client = new FakeClient()
+    const a = client.seedExercise()
+    client.seedExercise({ envReady: false })
+    expect((await client.envImagesUsage()).count).toBe(1)
+    expect(await client.removeEnvImages()).toBe(1)
+    expect((await client.getExercise(a.id)).envReady).toBe(false)
+    expect(await client.envImagesUsage()).toEqual({ count: 0, bytes: 0 })
+
+    client.setDocker({ state: 'permissionDenied', commands: [] })
+    expect((await rejection(client.removeEnvImages())).kind).toBe('dockerUnavailable')
+    expect(await client.envImagesUsage()).toEqual({ count: 0, bytes: 0 })
+  })
+
+  test('openExerciseFolder exige un ejercicio preparado', async () => {
+    const client = new FakeClient()
+    await client.openExerciseFolder(client.seedExercise().id)
+    const outlined = client.seedExercise({ status: 'outlined' })
+    expect((await rejection(client.openExerciseFolder(outlined.id))).kind).toBe('invalidInput')
+  })
+})

@@ -119,7 +119,12 @@
     "running": {
       "detect": "Detectando tecnologías…",
       "explore": "Explorando el repositorio…",
-      "section": "Generando la sección…"
+      "section": "Generando la sección…",
+      "prepare": "Preparando el ejercicio…",
+      "run": "Ejecutando…",
+      "check": "Comprobando…",
+      "hint": "Pensando una pista…",
+      "review": "Revisando tu solución…"
     },
     "progress": "{{steps}}/{{maxSteps}} pasos · {{kb}} KB leídos",
     "cancel": "Cancelar",
@@ -143,8 +148,12 @@
       "refusal": "El modelo se ha negado a responder",
       "invalidResponse": "Respuesta inesperada del proveedor de IA",
       "http": "El proveedor de IA ha devuelto un error",
-      "toolsUnsupported": "El modelo elegido no admite herramientas, que hacen falta para explorar un repositorio. Elige otro modelo en Ajustes o continúa solo con palabras clave."
-    }
+      "toolsUnsupported": "El modelo elegido no admite herramientas, que hacen falta para explorar un repositorio. Elige otro modelo en Ajustes o continúa solo con palabras clave.",
+      "truncated": "La respuesta de la IA se ha cortado por ser demasiado larga. Vuelve a intentarlo; si era un ejercicio, ha salido demasiado grande."
+    },
+    "dockerUnavailable": "Docker no está disponible. Mira cómo dejarlo listo en Ajustes › Ejercicios.",
+    "docker": "Docker ha devuelto un error",
+    "exerciseUnverifiable": "No se ha podido preparar un ejercicio que funcione tras varios intentos"
   },
   "toast": {
     "region": "Notificaciones",
@@ -310,5 +319,34 @@
   "confirm": {
     "confirm": "Confirmar",
     "cancel": "Cancelar"
+  },
+  "docker": {
+    "checking": "Comprobando Docker…",
+    "recheck": "Volver a comprobar",
+    "copy": "Copiar",
+    "copied": "Comando copiado",
+    "fix": "Ver cómo arreglarlo",
+    "why": "Los ejercicios se ejecutan en contenedores de Docker, aislados de tu equipo y sin red.",
+    "logout": "Después cierra la sesión y vuelve a entrar (o reinicia el equipo) para que el cambio de grupo surta efecto.",
+    "guide": "No sabemos qué comandos usar en tu distribución. Sigue la guía oficial de instalación:",
+    "notInstalled": {
+      "title": "Docker no está instalado",
+      "body": "Instálalo y arráncalo con estos comandos en una terminal:",
+      "short": "Docker no está instalado."
+    },
+    "notRunning": {
+      "title": "Docker no está en marcha",
+      "body": "Docker está instalado, pero su servicio está parado. Arráncalo (y déjalo activado al iniciar el equipo) con:",
+      "short": "Docker no está en marcha."
+    },
+    "permissionDenied": {
+      "title": "Sin permiso para usar Docker",
+      "body": "Tu usuario no puede usar Docker. Añádelo al grupo docker con:",
+      "short": "Tu usuario no tiene permiso para usar Docker."
+    },
+    "unknown": {
+      "title": "No se ha podido comprobar Docker",
+      "short": "No se ha podido comprobar Docker."
+    }
   }
 }

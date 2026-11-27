@@ -23,6 +23,11 @@ export interface AppSettings {
   /** `null`: el contenido generado sigue al idioma de la interfaz. */
   contentLanguage: UiLanguage | null
   ai: AiSettings
+  /**
+   * Carpeta de trabajo de los ejercicios tal como la escribió el usuario
+   * (admite `~`); `null`: la de por defecto, `~/language-asist-learn`.
+   */
+  workspaceDir: string | null
 }
 
 /** `profile::Level` */
@@ -165,6 +170,11 @@ export interface Section {
 export interface LearningDetail extends Learning {
   /** Ordenadas por `position`. */
   sections: Section[]
+  /**
+   * Todos los ejercicios del plan: por sección y posición; los que no
+   * tienen sección (se quitó o se regeneró el plan), al final.
+   */
+  exercises: Exercise[]
   /** Suma del uso de IA guardado para el plan. */
   usage: Usage
 }
@@ -190,10 +200,158 @@ export interface StartedLearning {
   operationId: string | null
 }
 
+// --- Ejercicios ---
+
+/** `exercises::Difficulty` */
+export type Difficulty = 'easy' | 'medium' | 'hard'
+
+/**
+ * `exercises::ExerciseStatus`: `outlined` es solo el esquema (título, meta
+ * y dificultad); `failed`, una preparación que no se pudo verificar (el
+ * motivo va en `note`). Los dos se pueden preparar; `ready` y `passed` están
+ * preparados.
+ */
+export type ExerciseStatus = 'outlined' | 'ready' | 'passed' | 'failed'
+
+/** `exercises::ExerciseKind`: con tests y entorno, o solo de revisión por la IA. */
+export type ExerciseKind = 'tested' | 'reviewOnly'
+
+/** `exercises::Exercise` */
+export interface Exercise {
+  id: string
+  learningId: string
+  /** `null` si su sección se quitó o se regeneró el plan. */
+  sectionId: string | null
+  /** 1..n dentro de su sección (o de los que no tienen sección). */
+  position: number
+  title: string
+  goal: string
+  difficulty: Difficulty
+  status: ExerciseStatus
+  /** `null` hasta que se prepara. */
+  kind: ExerciseKind | null
+  /** Nota de la preparación (p. ej. por qué falló). */
+  note: string | null
+  /** Markdown del enunciado; `null` hasta que se prepara. */
+  statement: string | null
+  /** Tiene un comando para "Ejecutar". */
+  canRun: boolean
+  /** Carpeta de trabajo del usuario; `null` hasta que se prepara. */
+  workspacePath: string | null
+  /** La imagen de su entorno existe (si no, hay que reconstruirla). */
+  envReady: boolean
+  solutionRevealed: boolean
+  updatedAt: string
+}
+
+/** `exercises::AttemptKind` */
+export type AttemptKind = 'run' | 'check'
+
+/** `exercises::Attempt`: una ejecución o una comprobación. */
+export interface Attempt {
+  id: string
+  kind: AttemptKind
+  /** Veredicto de "Comprobar"; `null` en "Ejecutar". */
+  passed: boolean | null
+  /** `null` si se agotó el tiempo. */
+  exitCode: number | null
+  timedOut: boolean
+  durationMs: number
+  /** Los últimos 200 KB de la salida. */
+  output: string
+  createdAt: string
+}
+
+/** `exercises::MessageRole` */
+export type MessageRole = 'user' | 'assistant'
+
+/** `exercises::ChatMessage`: un mensaje de la conversación de pistas. */
+export interface ChatMessage {
+  id: string
+  role: MessageRole
+  content: string
+  createdAt: string
+}
+
+/** `exercises::Review`: revisión de la solución por la IA (Markdown). */
+export interface Review {
+  id: string
+  content: string
+  createdAt: string
+}
+
+/** `exercises::ExerciseDetail`: el ejercicio va aplanado (`#[serde(flatten)]`). */
+export interface ExerciseDetail extends Exercise {
+  /** Los últimos 20, el más reciente primero. */
+  attempts: Attempt[]
+  /** Por fecha. */
+  messages: ChatMessage[]
+  /** La última. */
+  review: Review | null
+}
+
+/** `exercise_fs::NodeKind` */
+export type NodeKind = 'file' | 'dir'
+
+/** `exercise_fs::FileNode`: una entrada de la carpeta de trabajo. */
+export interface FileNode {
+  /** Relativa a la carpeta de trabajo, con `/`. */
+  path: string
+  kind: NodeKind
+  /** Bytes, solo en archivos normales. */
+  size: number | null
+}
+
+/** `exercise_fs::FileContent`: un archivo de texto (como mucho 1 MB). */
+export interface FileContent {
+  path: string
+  text: string
+  /** RFC 3339 UTC: cambia si el archivo cambia en disco. */
+  modifiedAt: string
+}
+
+/** Lo que falta para usar Docker (`runner::DockerStatus` sin `ready`). */
+export type DockerProblem = 'notInstalled' | 'notRunning' | 'permissionDenied'
+
+/** `runner::DockerStatus`: va con la clave `state` y, si está listo, su versión. */
+export type DockerStatus = { state: 'ready'; version: string } | { state: DockerProblem }
+
+/**
+ * `runner::DockerReport`: el estado aplanado junto a los comandos que lo
+ * arreglan en esta distribución (vacía si no se conocen o está listo).
+ */
+export type DockerReport = DockerStatus & { commands: string[] }
+
+/** `runner::ImagesUsage`: imágenes de entorno de los ejercicios. */
+export interface ImagesUsage {
+  count: number
+  bytes: number
+}
+
 // --- Operaciones en segundo plano ---
 
-/** `ops::OperationKind` */
-export type OperationKind = 'detect' | 'explore' | 'section'
+/**
+ * `ops::OperationKind`. Las de ejercicio llevan `exerciseId`; `prepare`
+ * prepara un ejercicio o reconstruye su entorno.
+ */
+export type OperationKind =
+  | 'detect'
+  | 'explore'
+  | 'section'
+  | 'prepare'
+  | 'run'
+  | 'check'
+  | 'hint'
+  | 'review'
+
+/** `ops::OperationStage`: fase de una operación de ejercicio. */
+export type OperationStage =
+  | 'generating'
+  | 'pullingImage'
+  | 'installing'
+  | 'verifying'
+  | 'repairing'
+  | 'running'
 
 /** `ops::OperationStatus` */
 export type OperationStatus = 'running' | 'done' | 'failed' | 'cancelled'
@@ -224,9 +382,15 @@ export interface Operation {
   sectionId: string | null
   /** Tecnología de la que la exploración crea un plan; `null` en las demás. */
   technologyId: string | null
+  /** En las operaciones de ejercicio; en las demás, `null`. */
+  exerciseId: string | null
   status: OperationStatus
   /** En detecciones y exploraciones, tras la primera herramienta; en secciones, `null`. */
   progress: ExploreProgress | null
+  /** Fase actual de las operaciones de ejercicio, si se conoce. */
+  stage: OperationStage | null
+  /** Avance (0 a 100) de la fase actual, si se conoce. */
+  percent: number | null
   /** Solo con `status: 'failed'`. */
   error: OperationError | null
   usage: Usage
@@ -239,6 +403,8 @@ export interface Operation {
 export type AppEvent =
   | ({ type: 'operation' } & Operation)
   | { type: 'sectionDelta'; operationId: string; sectionId: string; delta: string }
+  /** Texto de una pista o una revisión mientras se genera. */
+  | { type: 'textDelta'; operationId: string; delta: string }
 
 /** Todos los `kind` que puede devolver `error.rs` (`Error::kind`). */
 export const ERROR_KINDS = [
@@ -249,6 +415,9 @@ export const ERROR_KINDS = [
   'secretStoreUnavailable',
   'missingApiKey',
   'cancelled',
+  'dockerUnavailable',
+  'docker',
+  'exerciseUnverifiable',
   'internal',
   'ai.auth',
   'ai.rateLimited',
@@ -258,6 +427,7 @@ export const ERROR_KINDS = [
   'ai.invalidResponse',
   'ai.http',
   'ai.toolsUnsupported',
+  'ai.truncated',
 ] as const
 
 export type ErrorKind = (typeof ERROR_KINDS)[number]

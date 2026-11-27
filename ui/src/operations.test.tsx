@@ -10,6 +10,7 @@ import {
   useOperations,
   useOperationsLoaded,
   useSectionStream,
+  useTextStream,
   type OperationMatch,
 } from './operations'
 
@@ -227,6 +228,81 @@ describe('operaciones', () => {
   test('los hooks fuera del provider fallan con un mensaje claro', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => render(<Probe match={{ kind: 'detect' }} />)).toThrow(/OperationsProvider/)
+  })
+
+  describe('textDelta', () => {
+    function TextProbe({ operationId }: { operationId: string | undefined }) {
+      return <p data-testid="text">{useTextStream(operationId)}</p>
+    }
+
+    function renderText(client: FakeClient, operationId: string | undefined) {
+      return render(
+        <ApiProvider client={client}>
+          <OperationsProvider>
+            <TextProbe operationId={operationId} />
+          </OperationsProvider>
+        </ApiProvider>,
+      )
+    }
+
+    function emitText(client: FakeClient, operationId: string, delta: string) {
+      act(() => client.emit({ type: 'textDelta', operationId, delta }))
+    }
+
+    test('se acumula por operación y se limpia al terminar', () => {
+      const client = new FakeClient()
+      const op = makeOperation({ kind: 'hint', exerciseId: 'e1' })
+      const other = makeOperation({ kind: 'review', exerciseId: 'e1' })
+      renderText(client, op.id)
+      emitOperation(client, op)
+      emitOperation(client, other)
+      emitText(client, op.id, 'Mira ')
+      emitText(client, other.id, 'otra cosa')
+      emitText(client, op.id, 'la función')
+      expect(text('text')).toBe('Mira la función')
+
+      emitOperation(client, { ...op, status: 'done' })
+      expect(text('text')).toBe('')
+      emitText(client, op.id, 'tarde')
+      expect(text('text')).toBe('')
+    })
+
+    test.each(['failed', 'cancelled'] as const)('una operación %s no deja el texto parcial', (status) => {
+      const client = new FakeClient()
+      const op = makeOperation({ kind: 'review', exerciseId: 'e1' })
+      renderText(client, op.id)
+      emitOperation(client, op)
+      emitText(client, op.id, 'parcial')
+      emitOperation(client, { ...op, status })
+      expect(text('text')).toBe('')
+    })
+
+    test('un fragmento que llega antes que la operación se acumula', () => {
+      const client = new FakeClient()
+      const op = makeOperation({ kind: 'hint', exerciseId: 'e1' })
+      renderText(client, op.id)
+      emitText(client, op.id, 'antes ')
+      emitOperation(client, op)
+      emitText(client, op.id, 'después')
+      expect(text('text')).toBe('antes después')
+    })
+
+    test('sin operación devuelve texto vacío', () => {
+      renderText(new FakeClient(), undefined)
+      expect(text('text')).toBe('')
+    })
+  })
+
+  test('useOperation filtra por exerciseId', () => {
+    const client = new FakeClient()
+    renderProbe(client, { kind: 'check', exerciseId: 'e1' })
+    const otherExercise = makeOperation({ kind: 'check', exerciseId: 'e2' })
+    const otherKind = makeOperation({ kind: 'run', exerciseId: 'e1' })
+    const check = makeOperation({ kind: 'check', exerciseId: 'e1' })
+    emitOperation(client, check)
+    emitOperation(client, otherExercise)
+    emitOperation(client, otherKind)
+    expect(text('operation')).toBe(`${check.id}:running`)
   })
 
   describe('useOperationDone', () => {

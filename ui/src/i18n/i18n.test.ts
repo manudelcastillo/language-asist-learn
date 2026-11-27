@@ -31,6 +31,19 @@ describe('i18n', () => {
     )
   })
 
+  test('ERROR_KINDS incluye los kinds del hito 3', () => {
+    expect(ERROR_KINDS).toEqual(
+      expect.arrayContaining(['dockerUnavailable', 'docker', 'exerciseUnverifiable', 'ai.truncated']),
+    )
+  })
+
+  test('dockerUnavailable remite a Ajustes y ai.truncated explica el corte', () => {
+    expect(i18n.getFixedT('es')('errors.dockerUnavailable')).toContain('Ajustes')
+    expect(i18n.getFixedT('en')('errors.dockerUnavailable')).toContain('Settings')
+    expect(i18n.getFixedT('es')('errors.ai.truncated')).toContain('larga')
+    expect(i18n.getFixedT('en')('errors.ai.truncated')).toContain('long')
+  })
+
   test('las claves con punto como ai.auth resuelven', () => {
     expect(i18n.getFixedT('es')('errors.ai.auth')).toBe('API key no válida')
     expect(i18n.getFixedT('en')('errors.ai.auth')).toBe('Invalid API key')

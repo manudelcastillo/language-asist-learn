@@ -7,7 +7,13 @@ import type {
   AppSettings,
   ConnectionReport,
   Direction,
+  DockerReport,
+  Exercise,
+  ExerciseDetail,
+  FileContent,
+  FileNode,
   FileRead,
+  ImagesUsage,
   LearnerProfile,
   LearnerProfileInput,
   Learning,
@@ -166,6 +172,94 @@ export class TauriClient implements ApiClient {
 
   startSection(sectionId: string): Promise<string> {
     return call('start_section', { sectionId })
+  }
+
+  dockerStatus(): Promise<DockerReport> {
+    return call('docker_status')
+  }
+
+  proposeExercises(sectionId: string): Promise<Exercise[]> {
+    return call('propose_exercises', { sectionId })
+  }
+
+  startExercise(exerciseId: string): Promise<string> {
+    return call('start_exercise', { exerciseId })
+  }
+
+  getExercise(id: string): Promise<ExerciseDetail> {
+    return call('get_exercise', { id })
+  }
+
+  exerciseTree(id: string): Promise<FileNode[]> {
+    return call('exercise_tree', { id })
+  }
+
+  readExerciseFile(id: string, path: string): Promise<FileContent> {
+    return call('read_exercise_file', { id, path })
+  }
+
+  writeExerciseFile(id: string, path: string, text: string): Promise<FileContent> {
+    return call('write_exercise_file', { id, path, text })
+  }
+
+  createExerciseDir(id: string, path: string): Promise<void> {
+    return call('create_exercise_dir', { id, path })
+  }
+
+  renameExerciseEntry(id: string, from: string, to: string): Promise<void> {
+    return call('rename_exercise_entry', { id, from, to })
+  }
+
+  deleteExerciseEntry(id: string, path: string): Promise<void> {
+    return call('delete_exercise_entry', { id, path })
+  }
+
+  startRun(exerciseId: string): Promise<string> {
+    return call('start_run', { exerciseId })
+  }
+
+  startCheck(exerciseId: string): Promise<string> {
+    return call('start_check', { exerciseId })
+  }
+
+  startRebuild(exerciseId: string): Promise<string> {
+    return call('start_rebuild', { exerciseId })
+  }
+
+  startHint(exerciseId: string, message: string): Promise<string> {
+    return call('start_hint', { exerciseId, message })
+  }
+
+  startReview(exerciseId: string): Promise<string> {
+    return call('start_review', { exerciseId })
+  }
+
+  markExercisePassed(exerciseId: string): Promise<Exercise> {
+    return call('mark_exercise_passed', { exerciseId })
+  }
+
+  revealSolution(exerciseId: string): Promise<Exercise> {
+    return call('reveal_solution', { exerciseId })
+  }
+
+  resetExercise(exerciseId: string): Promise<string> {
+    return call('reset_exercise', { exerciseId })
+  }
+
+  deleteExercise(exerciseId: string): Promise<void> {
+    return call('delete_exercise', { exerciseId })
+  }
+
+  envImagesUsage(): Promise<ImagesUsage> {
+    return call('env_images_usage')
+  }
+
+  removeEnvImages(): Promise<number> {
+    return call('remove_env_images')
+  }
+
+  openExerciseFolder(exerciseId: string): Promise<void> {
+    return call('open_exercise_folder', { exerciseId })
   }
 
   listOperations(): Promise<Operation[]> {
