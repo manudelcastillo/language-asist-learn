@@ -177,6 +177,8 @@ export interface LearningDetail extends Learning {
   exercises: Exercise[]
   /** Suma del uso de IA guardado para el plan. */
   usage: Usage
+  /** Secciones con una propuesta de ejercicios esperando a la IA (en esta sesión de la app). */
+  proposingSectionIds: string[]
 }
 
 /** `learnings::Direction` */

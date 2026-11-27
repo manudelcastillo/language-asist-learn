@@ -14,6 +14,9 @@ import SectionList from '../components/SectionList'
 import { useOperation } from '../operations'
 import { useIsFromThisVisit, useSectionGeneration } from './useSectionGeneration'
 
+/** Cada cuánto se vuelve a leer el plan mientras espera una propuesta que no empezó esta visita. */
+export const PROPOSING_POLL_MS = 2000
+
 type Load =
   | { status: 'loading' }
   | { status: 'notFound' }
@@ -90,6 +93,11 @@ function LoadedLearning({
   // Secciones con una propuesta de ejercicios en curso: sigue contando al cambiar de sección.
   const [proposing, setProposing] = useState<ReadonlySet<string>>(new Set())
   const { id, sections } = detail
+  // Las que el core tiene esperando sin que las pidiera esta visita (se salió
+  // y se volvió a entrar): ocupadas hasta que terminen.
+  const proposingElsewhere = detail.proposingSectionIds.filter((s) => !proposing.has(s))
+  const isProposing = (sectionId: string) =>
+    proposing.has(sectionId) || detail.proposingSectionIds.includes(sectionId)
 
   const requested = searchParams.get('s')
   // La elección por defecto se fija al entrar y no se escribe en la URL: un
@@ -130,6 +138,15 @@ function LoadedLearning({
     },
     [api, id, setDetail],
   )
+
+  // Una propuesta de otra visita no avisa al terminar: se relee el plan cada
+  // pocos segundos hasta que el core la suelte (con sus esquemas guardados).
+  const waitingElsewhere = proposingElsewhere.length > 0
+  useEffect(() => {
+    if (!waitingElsewhere) return
+    const timer = window.setInterval(() => reload(), PROPOSING_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [waitingElsewhere, reload])
 
   const isFromThisVisit = useIsFromThisVisit()
   const latestExploration = useOperation({ kind: 'explore', learningId: id })
@@ -219,7 +236,7 @@ function LoadedLearning({
               exercises={detail.exercises.filter((e) => e.sectionId === selected.id)}
               locked={planLocked}
               generating={generation.operation?.status === 'running' || generation.starting}
-              proposing={proposing.has(selected.id)}
+              proposing={isProposing(selected.id)}
               onProposingChange={(active) =>
                 setProposing((current) => {
                   const next = new Set(current)

@@ -263,7 +263,7 @@ export interface CompleteOptions {
 /** Plan guardado: el `Learning` sin los campos que se calculan al leer. */
 type StoredLearning = Omit<
   LearningDetail,
-  'sectionsTotal' | 'sectionsDone' | 'repoName' | 'exercises'
+  'sectionsTotal' | 'sectionsDone' | 'repoName' | 'exercises' | 'proposingSectionIds'
 >
 
 type OperationTarget = Pick<
@@ -327,6 +327,12 @@ export class FakeClient implements ApiClient {
   private technologies: Technology[] = []
   private learnings: StoredLearning[] = []
   private exercises: StoredExercise[] = []
+  /**
+   * Secciones con una propuesta en curso, como el guarda del core: salen en
+   * `proposingSectionIds` y `proposeExercises` se niega. Los tests las ponen
+   * y quitan a mano para simular una petición de otra visita.
+   */
+  readonly proposingSections = new Set<string>()
   private docker: DockerReport
   /** En orden de inicio. */
   private readonly operations: Operation[] = []
@@ -919,6 +925,12 @@ export class FakeClient implements ApiClient {
       )
     }
     this.requireNotExploring(learning.id)
+    if (this.proposingSections.has(sectionId)) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: ya se están proponiendo ejercicios para esta sección: espera a que termine',
+      )
+    }
     return PROPOSED.map((difficulty, i) =>
       this.seedExercise({
         learningId: learning.id,
@@ -1119,6 +1131,7 @@ export class FakeClient implements ApiClient {
       sectionsTotal: stored.sections.length,
       sectionsDone: stored.sections.filter((s) => s.done).length,
       exercises: this.exercisesOf(stored),
+      proposingSectionIds: stored.sections.filter((s) => this.proposingSections.has(s.id)).map((s) => s.id),
     })
   }
 

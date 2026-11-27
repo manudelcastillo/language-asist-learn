@@ -618,6 +618,22 @@ describe('LearningPage', () => {
       await vi.waitFor(() => expect(button('Practicar').disabled).toBe(false))
     })
 
+    test('al volver con una propuesta en curso (empezada en otra visita) "Practicar" sigue ocupado y se recarga al terminar', async () => {
+      const { client, learning } = setup()
+      const section = learning.sections[0].id
+      client.proposingSections.add(section)
+      const propose = vi.spyOn(client, 'proposeExercises')
+      await renderPage(client, `/learnings/${learning.id}`)
+      expect(button(/Preparando ejercicios/).disabled).toBe(true)
+
+      // Termina la petición de la otra visita: el core suelta la sección y guarda los esquemas.
+      client.proposingSections.delete(section)
+      client.seedExercise({ learningId: learning.id, sectionId: section, title: 'Llegó después' })
+      expect(await screen.findByRole('link', { name: 'Llegó después' }, { timeout: 5000 })).toBeTruthy()
+      expect(button('Otros ejercicios').disabled).toBe(false)
+      expect(propose).not.toHaveBeenCalled()
+    })
+
     test('mientras un ejercicio se prepara, regenerar el plan está deshabilitado y se explica', async () => {
       const { client, learning } = setup()
       const exercise = client.seedExercise({ learningId: learning.id, status: 'outlined' })

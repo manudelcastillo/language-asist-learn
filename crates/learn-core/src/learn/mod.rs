@@ -38,7 +38,7 @@ use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
-pub(crate) use exercises::propose_exercises;
+pub(crate) use exercises::{Proposals, propose_exercises};
 pub(crate) use lifecycle::{
     DELETE_WAIT, delete_exercise, delete_learning, docker_status, env_images_usage,
     remove_env_images, reset_exercise, reveal_solution, with_exercise_files,

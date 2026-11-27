@@ -54,6 +54,8 @@ struct AppInner {
     operations: Operations,
     /// Planes con una regeneración esperando a la IA.
     regenerations: Regenerations,
+    /// Secciones con una propuesta de ejercicios esperando a la IA.
+    proposals: learn::Proposals,
     /// Motor de contenedores (Docker, o un doble en los tests).
     runtime: Arc<dyn ContainerRuntime>,
     /// `None` si el sistema no da una carpeta de datos: las operaciones de
@@ -124,6 +126,7 @@ impl App {
                 http: http_clients(),
                 operations: Operations::new(sink),
                 regenerations: Regenerations::default(),
+                proposals: learn::Proposals::default(),
                 runtime,
                 paths,
                 delete_wait: std::sync::Mutex::new(learn::DELETE_WAIT),
@@ -444,8 +447,17 @@ impl App {
         LearningRepo::list(&self.inner.store)
     }
 
+    /// El plan con sus secciones, ejercicios, uso y las secciones que
+    /// esperan una propuesta de ejercicios.
     pub fn learning(&self, id: Uuid) -> Result<LearningDetail> {
-        LearningRepo::detail(&self.inner.store, id)
+        self.with_proposing(LearningRepo::detail(&self.inner.store, id))
+    }
+
+    /// Rellena `proposing_section_ids`, que no está en la base de datos.
+    fn with_proposing(&self, detail: Result<LearningDetail>) -> Result<LearningDetail> {
+        let mut detail = detail?;
+        detail.proposing_section_ids = self.inner.proposals.sections_of(detail.learning.id);
+        Ok(detail)
     }
 
     /// Borra el plan con sus secciones y sus ejercicios: cancela sus
@@ -466,17 +478,25 @@ impl App {
     }
 
     pub fn set_section_done(&self, section_id: Uuid, done: bool) -> Result<LearningDetail> {
-        LearningRepo::set_section_done(&self.inner.store, section_id, done)
+        self.with_proposing(LearningRepo::set_section_done(
+            &self.inner.store,
+            section_id,
+            done,
+        ))
     }
 
     pub fn move_section(&self, section_id: Uuid, direction: Direction) -> Result<LearningDetail> {
-        LearningRepo::move_section(&self.inner.store, section_id, direction)
+        self.with_proposing(LearningRepo::move_section(
+            &self.inner.store,
+            section_id,
+            direction,
+        ))
     }
 
     /// Quita la sección (sus ejercicios se quedan, sin sección); quitar la
     /// última que queda es `InvalidInput`.
     pub fn remove_section(&self, section_id: Uuid) -> Result<LearningDetail> {
-        LearningRepo::remove_section(&self.inner.store, section_id)
+        self.with_proposing(LearningRepo::remove_section(&self.inner.store, section_id))
     }
 
     /// Pide un plan directo nuevo (con las notas del repo guardadas, si las
@@ -488,7 +508,7 @@ impl App {
     /// el plan no admite exploraciones, secciones ni preparar ejercicios.
     pub async fn regenerate_plan(&self, learning_id: Uuid) -> Result<LearningDetail> {
         let inner = &self.inner;
-        learn::regenerate_plan(
+        let detail = learn::regenerate_plan(
             &inner.store,
             inner.secrets.as_ref(),
             inner.http.clone(),
@@ -496,7 +516,8 @@ impl App {
             &inner.regenerations,
             learning_id,
         )
-        .await
+        .await;
+        self.with_proposing(detail)
     }
 
     /// Pide a la IA tres ejercicios de dificultad creciente para la sección
@@ -513,6 +534,7 @@ impl App {
             inner.http.clone(),
             &inner.operations,
             &inner.regenerations,
+            &inner.proposals,
             section_id,
         )
         .await

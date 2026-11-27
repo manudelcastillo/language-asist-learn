@@ -396,3 +396,81 @@ async fn propose_records_summed_usage_when_json_is_unparseable() {
     assert_eq!(rows[0].1, Some(learning.to_string()));
     assert_eq!(rows[0].3, 200);
 }
+
+// ------------------------------------------- una sola propuesta por sección
+
+#[tokio::test(flavor = "multi_thread")]
+async fn second_proposal_for_the_same_section_is_refused_while_waiting() {
+    let h = harness().await;
+    let (learning, section) = h.plan();
+    let other = LearningRepo::detail(&h.store(), learning).unwrap().sections[1].id;
+    LearningRepo::set_section_content(&h.store(), other, CONTENT).unwrap();
+    script(
+        &h.server,
+        vec![
+            turn(&outlines(&["A", "B", "C"])).set_delay(Duration::from_millis(400)),
+            turn(&outlines(&["D", "E", "F"])),
+        ],
+    )
+    .await;
+    assert!(
+        h.app
+            .learning(learning)
+            .unwrap()
+            .proposing_section_ids
+            .is_empty()
+    );
+
+    let first = h.app.propose_exercises(section);
+    let meanwhile = async {
+        while h.server.received_requests().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let detail = h.app.learning(learning).unwrap();
+        let second = h.app.propose_exercises(section).await;
+        // Otra sección del mismo plan sí puede.
+        let other_result = h.app.propose_exercises(other).await;
+        (detail, second, other_result)
+    };
+    let (first, (detail, second, other_result)) = tokio::join!(first, meanwhile);
+
+    assert_eq!(first.unwrap().len(), 3);
+    assert_eq!(detail.proposing_section_ids, [section]);
+    assert!(
+        matches!(&second, Err(Error::InvalidInput(m)) if m.contains("propon")),
+        "{second:?}"
+    );
+    assert_eq!(other_result.unwrap().len(), 3);
+    assert_eq!(h.requests().await.len(), 2);
+    // Al terminar se suelta, también para la siguiente vez.
+    assert!(
+        h.app
+            .learning(learning)
+            .unwrap()
+            .proposing_section_ids
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_proposal_releases_the_section() {
+    let h = harness().await;
+    let (learning, section) = h.plan();
+    script(
+        &h.server,
+        vec![
+            ResponseTemplate::new(500).set_body_string("caído"),
+            turn(&outlines(&["A"])),
+        ],
+    )
+    .await;
+    assert!(h.app.propose_exercises(section).await.is_err());
+    assert!(
+        h.app
+            .learning(learning)
+            .unwrap()
+            .proposing_section_ids
+            .is_empty()
+    );
+    assert_eq!(h.app.propose_exercises(section).await.unwrap().len(), 1);
+}

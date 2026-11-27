@@ -68,6 +68,9 @@ pub struct LearningDetail {
     pub exercises: Vec<Exercise>,
     /// Suma del uso de IA guardado para el plan.
     pub usage: Usage,
+    /// Secciones con una propuesta de ejercicios esperando a la IA (en este
+    /// proceso; no se guarda).
+    pub proposing_section_ids: Vec<Uuid>,
 }
 
 /// Una sección propuesta por la IA, aún sin guardar.
@@ -497,6 +500,7 @@ impl LearningRepo {
             sections,
             exercises,
             usage,
+            proposing_section_ids: Vec::new(),
         })
     }
 

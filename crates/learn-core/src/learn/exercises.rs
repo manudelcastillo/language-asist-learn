@@ -1,5 +1,8 @@
 //! Propuesta de tres ejercicios para una sección con contenido.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -20,6 +23,61 @@ use crate::{Error, Result};
 const EXERCISES: &str = "exercises";
 /// Ejercicios que se guardan como mucho por propuesta.
 const MAX_PROPOSED: usize = 3;
+
+/// Secciones con una propuesta de ejercicios esperando a la IA, con su plan.
+/// Evita pagar dos veces la misma propuesta (p. ej. al salir y volver a la
+/// página del plan mientras se espera).
+#[derive(Default)]
+pub(crate) struct Proposals {
+    sections: Mutex<HashMap<Uuid, Uuid>>,
+}
+
+impl Proposals {
+    /// Marca la sección hasta que se suelte la guarda (también si la
+    /// propuesta falla o se abandona). `InvalidInput` si ya había una.
+    fn begin(&self, section_id: Uuid, learning_id: Uuid) -> Result<ProposalGuard<'_>> {
+        let mut sections = self.lock();
+        if sections.contains_key(&section_id) {
+            return Err(Error::InvalidInput(
+                "ya se están proponiendo ejercicios para esta sección: espera a que termine".into(),
+            ));
+        }
+        sections.insert(section_id, learning_id);
+        Ok(ProposalGuard {
+            proposals: self,
+            section_id,
+        })
+    }
+
+    /// Las secciones del plan con una propuesta en curso.
+    pub(crate) fn sections_of(&self, learning_id: Uuid) -> Vec<Uuid> {
+        let mut ids: Vec<Uuid> = self
+            .lock()
+            .iter()
+            .filter(|(_, learning)| **learning == learning_id)
+            .map(|(section, _)| *section)
+            .collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<Uuid, Uuid>> {
+        // Cada cambio es una inserción o un borrado: un pánico no lo deja a medias.
+        self.sections.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Suelta la marca de [`Proposals::begin`] al destruirse.
+struct ProposalGuard<'a> {
+    proposals: &'a Proposals,
+    section_id: Uuid,
+}
+
+impl Drop for ProposalGuard<'_> {
+    fn drop(&mut self) {
+        self.proposals.lock().remove(&self.section_id);
+    }
+}
 
 /// Lee la respuesta de la IA: recorta títulos y metas, descarta los de título
 /// vacío, se queda con los 3 primeros y exige al menos uno.
@@ -69,6 +127,7 @@ pub(crate) async fn propose_exercises(
     http: crate::ai::HttpClients,
     operations: &Operations,
     regenerations: &Regenerations,
+    proposals: &Proposals,
     section_id: Uuid,
 ) -> Result<Vec<Exercise>> {
     let section = LearningRepo::section(store, section_id)?;
@@ -87,6 +146,7 @@ pub(crate) async fn propose_exercises(
     // Sin daño: los esquemas quedan sin sección si la suya desaparece, o no
     // se guardan (`NotFound`) si ya no estaba.
     require_plan_idle(operations, regenerations, learning_id)?;
+    let _proposing = proposals.begin(section_id, learning_id)?;
     let learning = LearningRepo::get(store, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?.filter(|n| !n.trim().is_empty());
     let existing: Vec<String> = ExerciseRepo::list_for_learning(store, learning_id)?
