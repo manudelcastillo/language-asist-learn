@@ -27,11 +27,16 @@ interface OperationsState {
   order: readonly string[]
   /** Por `sectionId`, mientras su operación no termina. */
   streams: Readonly<Record<string, SectionStream>>
+  /** Ya ha llegado (o ha fallado) la lista inicial de `listOperations`. */
+  loaded: boolean
 }
 
-type Action = { type: 'event'; event: AppEvent } | { type: 'loaded'; operations: Operation[] }
+type Action =
+  | { type: 'event'; event: AppEvent }
+  | { type: 'loaded'; operations: Operation[] }
+  | { type: 'loadFailed' }
 
-const EMPTY: OperationsState = { byId: {}, order: [], streams: {} }
+const EMPTY: OperationsState = { byId: {}, order: [], streams: {}, loaded: false }
 
 function isTerminal(op: Operation): boolean {
   return op.status !== 'running'
@@ -54,7 +59,7 @@ function applyOperation(state: OperationsState, op: Operation): OperationsState 
     const { [op.sectionId]: _cleared, ...rest } = streams
     streams = rest
   }
-  return { byId, order, streams }
+  return { ...state, byId, order, streams }
 }
 
 /**
@@ -88,11 +93,12 @@ function applyLoaded(state: OperationsState, operations: Operation[]): Operation
   }
   const listed = new Set(operations.map((op) => op.id))
   const order = [...operations.map((op) => op.id), ...next.order.filter((id) => !listed.has(id))]
-  return { ...next, order }
+  return { ...next, order, loaded: true }
 }
 
 function reduce(state: OperationsState, action: Action): OperationsState {
   if (action.type === 'loaded') return applyLoaded(state, action.operations)
+  if (action.type === 'loadFailed') return { ...state, loaded: true }
   const { event } = action
   if (event.type === 'sectionDelta') {
     return applyDelta(state, event.operationId, event.sectionId, event.delta)
@@ -117,12 +123,12 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     const unsubscribe = api.subscribe((event) => dispatch({ type: 'event', event }))
     api.listOperations().then(
       (operations) => {
-        // Con la lista vacía no hay nada que combinar.
-        if (active && operations.length > 0) dispatch({ type: 'loaded', operations })
+        if (active) dispatch({ type: 'loaded', operations })
       },
       (error: unknown) => {
         // Sin la lista, las operaciones se conocen al llegar su próximo evento.
         console.error('no se pudieron cargar las operaciones', error)
+        if (active) dispatch({ type: 'loadFailed' })
       },
     )
     return () => {
@@ -159,6 +165,15 @@ function matches(op: Operation, match: OperationMatch): boolean {
     (match.sectionId === undefined || op.sectionId === match.sectionId) &&
     (match.technologyId === undefined || op.technologyId === match.technologyId)
   )
+}
+
+/**
+ * `true` cuando ya se sabe qué operaciones había al arrancar (la lista inicial
+ * ha llegado o ha fallado). Antes, que no se vea una operación no significa
+ * que no exista: no hay que lanzar nada que pueda duplicarla.
+ */
+export function useOperationsLoaded(): boolean {
+  return useOperationsState().loaded
 }
 
 /** Todas las operaciones conocidas (en curso y recién terminadas), en orden de inicio. */

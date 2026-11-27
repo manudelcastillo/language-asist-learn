@@ -8,6 +8,7 @@ import {
   useOperation,
   useOperationDone,
   useOperations,
+  useOperationsLoaded,
   useSectionStream,
   type OperationMatch,
 } from './operations'
@@ -18,8 +19,10 @@ function Probe({ match, sectionId = SECTION }: { match: OperationMatch; sectionI
   const operation = useOperation(match)
   const stream = useSectionStream(sectionId)
   const all = useOperations()
+  const loaded = useOperationsLoaded()
   return (
     <>
+      <p data-testid="loaded">{String(loaded)}</p>
       <p data-testid="operation">
         {operation ? `${operation.id}:${operation.status}` : 'ninguna'}
       </p>
@@ -162,6 +165,38 @@ describe('operaciones', () => {
     expect(text('operation')).toBe(`${startedMeanwhile.id}:running`)
     emitOperation(client, { ...startedMeanwhile, status: 'cancelled' })
     expect(text('operation')).toBe(`${startedMeanwhile.id}:cancelled`)
+  })
+
+  test.each([
+    ['con operaciones', (resolve: (ops: Operation[]) => void) => resolve([makeOperation()])],
+    ['vacía', (resolve: (ops: Operation[]) => void) => resolve([])],
+  ])('useOperationsLoaded pasa a true cuando la lista inicial llega (%s)', async (_name, settle) => {
+    const client = new FakeClient()
+    let resolveList: (ops: Operation[]) => void = () => {}
+    vi.spyOn(client, 'listOperations').mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    renderProbe(client, { kind: 'detect' })
+    expect(text('loaded')).toBe('false')
+    await act(async () => settle(resolveList))
+    expect(text('loaded')).toBe('true')
+  })
+
+  test('useOperationsLoaded pasa a true también si la lista inicial falla', async () => {
+    const client = new FakeClient()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let rejectList: (e: unknown) => void = () => {}
+    vi.spyOn(client, 'listOperations').mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectList = reject
+      }),
+    )
+    renderProbe(client, { kind: 'detect' })
+    expect(text('loaded')).toBe('false')
+    await act(async () => rejectList(new Error('sin core')))
+    expect(text('loaded')).toBe('true')
   })
 
   test('las operaciones en curso al montar salen de listOperations', async () => {

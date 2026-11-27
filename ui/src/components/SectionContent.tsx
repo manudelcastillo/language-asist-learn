@@ -9,6 +9,9 @@ import ErrorMessage from './ErrorMessage'
 import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
 
+/** La página lleva h1 (plan) y h2 (sección): un `#` del contenido sale como h3. */
+const CONTENT_HEADING_OFFSET = 2
+
 interface Props {
   section: Section
   total: number
@@ -45,7 +48,7 @@ export default function SectionContent({
   const titleId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const { operation, stream, startError } = generation
+  const { operation, stream, startError, starting } = generation
   const running = operation?.status === 'running'
   const failed = operation?.status === 'failed' || startError !== null
   const cancelled = operation?.status === 'cancelled' && startError === null
@@ -68,14 +71,14 @@ export default function SectionContent({
 
   let body = null
   if (running && stream !== '') {
-    body = <Markdown source={stream} />
+    body = <Markdown source={stream} headingOffset={CONTENT_HEADING_OFFSET} />
   } else if (section.content !== null) {
     body = (
       <div className={running ? 'section-content__stale' : undefined}>
-        <Markdown source={section.content} />
+        <Markdown source={section.content} headingOffset={CONTENT_HEADING_OFFSET} />
       </div>
     )
-  } else if (running) {
+  } else if (running || starting) {
     body = (
       <p className="hint" role="status">
         {t('learning.section.generating')}
@@ -124,7 +127,7 @@ export default function SectionContent({
           <button
             type="button"
             className="button--primary"
-            disabled={generationLocked}
+            disabled={generationLocked || starting}
             onClick={generation.start}
           >
             {failed ? t('learning.section.retry') : t('learning.section.generate')}
@@ -147,7 +150,7 @@ export default function SectionContent({
           <ConfirmButton
             label={t('learning.section.regenerate')}
             message={t('learning.section.regenerateConfirm')}
-            disabled={generationLocked || running}
+            disabled={generationLocked || running || starting}
             onConfirm={generation.start}
           />
         )}

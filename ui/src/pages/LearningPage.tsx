@@ -9,7 +9,7 @@ import OperationProgress from '../components/OperationProgress'
 import PlanActions from '../components/PlanActions'
 import SectionContent from '../components/SectionContent'
 import SectionList from '../components/SectionList'
-import { useOperation, useOperationDone } from '../operations'
+import { useOperation } from '../operations'
 import { useIsFromThisVisit, useSectionGeneration } from './useSectionGeneration'
 
 type Load =
@@ -106,26 +106,44 @@ function LoadedLearning({
     select(selectedId)
   }, [requested, selectedId, select])
 
-  const reload = () => {
-    api.getLearning(id).then(
-      (fresh) => {
-        setError(null)
-        setDetail(fresh)
-      },
-      (e: unknown) => setError(e),
-    )
-  }
+  const reload = useCallback(
+    (onSettled?: () => void) => {
+      api
+        .getLearning(id)
+        .then(
+          (fresh) => {
+            setError(null)
+            setDetail(fresh)
+          },
+          (e: unknown) => setError(e),
+        )
+        .finally(onSettled)
+    },
+    [api, id, setDetail],
+  )
 
   const isFromThisVisit = useIsFromThisVisit()
   const latestExploration = useOperation({ kind: 'explore', learningId: id })
   const exploration = isFromThisVisit(latestExploration) ? latestExploration : undefined
   const exploring = exploration?.status === 'running'
-  useOperationDone(exploration, reload)
+  // Tras una exploración terminada se sigue bloqueado hasta tener el plan
+  // nuevo: con el viejo en pantalla se generaría una sección que va a desaparecer.
+  const [reloadedAfter, setReloadedAfter] = useState<string | null>(null)
+  const reloadingAfterExploration =
+    exploration?.status === 'done' && reloadedAfter !== exploration.id
+  const reloadRequestedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (exploration?.status !== 'done' || reloadRequestedFor.current === exploration.id) return
+    const operationId = exploration.id
+    reloadRequestedFor.current = operationId
+    reload(() => setReloadedAfter(operationId))
+  }, [exploration, reload])
+  const planLocked = exploring || regenerating || reloadingAfterExploration
 
   const generation = useSectionGeneration({
     learningId: id,
     section: selected,
-    blocked: exploring || regenerating,
+    blocked: planLocked,
     onDone: reload,
   })
 
@@ -168,7 +186,7 @@ function LoadedLearning({
           selectedId={selected?.id ?? null}
           onSelect={select}
           onChange={onListChange}
-          disabled={exploring || regenerating}
+          disabled={planLocked}
         />
         <div className="learning-page__main">
           {selected ? (
@@ -177,7 +195,7 @@ function LoadedLearning({
               total={sections.length}
               language={detail.language}
               generation={generation}
-              generationLocked={exploring || regenerating}
+              generationLocked={planLocked}
               locked={regenerating}
               onChange={setDetail}
               onNext={next ? () => select(next.id) : undefined}
@@ -187,7 +205,7 @@ function LoadedLearning({
           )}
           <PlanActions
             learning={detail}
-            exploring={exploring}
+            exploring={exploring || reloadingAfterExploration}
             regenerating={regenerating}
             onRegeneratingChange={setRegenerating}
             onReplaced={setDetail}

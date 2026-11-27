@@ -43,4 +43,19 @@ describe('Markdown', () => {
     expect(container.querySelector('img')).toBeNull()
     expect(container.textContent).toBe('Diagrama')
   })
+
+  test('sin headingOffset los títulos conservan su nivel', () => {
+    render(<Markdown source={'# Uno\n\n## Dos'} />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Uno' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Dos' })).toBeTruthy()
+  })
+
+  test('headingOffset baja los títulos de nivel, como mucho hasta h6', () => {
+    render(<Markdown source={'# Uno\n\n## Dos\n\n##### Cinco\n\n###### Seis'} headingOffset={2} />)
+    expect(screen.getByRole('heading', { level: 3, name: 'Uno' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Dos' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 6, name: 'Cinco' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 6, name: 'Seis' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+  })
 })

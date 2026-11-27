@@ -1122,7 +1122,16 @@ a.button--primary:hover {
   margin-bottom: var(--space-5);
 }
 
-.section-content__body .markdown :is(h1, h2) {
+/* Los títulos del contenido bajan dos niveles (un `#` sale como h3): conservan su escala. */
+.section-content__body .markdown h3 {
+  font-size: 1.35rem;
+}
+
+.section-content__body .markdown h4 {
+  font-size: 1.15rem;
+}
+
+.section-content__body .markdown :is(h3, h4) {
   margin-top: var(--space-8);
 }
 

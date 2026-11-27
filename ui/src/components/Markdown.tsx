@@ -1,3 +1,4 @@
+import { createElement, useMemo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
@@ -31,15 +32,35 @@ const components: Components = {
 const remarkPlugins = [remarkGfm]
 const rehypePlugins = [rehypeHighlight]
 
-/** Markdown generado por la IA (GFM, código resaltado), sin HTML crudo ni enlaces navegables. */
-export default function Markdown({ source }: { source: string }) {
+const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
+
+/** `components` con cada título `offset` niveles más abajo (como mucho, h6). */
+function withHeadingOffset(offset: number): Components {
+  if (offset <= 0) return components
+  const shifted: Components = { ...components }
+  HEADINGS.forEach((tag, i) => {
+    const target = HEADINGS[Math.min(i + offset, HEADINGS.length - 1)]
+    shifted[tag] = ({ node: _node, ...props }) => createElement(target, props)
+  })
+  return shifted
+}
+
+/**
+ * Markdown generado por la IA (GFM, código resaltado), sin HTML crudo ni
+ * enlaces navegables. `headingOffset` baja los títulos de nivel para que
+ * encajen bajo los de la página (con 2, un `#` sale como h3).
+ */
+export default function Markdown({
+  source,
+  headingOffset = 0,
+}: {
+  source: string
+  headingOffset?: number
+}) {
+  const shifted = useMemo(() => withHeadingOffset(headingOffset), [headingOffset])
   return (
     <div className="markdown">
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={components}
-      >
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={shifted}>
         {source}
       </ReactMarkdown>
     </div>

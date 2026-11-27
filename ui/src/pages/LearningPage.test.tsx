@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, type LearningSeed } from '../api/fakeClient'
+import type { LearningDetail, Operation } from '../api/types'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
 import LearningPage from './LearningPage'
@@ -86,6 +87,9 @@ describe('LearningPage', () => {
     expect(current().textContent).toContain('Préstamos')
     expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 2 })).toBeTruthy()
     expect(within(content()).getByText('Texto de préstamos.')).toBeTruthy()
+    // El "# Préstamos" del contenido queda un nivel por debajo del título de la sección.
+    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 3 })).toBeTruthy()
+    expect(within(content()).queryByRole('heading', { level: 1 })).toBeNull()
     expect(screen.getByText('1/3 hechas')).toBeTruthy()
   })
 
@@ -343,5 +347,105 @@ describe('LearningPage', () => {
     )
     expect(await screen.findByText('33.345 tokens')).toBeTruthy()
     expect(screen.getByText('esta sección: 21.000')).toBeTruthy()
+  })
+
+  test('un intento fallido de una visita anterior no se repite solo al volver: queda "Reintentar"', async () => {
+    // Las operaciones terminadas siguen unos minutos en el almacén. Por coste,
+    // una generación fallida o cancelada no se relanza sola al volver a la
+    // página: el usuario decide con "Reintentar".
+    const client = new FakeClient()
+    const learning = client.seedLearning({ sections: [{ title: 'Vacía' }] })
+    const opId = await client.startSection(learning.sections[0].id)
+    client.failOperation(opId, { kind: 'ai.network', message: 'sin red' })
+    const startSection = vi.spyOn(client, 'startSection')
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect((await within(content()).findByRole('alert')).textContent).toContain('No se puede conectar')
+    expect(button('Reintentar')).toBeTruthy()
+    expect(startSection).not.toHaveBeenCalled()
+  })
+
+  test('dos clics seguidos en "Reintentar" lanzan una sola generación', async () => {
+    const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }] })
+    await renderPage(client, `/learnings/${learning.id}`)
+    const opId = await lastSectionOp(startSection)
+    act(() => client.failOperation(opId, { kind: 'ai.network', message: 'sin red' }))
+    // El core aún no ha avisado de la operación nueva.
+    startSection.mockImplementation(() => new Promise<string>(() => {}))
+    const retry = button('Reintentar')
+    user.click(retry)
+    user.click(retry)
+    expect(startSection).toHaveBeenCalledTimes(2)
+    expect(retry.disabled).toBe(true)
+  })
+
+  test('con la lista de operaciones aún sin cargar no genera; si trae una en curso, la muestra', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning({ sections: [{ title: 'Vacía' }] })
+    await client.startSection(learning.sections[0].id)
+    const listed = await client.listOperations()
+    let resolveList: (ops: Operation[]) => void = () => {}
+    vi.spyOn(client, 'listOperations').mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    const startSection = vi.spyOn(client, 'startSection')
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(startSection).not.toHaveBeenCalled()
+    await act(async () => resolveList(listed))
+    expect(await within(content()).findByRole('progressbar')).toBeTruthy()
+    expect(startSection).not.toHaveBeenCalled()
+  })
+
+  test('una generación terminada antes de entrar, cargada tarde, no recarga ni cuenta como de esta visita', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning({ sections: [{ title: 'Escrita' }] })
+    const opId = await client.startSection(learning.sections[0].id)
+    client.completeOperation(opId, {
+      content: 'Ya escrita.',
+      usage: { inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000 },
+    })
+    const listed = await client.listOperations()
+    let resolveList: (ops: Operation[]) => void = () => {}
+    vi.spyOn(client, 'listOperations').mockReturnValue(
+      new Promise((resolve) => {
+        resolveList = resolve
+      }),
+    )
+    const getLearning = vi.spyOn(client, 'getLearning')
+    await renderPage(client, `/learnings/${learning.id}`)
+    await act(async () => resolveList(listed))
+    expect(within(content()).getByText('Ya escrita.')).toBeTruthy()
+    expect(getLearning).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/esta sección/)).toBeNull()
+  })
+
+  test('al terminar la exploración no genera la sección vieja mientras recarga el plan', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+    const learning = client.seedLearning({ repoId: repo.id, sections: [{ title: 'Vacía' }] })
+    const opId = await client.reexploreLearning(learning.id)
+    const startSection = vi.spyOn(client, 'startSection')
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(await screen.findByRole('progressbar', { name: 'Explorando el repositorio…' })).toBeTruthy()
+    expect(startSection).not.toHaveBeenCalled()
+
+    // La recarga tras la exploración tarda: en ese hueco aún se ve el plan viejo.
+    const realGetLearning = client.getLearning.bind(client)
+    let resolveReload: () => void = () => {}
+    vi.spyOn(client, 'getLearning').mockImplementation(
+      (id) =>
+        new Promise<LearningDetail>((resolve, reject) => {
+          resolveReload = () => void realGetLearning(id).then(resolve, reject)
+        }),
+    )
+    act(() => client.completeOperation(opId))
+    await act(async () => {})
+    expect(startSection).not.toHaveBeenCalled()
+
+    await act(async () => resolveReload())
+    expect(await within(nav()).findByText('Rust: parte 1')).toBeTruthy()
+    await vi.waitFor(() => expect(startSection).toHaveBeenCalledTimes(1))
+    expect(startSection).not.toHaveBeenCalledWith(learning.sections[0].id)
   })
 })
