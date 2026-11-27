@@ -122,5 +122,9 @@
       "invalidResponse": "Unexpected response from the AI provider",
       "http": "The AI provider returned an error"
     }
+  },
+  "toast": {
+    "region": "Notifications",
+    "close": "Close notification"
   }
 }

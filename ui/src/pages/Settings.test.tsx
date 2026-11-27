@@ -83,6 +83,16 @@ describe('Settings', () => {
     expect(await client.hasApiKey('anthropic')).toBe(false)
   })
 
+  test('al cambiar el idioma, la notificación sale ya en el idioma nuevo', async () => {
+    await renderSettings()
+
+    fireEvent.change(screen.getByLabelText('Idioma de la interfaz'), { target: { value: 'en' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar idioma' }))
+
+    await screen.findByText('Language saved')
+    expect(screen.queryByText('Idioma guardado')).toBeNull()
+  })
+
   test('cada sección confirma el guardado con una notificación', async () => {
     await renderSettings()
 

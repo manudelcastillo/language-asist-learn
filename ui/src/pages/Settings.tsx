@@ -12,23 +12,26 @@ const LANGUAGES: UiLanguage[] = ['es', 'en']
 
 /** Ajustes: idioma, perfil e IA. Cada sección se guarda por separado y lo confirma con una notificación. */
 export default function Settings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { profile } = useAppState()
   return (
     <section>
       <h1>{t('settings.title')}</h1>
 
-      <section aria-labelledby="settings-language">
+      <section className="panel" aria-labelledby="settings-language">
         <h2 id="settings-language">{t('settings.language.title')}</h2>
-        <LanguageForm onSaved={() => toast.success(t('settings.saved.language'))} />
+        <LanguageForm
+          // El aviso sale ya en el idioma recién elegido, que `t` aún no refleja.
+          onSaved={(lng) => toast.success(i18n.t('settings.saved.language', { lng }))}
+        />
       </section>
 
-      <section aria-labelledby="settings-profile">
+      <section className="panel" aria-labelledby="settings-profile">
         <h2 id="settings-profile">{t('settings.profile.title')}</h2>
         <ProfileForm initial={profile} onSaved={() => toast.success(t('settings.saved.profile'))} />
       </section>
 
-      <section aria-labelledby="settings-ai">
+      <section className="panel" aria-labelledby="settings-ai">
         <h2 id="settings-ai">{t('settings.ai.title')}</h2>
         <AiSetupForm allowDeleteKey onDone={() => toast.success(t('settings.saved.ai'))} />
       </section>
@@ -37,7 +40,7 @@ export default function Settings() {
 }
 
 /** Idioma de la interfaz y del contenido. El cambio se aplica al guardar. */
-function LanguageForm({ onSaved }: { onSaved(): void }) {
+function LanguageForm({ onSaved }: { onSaved(uiLanguage: UiLanguage): void }) {
   const { t } = useTranslation()
   const api = useApi()
   const { settings, setSettings } = useAppState()
@@ -55,7 +58,7 @@ function LanguageForm({ onSaved }: { onSaved(): void }) {
       const next: AppSettings = { ...settings, uiLanguage, contentLanguage }
       await api.saveSettings(next)
       setSettings(next)
-      onSaved()
+      onSaved(uiLanguage)
     } catch (e) {
       setError(e)
     } finally {

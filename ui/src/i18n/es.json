@@ -122,5 +122,9 @@
       "invalidResponse": "Respuesta inesperada del proveedor de IA",
       "http": "El proveedor de IA ha devuelto un error"
     }
+  },
+  "toast": {
+    "region": "Notificaciones",
+    "close": "Cerrar notificación"
   }
 }

@@ -72,7 +72,7 @@ function LoadedApp({
   initialSettings: AppSettings
   initialProfile: LearnerProfile | null
 }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [settings, setSettingsState] = useState(initialSettings)
   const [profile, setProfile] = useState(initialProfile)
   // Un router por montaje: los tests montan la app varias veces.
@@ -94,7 +94,14 @@ function LoadedApp({
   return (
     <AppStateProvider value={appState}>
       <RouterProvider router={router} />
-      <Toaster position="bottom-right" theme="system" richColors closeButton />
+      <Toaster
+        position="bottom-right"
+        theme="system"
+        richColors
+        closeButton
+        containerAriaLabel={t('toast.region')}
+        toastOptions={{ closeButtonAriaLabel: t('toast.close') }}
+      />
     </AppStateProvider>
   )
 }

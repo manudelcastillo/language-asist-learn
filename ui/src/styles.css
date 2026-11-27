@@ -25,10 +25,13 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
 
   --radius: 6px;
+  /* Alto común de campos de una línea, desplegables y botones. */
+  --control-height: 2.5rem;
   --content-width: 48rem;
 }
 
@@ -75,6 +78,12 @@ h3 {
 
 h1 {
   font-size: 1.6rem;
+  margin-bottom: var(--space-6);
+}
+
+/* Un título que sigue a otro contenido abre un bloque nuevo. */
+:where(h2, h3):not(:first-child) {
+  margin-top: var(--space-8);
 }
 
 h2 {
@@ -149,12 +158,13 @@ code {
 form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 fieldset {
   margin: 0;
-  padding: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
@@ -168,7 +178,7 @@ legend {
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 label {
@@ -181,6 +191,11 @@ label {
   font-weight: normal;
 }
 
+/* Una pista aún sin texto no debe ocupar hueco. */
+.hint:empty {
+  display: none;
+}
+
 input,
 select,
 textarea {
@@ -190,6 +205,34 @@ textarea {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: var(--space-2) var(--space-3);
+}
+
+/* Campos de una línea, desplegables y botones comparten alto. */
+input:not([type='checkbox'], [type='radio']),
+select,
+button {
+  height: var(--control-height);
+  padding-block: 0;
+  line-height: 1.25;
+}
+
+/* Sin la apariencia nativa, que en WebKitGTK añade alto propio; la flecha va como fondo. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: calc(var(--space-3) * 2 + 0.75rem);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237d8590' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: 0.75rem;
+  text-overflow: ellipsis;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 textarea {
@@ -224,7 +267,11 @@ textarea[aria-invalid='true'] {
 button {
   font: inherit;
   cursor: pointer;
-  padding: var(--space-2) var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-4);
+  white-space: nowrap;
   border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -256,7 +303,7 @@ button:disabled {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 /* --- Mensajes --- */
@@ -284,8 +331,40 @@ button:disabled {
   margin: 0;
 }
 
+/* Aviso en caja (p. ej. "Configura la IA" en Inicio) */
 .warning-message {
+  margin-bottom: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius);
   color: var(--color-warning);
+}
+
+.warning-message p {
+  margin-bottom: var(--space-1);
+}
+
+/* --- Paneles --- */
+
+/* Bloque con título propio dentro de una página (p. ej. cada sección de Ajustes) */
+.panel {
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.panel + .panel {
+  margin-top: var(--space-6);
+}
+
+.panel > h2 {
+  margin-bottom: var(--space-5);
+}
+
+/* Dentro de un panel los campos van sobre el fondo de la página para distinguirse. */
+.panel :is(input, select, textarea, button:not(.button--primary)) {
+  background-color: var(--color-bg);
 }
 
 /* --- Onboarding y ajustes --- */
@@ -296,7 +375,7 @@ button:disabled {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .language-row .field:first-child {
@@ -305,9 +384,19 @@ button:disabled {
 
 summary {
   cursor: pointer;
-  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+details[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+/* Texto introductorio bajo el título de una página */
+.onboarding > p:not(.hint) {
+  margin-bottom: var(--space-6);
+  color: var(--color-text-muted);
 }
 
 .onboarding__later {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
 }
