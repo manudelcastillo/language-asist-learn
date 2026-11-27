@@ -5,3 +5,12 @@ members = ["crates/learn-core", "src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+# Los artefactos de depuración de las dependencias (Tauri, WebKit…) ocupaban
+# decenas de GB; sin su información de depuración el directorio target se
+# queda en una fracción.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
