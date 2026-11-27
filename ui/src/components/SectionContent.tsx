@@ -54,6 +54,7 @@ export default function SectionContent({
   const failed = operation?.status === 'failed' || startError !== null
   const cancelled = operation?.status === 'cancelled' && startError === null
   const hasContent = section.content !== null
+  const generating = running || starting
 
   function toggleDone() {
     setBusy(true)
@@ -144,8 +145,19 @@ export default function SectionContent({
 
       {error !== null && <ErrorMessage error={error} />}
       <div className="actions section-content__actions">
-        <button type="button" disabled={locked || busy} onClick={toggleDone}>
-          {section.done ? t('learning.section.markPending') : t('learning.section.markDone')}
+        {/* Sin contenido no hay nada que dar por hecho; desmarcar sí se puede siempre. */}
+        <button
+          type="button"
+          disabled={locked || busy || generating || (!hasContent && !section.done)}
+          aria-busy={generating}
+          onClick={toggleDone}
+        >
+          {generating && <span className="spinner" aria-hidden="true" />}
+          {generating
+            ? t('learning.section.generating')
+            : section.done
+              ? t('learning.section.markPending')
+              : t('learning.section.markDone')}
         </button>
         {hasContent && (
           <ConfirmButton

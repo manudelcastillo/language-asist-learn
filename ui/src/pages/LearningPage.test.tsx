@@ -177,14 +177,18 @@ describe('LearningPage', () => {
     await vi.waitFor(() => expect(startSection).toHaveBeenCalledTimes(1))
     expect(startSection).toHaveBeenCalledWith(section.id)
     const opId = await lastSectionOp(startSection)
-    expect(await within(content()).findByText('Generando…')).toBeTruthy()
+    // El aviso del contenido y el botón de marcar, que queda deshabilitado mientras genera.
+    expect(await within(content()).findByText('Generando…', { selector: 'p' })).toBeTruthy()
+    expect(button('Generando…').disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Marcar como hecha' })).toBeNull()
     expect(within(content()).getByRole('progressbar', { name: 'Generando la sección…' })).toBeTruthy()
 
     emitDelta(client, opId, section.id, '## Primeros ')
     emitDelta(client, opId, section.id, 'pasos')
     // El texto en streaming se pinta como mucho cada 80 ms: el último llega enseguida.
     expect(await within(content()).findByRole('heading', { name: 'Primeros pasos' })).toBeTruthy()
-    expect(within(content()).queryByText('Generando…')).toBeNull()
+    expect(within(content()).queryByText('Generando…', { selector: 'p' })).toBeNull()
+    expect(button('Generando…').disabled).toBe(true)
     expect(startSection).toHaveBeenCalledTimes(1)
 
     const getLearning = vi.spyOn(client, 'getLearning')
@@ -193,6 +197,8 @@ describe('LearningPage', () => {
     expect(getLearning).toHaveBeenCalledTimes(1)
     expect(within(content()).queryByRole('progressbar')).toBeNull()
     expect(startSection).toHaveBeenCalledTimes(1)
+    // Con el contenido ya guardado se puede marcar.
+    expect(button('Marcar como hecha').disabled).toBe(false)
   })
 
   test('si la generación falla muestra el error, no reintenta sola y "Reintentar" vuelve a generar', async () => {
