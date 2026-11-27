@@ -12,8 +12,9 @@ use serde_json::json;
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role,
-    StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
+    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
+    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
+    map_status,
 };
 use crate::settings::ProviderKind;
 
@@ -77,7 +78,7 @@ impl AiProvider for OpenAiProvider {
         let body = CompletionBody::new(&req, false);
         let response = self
             .completions_request(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let completion: CompletionResponse = parse_json(response).await?;
@@ -102,7 +103,7 @@ impl AiProvider for OpenAiProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = CompletionBody::new(&req, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que REQUEST_TIMEOUT.
+        // puede durar más que LONG_REQUEST_TIMEOUT.
         let response = check_status(self.completions_request(&body).send().await?).await?;
         Ok(stream_events(response))
     }
@@ -112,7 +113,7 @@ impl AiProvider for OpenAiProvider {
         let response = self
             .request(Method::POST, "/chat/completions")
             .json(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let completion: CompletionResponse = check_tools_status(response).await?.json().await?;

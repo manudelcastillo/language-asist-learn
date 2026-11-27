@@ -244,18 +244,24 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Timeout de inactividad entre lecturas del cliente HTTP compartido.
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Timeout total por petición que los proveedores deben aplicar con
-/// `RequestBuilder::timeout` en las llamadas **sin streaming** (`complete`,
-/// `list_models`). Nunca se aplica en `stream`: una respuesta larga en
+/// Timeout total por petición que los proveedores aplican con
+/// `RequestBuilder::timeout` en las llamadas cortas sin streaming
+/// (`list_models`). Nunca se aplica en `stream`: una respuesta larga en
 /// streaming puede durar más que esto sin estar colgada.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Timeout total de las llamadas sin streaming que generan mucho texto o
+/// llevan un historial largo: `complete` (p. ej. un plan) y
+/// `complete_with_tools` (cada turno de una exploración).
+pub const LONG_REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Cliente HTTP compartido por todos los proveedores.
 ///
 /// Tiene timeout de conexión (5 s) y timeout de inactividad entre lecturas
 /// (120 s), pero **no** timeout total, para no cortar los streams largos.
 /// Cada llamada sin streaming debe añadir su propio timeout total con
-/// `.timeout(REQUEST_TIMEOUT)`; las de streaming no lo añaden.
+/// `.timeout(REQUEST_TIMEOUT)` o `.timeout(LONG_REQUEST_TIMEOUT)`; las de
+/// streaming no lo añaden.
 pub fn http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
@@ -272,6 +278,7 @@ mod tests {
     #[test]
     fn timeouts_contract() {
         assert_eq!(REQUEST_TIMEOUT, Duration::from_secs(120));
+        assert_eq!(LONG_REQUEST_TIMEOUT, Duration::from_secs(600));
         assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(5));
         assert_eq!(READ_TIMEOUT, Duration::from_secs(120));
     }

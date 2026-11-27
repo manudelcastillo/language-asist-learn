@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role,
-    StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
+    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
+    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
+    map_status,
 };
 use crate::settings::ProviderKind;
 
@@ -67,7 +68,7 @@ impl AiProvider for OllamaProvider {
         let body = ChatBody::new(&req, false);
         let response = self
             .chat_request(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let reply: ChatLine = parse_json(response).await?;
@@ -90,7 +91,7 @@ impl AiProvider for OllamaProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = ChatBody::new(&req, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que REQUEST_TIMEOUT.
+        // puede durar más que LONG_REQUEST_TIMEOUT.
         let response = check_status(self.chat_request(&body).send().await?).await?;
         Ok(stream_events(response))
     }
@@ -99,7 +100,7 @@ impl AiProvider for OllamaProvider {
         let body = ToolsBody::new(&req);
         let response = self
             .chat_request(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let reply: ChatLine = check_tools_status(response).await?.json().await?;

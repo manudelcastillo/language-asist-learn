@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, ModelInfo, REQUEST_TIMEOUT, Role,
-    StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
+    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
+    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -76,7 +76,7 @@ impl AiProvider for AnthropicProvider {
         let body = MessagesBody::new(&req, DEFAULT_MAX_TOKENS, false);
         let response = self
             .messages_request(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let message: MessagesResponse = parse_json(response).await?;
@@ -103,7 +103,7 @@ impl AiProvider for AnthropicProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = MessagesBody::new(&req, DEFAULT_STREAM_MAX_TOKENS, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que REQUEST_TIMEOUT.
+        // puede durar más que LONG_REQUEST_TIMEOUT.
         let response = check_status(self.messages_request(&body).send().await?).await?;
         Ok(stream_events(response))
     }
@@ -112,7 +112,7 @@ impl AiProvider for AnthropicProvider {
         let body = ToolsBody::new(&req);
         let response = self
             .messages_request(&body)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         // El contenido se conserva sin tipar para reenviarlo tal cual (`raw`).
