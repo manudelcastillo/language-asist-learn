@@ -151,7 +151,7 @@ describe('LearningPage', () => {
     const { client, learning, startSection } = setup({ sections: [{ title: 'Vacía' }, { title: 'Otra' }] })
     const section = learning.sections[0]
     await renderPage(client, `/learnings/${learning.id}`)
-    expect(startSection).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(startSection).toHaveBeenCalledTimes(1))
     expect(startSection).toHaveBeenCalledWith(section.id)
     const opId = await lastSectionOp(startSection)
     expect(await within(content()).findByText('Generando…')).toBeTruthy()
@@ -269,7 +269,7 @@ describe('LearningPage', () => {
     const row = within(nav()).getAllByRole('listitem')[1]
     user.click(within(row).getByRole('button', { name: 'Quitar' }))
     user.click(within(row).getByRole('button', { name: 'Confirmar' }))
-    expect(current().textContent).toContain('Traits')
+    await vi.waitFor(() => expect(current().textContent).toContain('Traits'))
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
   })
 
