@@ -3,7 +3,8 @@
 //! un resultado estructurado llamando a `finish`.
 //!
 //! Este módulo no guarda nada: ni las lecturas ni el uso. Los devuelve en
-//! [`ExploreOutcome`] para que quien lo llame los registre.
+//! [`ExploreOutcome`] (y el uso también en [`ExploreError`]) para que quien
+//! lo llame los registre.
 
 use std::collections::HashSet;
 
@@ -95,8 +96,9 @@ pub struct ExploreOutcome {
     pub files_read: Vec<String>,
 }
 
+/// Por qué no terminó bien una exploración.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum ExploreError {
+pub enum ExploreErrorKind {
     #[error("el modelo no admite llamadas a herramientas")]
     ToolsUnsupported,
     #[error("exploración cancelada")]
@@ -107,11 +109,30 @@ pub enum ExploreError {
     Ai(AiError),
 }
 
-impl From<AiError> for ExploreError {
+impl From<AiError> for ExploreErrorKind {
     fn from(err: AiError) -> Self {
         match err {
-            AiError::ToolsUnsupported => ExploreError::ToolsUnsupported,
-            err => ExploreError::Ai(err),
+            AiError::ToolsUnsupported => ExploreErrorKind::ToolsUnsupported,
+            err => ExploreErrorKind::Ai(err),
+        }
+    }
+}
+
+/// Una exploración fallida o cancelada, con el uso gastado hasta entonces
+/// (los turnos que llegaron a responder), para que quien la llame lo
+/// registre aunque no guarde nada más.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{kind}")]
+pub struct ExploreError {
+    pub kind: ExploreErrorKind,
+    pub usage: Usage,
+}
+
+impl ExploreError {
+    fn new(kind: impl Into<ExploreErrorKind>, usage: Usage) -> Self {
+        ExploreError {
+            kind: kind.into(),
+            usage,
         }
     }
 }
@@ -202,7 +223,7 @@ pub async fn explore(
 
     loop {
         if cancel.is_cancelled() {
-            return Err(ExploreError::Cancelled);
+            return Err(ExploreError::new(ExploreErrorKind::Cancelled, usage));
         }
         let request = ToolRequest {
             model: model.to_owned(),
@@ -216,9 +237,10 @@ pub async fn explore(
         // petición cierra la conexión.
         let response = tokio::select! {
             biased;
-            _ = cancel.cancelled() => return Err(ExploreError::Cancelled),
-            response = provider.complete_with_tools(request) => response?,
+            _ = cancel.cancelled() => Err(ExploreErrorKind::Cancelled),
+            response = provider.complete_with_tools(request) => response.map_err(Into::into),
         };
+        let response = response.map_err(|kind| ExploreError::new(kind, usage))?;
         usage = usage + response.usage;
         let calls = response.tool_calls.clone();
         let text = response.text.clone();
@@ -241,14 +263,14 @@ pub async fn explore(
             // sabe usarlas.
             if state.steps == 0 && !capped {
                 if tools_nudged {
-                    return Err(ExploreError::ToolsUnsupported);
+                    return Err(ExploreError::new(ExploreErrorKind::ToolsUnsupported, usage));
                 }
                 tools_nudged = true;
                 messages.push(AgentMessage::User(TOOLS_NUDGE.to_owned()));
                 continue;
             }
             if capped || nudged {
-                return Err(ExploreError::NoResult);
+                return Err(ExploreError::new(ExploreErrorKind::NoResult, usage));
             }
             nudged = true;
             // Si ya se alcanzó un tope, el aviso de tope sirve de recordatorio.
@@ -263,7 +285,7 @@ pub async fn explore(
             // ejecuta, se responde cada llamada con un error y se termina.
             let results = calls.iter().map(finish_only_result).collect();
             messages.push(AgentMessage::ToolResults(results));
-            return Err(ExploreError::NoResult);
+            return Err(ExploreError::new(ExploreErrorKind::NoResult, usage));
         }
 
         // Los topes se miran antes de cada llamada: un turno con muchas
@@ -272,7 +294,7 @@ pub async fn explore(
         let mut results = Vec::with_capacity(calls.len());
         for call in &calls {
             if cancel.is_cancelled() {
-                return Err(ExploreError::Cancelled);
+                return Err(ExploreError::new(ExploreErrorKind::Cancelled, usage));
             }
             if limit_reached(&state, usage, &limits) {
                 results.push(error_result(call, LIMIT_REACHED_RESULT));

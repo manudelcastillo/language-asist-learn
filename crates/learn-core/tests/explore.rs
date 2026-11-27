@@ -7,7 +7,8 @@ use std::sync::Mutex;
 use common::{ScriptedToolProvider, TURN_USAGE, call, calls, text, with_usage};
 use learn_core::ai::{AgentMessage, AiError, ToolRequest, ToolResult, Usage};
 use learn_core::explore::{
-    ExploreError, ExploreLimits, ExploreOutcome, ExploreProgress, explore, tool_specs,
+    ExploreError, ExploreErrorKind, ExploreLimits, ExploreOutcome, ExploreProgress, explore,
+    tool_specs,
 };
 use learn_core::repo_fs::RepoFs;
 use learn_core::settings::ProviderKind;
@@ -64,6 +65,11 @@ async fn run(
     )
     .await;
     (result, progress.into_inner().unwrap())
+}
+
+/// El motivo del fallo de una exploración, si falló.
+fn kind_of(result: &Result<ExploreOutcome, ExploreError>) -> Option<&ExploreErrorKind> {
+    result.as_ref().err().map(|err| &err.kind)
 }
 
 fn tool_names(req: &ToolRequest) -> Vec<&str> {
@@ -277,7 +283,7 @@ async fn empty_turn_after_tools_is_not_kept_in_history() {
     let provider =
         ScriptedToolProvider::new(vec![call("a", "list_dir", json!({})), text(""), text("  ")]);
     let (result, _) = run(&provider, &fs, limits()).await;
-    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
 }
 
 #[tokio::test]
@@ -326,7 +332,11 @@ async fn two_text_only_turns_at_start_are_tools_unsupported() {
         text("De verdad que no."),
     ]);
     let (result, _) = run(&provider, &fs, limits()).await;
-    assert!(matches!(result, Err(ExploreError::ToolsUnsupported)));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::ToolsUnsupported)
+    ));
+    assert_eq!(result.unwrap_err().usage, TURN_USAGE + TURN_USAGE);
     assert_eq!(provider.requests().len(), 2);
 }
 
@@ -504,7 +514,8 @@ async fn never_finishing_is_no_result() {
         ..limits()
     };
     let (result, _) = run(&provider, &fs, limits).await;
-    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
+    assert_eq!(result.as_ref().unwrap_err().usage.input_tokens, 300);
     assert_eq!(provider.requests().len(), 3);
 }
 
@@ -535,7 +546,7 @@ async fn other_call_after_the_cap_is_answered_then_no_result() {
         &on_progress,
     )
     .await;
-    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
     assert_eq!(provider.requests().len(), 2);
     assert_eq!(provider.remaining(), 1);
     // La llamada de después del tope no se ejecuta: ni paso, ni bytes, ni
@@ -656,7 +667,7 @@ async fn nudge_once_when_text_after_tools() {
         text("De verdad."),
     ]);
     let (result, _) = run(&provider, &fs, limits()).await;
-    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
 }
 
 #[tokio::test]
@@ -699,7 +710,11 @@ async fn cancel_before_call_is_cancelled() {
         &|_| {},
     )
     .await;
-    assert!(matches!(result, Err(ExploreError::Cancelled)));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::Cancelled)
+    ));
+    assert_eq!(result.unwrap_err().usage, Usage::default());
     assert!(provider.requests().is_empty());
 }
 
@@ -728,7 +743,12 @@ async fn cancel_between_tools_is_cancelled() {
         &on_progress,
     )
     .await;
-    assert!(matches!(result, Err(ExploreError::Cancelled)));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::Cancelled)
+    ));
+    // El uso del turno ya recibido viaja con el error.
+    assert_eq!(result.unwrap_err().usage, TURN_USAGE);
     assert_eq!(*seen.lock().unwrap(), 1);
     assert_eq!(provider.requests().len(), 1);
 }
@@ -738,7 +758,10 @@ async fn provider_tools_unsupported_maps_to_explore_error() {
     let (_tmp, fs) = repo();
     let provider = ScriptedToolProvider::new(vec![Err(AiError::ToolsUnsupported)]);
     let (result, _) = run(&provider, &fs, limits()).await;
-    assert!(matches!(result, Err(ExploreError::ToolsUnsupported)));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::ToolsUnsupported)
+    ));
 }
 
 #[tokio::test]
@@ -749,7 +772,11 @@ async fn provider_error_is_ai() {
         Err(AiError::Timeout),
     ]);
     let (result, _) = run(&provider, &fs, limits()).await;
-    assert!(matches!(result, Err(ExploreError::Ai(AiError::Timeout))));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::Ai(AiError::Timeout))
+    ));
+    assert_eq!(result.unwrap_err().usage, TURN_USAGE);
 }
 
 #[tokio::test]
@@ -860,7 +887,7 @@ async fn tools_and_system_never_change_during_a_capped_run() {
         ..limits()
     };
     let (result, progress) = run(&provider, &fs, limits).await;
-    assert!(matches!(result, Err(ExploreError::NoResult)));
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
     assert_eq!(progress.len(), 2);
     let requests = provider.requests();
     assert_eq!(requests.len(), 3);
@@ -993,5 +1020,8 @@ async fn cancel_interrupts_a_model_turn_in_flight() {
     )
     .await
     .expect("la exploración no atendió la cancelación");
-    assert!(matches!(result, Err(ExploreError::Cancelled)));
+    assert!(matches!(
+        kind_of(&result),
+        Some(ExploreErrorKind::Cancelled)
+    ));
 }

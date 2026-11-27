@@ -5,7 +5,9 @@ use std::path::Path;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{AiContext, ai_context, not_cancelled, readable_repo, require_permission};
+use super::{
+    AiContext, ai_context, not_cancelled, readable_repo, record_lost_usage, require_permission,
+};
 use crate::Result;
 use crate::explore::{ExploreLimits, explore};
 use crate::ops::Operations;
@@ -51,8 +53,8 @@ pub(crate) fn prepare_detection(
 /// (pudo retirarse o borrarse entre la comprobación previa y el registro de
 /// la operación, sin nada que cancelar), explora el repo, y si no se ha
 /// cancelado, guarda en una sola transacción las tecnologías, las lecturas y
-/// el uso. Ante cualquier error o cancelación no guarda nada, así que la
-/// lista anterior queda intacta.
+/// el uso. Ante cualquier error o cancelación solo guarda el uso gastado, así
+/// que la lista anterior queda intacta.
 ///
 /// `RepoFs` es síncrono y se llama dentro de la exploración: esta tarea debe
 /// correr en el runtime multihilo (como las de `App::spawn_operation` en la
@@ -67,10 +69,15 @@ pub(crate) async fn run_detection(
     let repo_id = job.repo_id;
     let repo = readable_repo(store, repo_id)?;
     let fs = RepoFs::new(Path::new(&repo.path), &repo.exclusions)?;
+    let scope = UsageScope {
+        repo_id: Some(repo_id),
+        learning_id: None,
+    };
+    let model = &job.ai.model;
     let outcome = explore(
         job.ai.provider.as_ref(),
         &fs,
-        &job.ai.model,
+        model,
         &job.system,
         &job.task,
         detection_schema(),
@@ -78,17 +85,24 @@ pub(crate) async fn run_detection(
         cancel,
         &|progress| operations.progress(op_id, progress),
     )
-    .await?;
+    .await;
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            operations.add_usage(op_id, err.usage);
+            record_lost_usage(store, DETECT, model, scope, err.usage);
+            return Err(err.into());
+        }
+    };
     operations.add_usage(op_id, outcome.usage);
-    let detected = parse_detection(&outcome.result)?;
-    store.with_tx(|conn| {
-        not_cancelled(cancel)?;
-        TechRepo::merge_detected_in(conn, repo_id, detected)?;
-        RepoRepo::log_reads_in(conn, repo_id, DETECT, &outcome.files_read)?;
-        let scope = UsageScope {
-            repo_id: Some(repo_id),
-            learning_id: None,
-        };
-        record_usage(conn, DETECT, &job.ai.model, scope, outcome.usage)
-    })
+    parse_detection(&outcome.result)
+        .and_then(|detected| {
+            store.with_tx(|conn| {
+                not_cancelled(cancel)?;
+                TechRepo::merge_detected_in(conn, repo_id, detected)?;
+                RepoRepo::log_reads_in(conn, repo_id, DETECT, &outcome.files_read)?;
+                record_usage(conn, DETECT, model, scope, outcome.usage)
+            })
+        })
+        .inspect_err(|_| record_lost_usage(store, DETECT, model, scope, outcome.usage))
 }

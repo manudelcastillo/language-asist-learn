@@ -9,10 +9,10 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{AiContext, ai_context, cancellable, not_cancelled, readable_repo};
+use super::{AiContext, ai_context, cancellable, not_cancelled, readable_repo, record_lost_usage};
 use crate::ai::json::complete_json;
 use crate::ai::{ChatMessage, ChatRequest, Role, Usage};
-use crate::explore::{ExploreError, ExploreLimits, ExploreOutcome, explore};
+use crate::explore::{ExploreError, ExploreErrorKind, ExploreLimits, ExploreOutcome, explore};
 use crate::learnings::{
     LearningDetail, LearningRepo, PlanDraft, SectionDraft, StartLearning, StartedLearning,
     focused_schema, parse_focused, parse_plan, plan_output_schema,
@@ -173,50 +173,71 @@ struct NewPlan<'a> {
     operation: &'a str,
     model: &'a str,
     usage: Usage,
+    /// Uso de una exploración fallida antes de este plan (se registra como
+    /// `explore`); cero si no la hubo.
+    explore_attempt: Usage,
     files_read: &'a [String],
 }
 
 /// Guarda un plan nuevo y todo lo que lo acompaña en una sola transacción,
 /// salvo que se haya cancelado: confirma la tecnología, registra las
-/// lecturas (con `operation`) y el uso. Devuelve el id del plan.
+/// lecturas (con `operation`) y el uso. Devuelve el id del plan. Si no se
+/// guarda, registra aparte solo el uso (sin plan al que asociarlo).
 ///
 /// Si la tecnología ya tiene plan (otra llamada lo guardó mientras esta
 /// esperaba a la IA), no crea otro: descarta el nuevo, registra las lecturas
 /// y el uso en el existente y devuelve su id.
 fn save_new_plan(store: &Store, cancel: Option<&CancellationToken>, plan: NewPlan) -> Result<Uuid> {
-    store.with_tx(|conn| {
-        if let Some(cancel) = cancel {
-            not_cancelled(cancel)?;
-        }
-        let existing = match plan.technology_id {
-            Some(technology_id) => {
-                TechRepo::confirm_in(conn, technology_id)?;
-                LearningRepo::find_by_technology_in(conn, technology_id)?
+    let lost = UsageScope {
+        repo_id: plan.repo_id,
+        learning_id: None,
+    };
+    let lost_usage = [
+        (EXPLORE, plan.explore_attempt),
+        (plan.operation, plan.usage),
+    ];
+    store
+        .with_tx(|conn| {
+            if let Some(cancel) = cancel {
+                not_cancelled(cancel)?;
             }
-            None => None,
-        };
-        let id = match existing {
-            Some(learning) => learning.id,
-            None => LearningRepo::create_in(
-                conn,
-                plan.technology,
-                plan.technology_id,
-                plan.repo_id,
-                plan.lang,
-                plan.notes,
-                plan.draft,
-            )?,
-        };
-        if let Some(repo_id) = plan.repo_id {
-            RepoRepo::log_reads_in(conn, repo_id, plan.operation, plan.files_read)?;
-        }
-        let scope = UsageScope {
-            repo_id: plan.repo_id,
-            learning_id: Some(id),
-        };
-        record_usage(conn, plan.operation, plan.model, scope, plan.usage)?;
-        Ok(id)
-    })
+            let existing = match plan.technology_id {
+                Some(technology_id) => {
+                    TechRepo::confirm_in(conn, technology_id)?;
+                    LearningRepo::find_by_technology_in(conn, technology_id)?
+                }
+                None => None,
+            };
+            let id = match existing {
+                Some(learning) => learning.id,
+                None => LearningRepo::create_in(
+                    conn,
+                    plan.technology,
+                    plan.technology_id,
+                    plan.repo_id,
+                    plan.lang,
+                    plan.notes,
+                    plan.draft,
+                )?,
+            };
+            if let Some(repo_id) = plan.repo_id {
+                RepoRepo::log_reads_in(conn, repo_id, plan.operation, plan.files_read)?;
+            }
+            let scope = UsageScope {
+                repo_id: plan.repo_id,
+                learning_id: Some(id),
+            };
+            if plan.explore_attempt != Usage::default() {
+                record_usage(conn, EXPLORE, plan.model, scope, plan.explore_attempt)?;
+            }
+            record_usage(conn, plan.operation, plan.model, scope, plan.usage)?;
+            Ok(id)
+        })
+        .inspect_err(|_| {
+            for (operation, usage) in lost_usage {
+                record_lost_usage(store, operation, plan.model, lost, usage);
+            }
+        })
 }
 
 /// Crea un plan directo: espera a la IA y lo guarda. Si la IA falla no se
@@ -236,6 +257,7 @@ pub(crate) async fn create_direct_plan(store: &Store, job: DirectPlan) -> Result
             operation: PLAN,
             model: &job.ai.model,
             usage,
+            explore_attempt: Usage::default(),
             files_read: &[],
         },
     )
@@ -272,7 +294,8 @@ async fn explore_focused(
 /// permiso, explora, y si no se ha cancelado guarda en una sola transacción
 /// el plan con sus notas, las lecturas y el uso; después asocia el plan a la
 /// operación. Si el modelo no admite herramientas, cae al plan directo sin
-/// notas. Ante cualquier error o cancelación no guarda nada.
+/// notas (y registra también el uso del intento). Ante cualquier error o
+/// cancelación solo guarda el uso gastado.
 pub(crate) async fn run_focused_plan(
     store: &Store,
     operations: &Operations,
@@ -283,6 +306,10 @@ pub(crate) async fn run_focused_plan(
     let repo = readable_repo(store, job.repo_id)?;
     let fs = RepoFs::new(Path::new(&repo.path), &repo.exclusions)?;
     let lang = job.ai.lang;
+    let lost_scope = UsageScope {
+        repo_id: Some(repo.id),
+        learning_id: None,
+    };
     let outcome = explore_focused(
         &job.ai,
         lang,
@@ -304,34 +331,58 @@ pub(crate) async fn run_focused_plan(
         operation: EXPLORE,
         model: &job.ai.model,
         usage: Usage::default(),
+        explore_attempt: Usage::default(),
         files_read: &[],
     };
     let id = match outcome {
         Ok(outcome) => {
             operations.add_usage(op_id, outcome.usage);
-            let focused = parse_focused(&outcome.result)?;
             let plan = NewPlan {
-                notes: Some(&focused.notes),
-                draft: &focused.sections,
                 usage: outcome.usage,
                 files_read: &outcome.files_read,
                 ..plan
             };
-            save_new_plan(store, Some(cancel), plan)?
+            match parse_focused(&outcome.result) {
+                Ok(focused) => save_new_plan(
+                    store,
+                    Some(cancel),
+                    NewPlan {
+                        notes: Some(&focused.notes),
+                        draft: &focused.sections,
+                        ..plan
+                    },
+                )?,
+                Err(err) => {
+                    record_lost_usage(store, EXPLORE, plan.model, lost_scope, outcome.usage);
+                    return Err(err);
+                }
+            }
         }
-        Err(ExploreError::ToolsUnsupported) => {
-            let (draft, usage) =
-                cancellable(cancel, request_plan(&job.ai, lang, &job.technology, None)).await?;
+        Err(ExploreError {
+            kind: ExploreErrorKind::ToolsUnsupported,
+            usage: attempt,
+        }) => {
+            operations.add_usage(op_id, attempt);
+            let planned =
+                cancellable(cancel, request_plan(&job.ai, lang, &job.technology, None)).await;
+            let (draft, usage) = planned.inspect_err(|_| {
+                record_lost_usage(store, EXPLORE, plan.model, lost_scope, attempt)
+            })?;
             operations.add_usage(op_id, usage);
             let plan = NewPlan {
                 draft: &draft.sections,
                 operation: PLAN,
                 usage,
+                explore_attempt: attempt,
                 ..plan
             };
             save_new_plan(store, Some(cancel), plan)?
         }
-        Err(err) => return Err(err.into()),
+        Err(err) => {
+            operations.add_usage(op_id, err.usage);
+            record_lost_usage(store, EXPLORE, plan.model, lost_scope, err.usage);
+            return Err(err.into());
+        }
     };
     operations.set_learning(op_id, id);
     Ok(())
@@ -382,7 +433,7 @@ pub(crate) fn prepare_reexploration(
 /// La tarea de la reexploración `op_id`: como la exploración enfocada, pero
 /// sustituye las notas y las secciones del plan existente. Lo anterior se
 /// conserva hasta que la nueva exploración se guarda; si falla o se cancela
-/// no cambia nada.
+/// no cambia nada salvo el uso gastado, que se registra.
 pub(crate) async fn run_reexploration(
     store: &Store,
     operations: &Operations,
@@ -392,6 +443,11 @@ pub(crate) async fn run_reexploration(
 ) -> Result<()> {
     let repo = readable_repo(store, job.repo_id)?;
     let fs = RepoFs::new(Path::new(&repo.path), &repo.exclusions)?;
+    let scope = UsageScope {
+        repo_id: Some(repo.id),
+        learning_id: Some(job.learning_id),
+    };
+    let model = &job.ai.model;
     let outcome = explore_focused(
         &job.ai,
         job.lang,
@@ -402,20 +458,27 @@ pub(crate) async fn run_reexploration(
         op_id,
         cancel,
     )
-    .await?;
+    .await;
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            operations.add_usage(op_id, err.usage);
+            record_lost_usage(store, EXPLORE, model, scope, err.usage);
+            return Err(err.into());
+        }
+    };
     operations.add_usage(op_id, outcome.usage);
-    let focused = parse_focused(&outcome.result)?;
-    store.with_tx(|conn| {
-        not_cancelled(cancel)?;
-        LearningRepo::set_repo_notes_in(conn, job.learning_id, &focused.notes)?;
-        LearningRepo::replace_sections_in(conn, job.learning_id, &focused.sections)?;
-        RepoRepo::log_reads_in(conn, repo.id, EXPLORE, &outcome.files_read)?;
-        let scope = UsageScope {
-            repo_id: Some(repo.id),
-            learning_id: Some(job.learning_id),
-        };
-        record_usage(conn, EXPLORE, &job.ai.model, scope, outcome.usage)
-    })
+    parse_focused(&outcome.result)
+        .and_then(|focused| {
+            store.with_tx(|conn| {
+                not_cancelled(cancel)?;
+                LearningRepo::set_repo_notes_in(conn, job.learning_id, &focused.notes)?;
+                LearningRepo::replace_sections_in(conn, job.learning_id, &focused.sections)?;
+                RepoRepo::log_reads_in(conn, repo.id, EXPLORE, &outcome.files_read)?;
+                record_usage(conn, EXPLORE, model, scope, outcome.usage)
+            })
+        })
+        .inspect_err(|_| record_lost_usage(store, EXPLORE, model, scope, outcome.usage))
 }
 
 /// Los planes con una regeneración esperando a la IA. Vive en el estado de

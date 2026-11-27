@@ -373,7 +373,49 @@ async fn detection_tools_unsupported_fails_operation() {
     assert_eq!(h.server.received_requests().await.unwrap().len(), 2);
     assert_eq!(h.technologies(), before);
     let store = h.store();
-    assert_eq!(count(&store, "SELECT COUNT(*) FROM ai_usage"), 0);
+    // El uso de los dos turnos se registra aunque falle.
+    assert_eq!(usage_totals(&store), [("detect".into(), 200, 40, 20)]);
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
+}
+
+/// `(operation, input, cached, output)` de cada fila de uso.
+fn usage_totals(store: &Store) -> Vec<(String, i64, i64, i64)> {
+    store
+        .with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT operation, input_tokens, cached_input_tokens, output_tokens
+                 FROM ai_usage ORDER BY rowid",
+            )?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect()
+        })
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelled_detection_records_usage_so_far() {
+    let mut h = harness().await;
+    let before = seed_proposal(&h);
+    script(
+        &h.server,
+        vec![
+            tool_turn("toolu_1", "list_dir", json!({})),
+            finish_turn(json!([])).set_delay(Duration::from_secs(5)),
+        ],
+    )
+    .await;
+
+    let id = h.app.start_detection(h.repo.id).unwrap();
+    while h.server.received_requests().await.unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.app.cancel_operation(id).unwrap();
+    let (op, _) = h.finished(id).await;
+
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert_eq!(h.technologies(), before);
+    let store = h.store();
+    assert_eq!(usage_totals(&store), [("detect".into(), 100, 20, 10)]);
     assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
 }
 
@@ -393,6 +435,7 @@ async fn detection_without_technologies_list_fails() {
     assert_eq!(op.status, OperationStatus::Failed);
     assert_eq!(op.error.unwrap().kind, "ai.invalidResponse");
     assert_eq!(h.technologies(), before);
+    assert_eq!(usage_totals(&h.store()), [("detect".into(), 100, 20, 10)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

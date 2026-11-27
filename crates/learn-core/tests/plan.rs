@@ -664,13 +664,14 @@ async fn focused_tools_unsupported_falls_back_to_direct_plan() {
     assert_eq!(detail.sections[0].title, "Plan 1");
     let store = h.store();
     assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
+    // También el uso del intento de explorar.
+    let scope = (Some(id.to_string()), Some(h.repo.id.to_string()));
     assert_eq!(
         usage_rows(&store),
-        [(
-            "plan".into(),
-            Some(id.to_string()),
-            Some(h.repo.id.to_string())
-        )]
+        [
+            ("explore".into(), scope.0.clone(), scope.1.clone()),
+            ("plan".into(), scope.0, scope.1),
+        ]
     );
     assert_eq!(h.requests().await.len(), 3);
 }
@@ -854,7 +855,8 @@ async fn reexplore_replaces_notes_and_sections() {
 }
 
 /// Una reexploración fallida y una cancelada no tocan el plan: siguen las
-/// notas y las secciones anteriores (con su contenido) y no se guarda nada.
+/// notas y las secciones anteriores (con su contenido) y solo se guarda el
+/// uso gastado.
 #[tokio::test(flavor = "multi_thread")]
 async fn failed_or_cancelled_reexploration_keeps_notes_and_sections() {
     let mut h = harness().await;
@@ -875,7 +877,11 @@ async fn failed_or_cancelled_reexploration_keeps_notes_and_sections() {
     let op = h.finished(failed).await;
     assert_eq!(op.status, OperationStatus::Failed);
     assert_eq!(op.error.unwrap().kind, "ai.invalidResponse");
-    assert_eq!(h.app.learning(id).unwrap(), before);
+    let after = h.app.learning(id).unwrap();
+    assert_eq!(after.sections, before.sections);
+    // Solo cambia el uso del plan: el turno gastado se registra.
+    assert_eq!(after.usage.input_tokens, before.usage.input_tokens + 100);
+    let before = after;
     assert_eq!(notes(&h.store(), id).as_deref(), Some("notas viejas"));
 
     let cancelled = h.app.reexplore_learning(id).unwrap();
@@ -888,8 +894,48 @@ async fn failed_or_cancelled_reexploration_keeps_notes_and_sections() {
     assert_eq!(h.app.learning(id).unwrap(), before);
     assert_eq!(notes(&h.store(), id).as_deref(), Some("notas viejas"));
 
+    // La fallida gastó un turno: se registra su uso; la cancelada no llegó
+    // a recibir respuesta.
     let store = h.store();
-    assert_eq!(count(&store, "SELECT COUNT(*) FROM ai_usage"), 0);
+    assert_eq!(
+        usage_rows(&store),
+        [(
+            "explore".into(),
+            Some(id.to_string()),
+            Some(h.repo.id.to_string())
+        )]
+    );
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelled_focused_exploration_records_usage_so_far() {
+    let mut h = harness().await;
+    let tech = h.proposed("Tauri");
+    script(
+        &h.server,
+        vec![
+            tool_turn("toolu_1", "list_dir", json!({})),
+            finish_turn("notas", 5).set_delay(Duration::from_secs(5)),
+        ],
+    )
+    .await;
+
+    let started = h.app.start_learning(technology(tech.id)).await.unwrap();
+    let op_id = started.operation_id.unwrap();
+    while h.server.received_requests().await.unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    h.app.cancel_operation(op_id).unwrap();
+    let op = h.finished(op_id).await;
+
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(h.app.learnings().unwrap().is_empty());
+    let store = h.store();
+    assert_eq!(
+        usage_rows(&store),
+        [("explore".into(), None, Some(h.repo.id.to_string()))]
+    );
     assert_eq!(count(&store, "SELECT COUNT(*) FROM file_reads"), 0);
 }
 

@@ -15,14 +15,15 @@ use std::future::Future;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::ai::AiProvider;
 use crate::ai::factory::build_provider;
+use crate::ai::{AiProvider, Usage};
 use crate::ops::{Operation, OperationStatus, Operations};
 use crate::profile::ProfileRepo;
 use crate::repos::{Repo, RepoRepo};
 use crate::secrets::SecretStore;
 use crate::settings::{AppSettings, SettingsRepo, UiLanguage};
 use crate::store::Store;
+use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
@@ -109,6 +110,17 @@ fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
         return Err(Error::Cancelled);
     }
     Ok(())
+}
+
+/// Registra, en una transacción propia, el uso de una operación que falló o
+/// se canceló: la transacción que guardaba su resultado no se confirmó, pero
+/// los tokens se gastaron. Sin tokens no hay fila. Si falla el registro se
+/// ignora: el error que importa es el de la operación.
+fn record_lost_usage(store: &Store, operation: &str, model: &str, scope: UsageScope, usage: Usage) {
+    if usage == Usage::default() {
+        return;
+    }
+    let _ = store.with_tx(|conn| record_usage(conn, operation, model, scope, usage));
 }
 
 /// Espera a `fut` salvo que se cancele antes. Si ambas cosas están listas a

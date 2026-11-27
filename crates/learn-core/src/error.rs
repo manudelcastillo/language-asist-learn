@@ -1,5 +1,5 @@
 use crate::ai::AiError;
-use crate::explore::ExploreError;
+use crate::explore::{ExploreError, ExploreErrorKind};
 use crate::settings::ProviderKind;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
@@ -48,13 +48,13 @@ impl From<std::io::Error> for Error {
 
 impl From<ExploreError> for Error {
     fn from(e: ExploreError) -> Self {
-        match e {
-            ExploreError::Cancelled => Error::Cancelled,
-            ExploreError::ToolsUnsupported => Error::Ai(AiError::ToolsUnsupported),
-            ExploreError::NoResult => Error::Ai(AiError::InvalidResponse(
+        match e.kind {
+            ExploreErrorKind::Cancelled => Error::Cancelled,
+            ExploreErrorKind::ToolsUnsupported => Error::Ai(AiError::ToolsUnsupported),
+            ExploreErrorKind::NoResult => Error::Ai(AiError::InvalidResponse(
                 "la exploración terminó sin resultado".into(),
             )),
-            ExploreError::Ai(e) => Error::Ai(e),
+            ExploreErrorKind::Ai(e) => Error::Ai(e),
         }
     }
 }
@@ -154,22 +154,26 @@ mod tests {
 
     #[test]
     fn explore_errors_map_to_errors() {
+        let err = |kind| ExploreError {
+            kind,
+            usage: crate::ai::Usage::default(),
+        };
         assert!(matches!(
-            Error::from(ExploreError::Cancelled),
+            Error::from(err(ExploreErrorKind::Cancelled)),
             Error::Cancelled
         ));
         assert!(matches!(
-            Error::from(ExploreError::ToolsUnsupported),
+            Error::from(err(ExploreErrorKind::ToolsUnsupported)),
             Error::Ai(AiError::ToolsUnsupported)
         ));
-        match Error::from(ExploreError::NoResult) {
+        match Error::from(err(ExploreErrorKind::NoResult)) {
             Error::Ai(AiError::InvalidResponse(msg)) => {
                 assert_eq!(msg, "la exploración terminó sin resultado")
             }
             other => panic!("inesperado: {other:?}"),
         }
         assert!(matches!(
-            Error::from(ExploreError::Ai(AiError::Timeout)),
+            Error::from(err(ExploreErrorKind::Ai(AiError::Timeout))),
             Error::Ai(AiError::Timeout)
         ));
     }
