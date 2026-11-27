@@ -284,6 +284,7 @@
       "regenerated": "Plan regenerated",
       "reexplore": "Explore again",
       "reexploreConfirm": "The AI will explore the repo again and replace the plan's sections, with their content.",
+      "notExplored": "This plan was created without exploring the repository: there was no read permission at the time, or the model does not support tools.",
       "reexploreNoPermission": "Exploring again needs read permission for the repo.",
       "repoLink": "Go to the repo",
       "repoUnavailable": "The plan's repo could not be loaded.",

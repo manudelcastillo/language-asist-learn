@@ -35,6 +35,8 @@ const INVALID_FINISH: &str =
     "invalid arguments: the input of `finish` must be a JSON object matching its schema";
 
 const LIMIT_REACHED_RESULT: &str = "limit reached; call `finish` now";
+const TOOLS_NUDGE: &str = "You have not used any tool yet: use the tools to explore the \
+     repository, then call `finish` with your final answer.";
 const NUDGE: &str = "You did not call `finish`. Call `finish` now with your final answer.";
 const LIMIT_REACHED: &str = "The exploration limit has been reached. Do not request more \
      files: call `finish` now with your final answer based on what you have seen.";
@@ -195,6 +197,7 @@ pub async fn explore(
     let mut state = State::default();
     let mut usage = Usage::default();
     let mut nudged = false;
+    let mut tools_nudged = false;
     let mut capped = false;
 
     loop {
@@ -233,11 +236,19 @@ pub async fn explore(
             if let Some(result) = json_object(&text) {
                 return Ok(state.outcome(result, usage));
             }
+            // Sin ninguna herramienta usada aún: se le recuerda una vez que
+            // las use; si vuelve a contestar solo con texto, el modelo no
+            // sabe usarlas.
+            if state.steps == 0 && !capped {
+                if tools_nudged {
+                    return Err(ExploreError::ToolsUnsupported);
+                }
+                tools_nudged = true;
+                messages.push(AgentMessage::User(TOOLS_NUDGE.to_owned()));
+                continue;
+            }
             if capped || nudged {
                 return Err(ExploreError::NoResult);
-            }
-            if state.steps == 0 {
-                return Err(ExploreError::ToolsUnsupported);
             }
             nudged = true;
             // Si ya se alcanzó un tope, el aviso de tope sirve de recordatorio.

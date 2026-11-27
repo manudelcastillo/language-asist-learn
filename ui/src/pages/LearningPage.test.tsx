@@ -300,6 +300,34 @@ describe('LearningPage', () => {
     expect(button('Volver a explorar').disabled).toBe(true)
   })
 
+  test('un plan de repo sin notas avisa de que no se exploró, con "Volver a explorar" si hay permiso', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+    const learning = client.seedLearning({ repoId: repo.id, sections: WRITTEN })
+    await renderPage(client, `/learnings/${learning.id}`)
+    const note = await screen.findByText(/se creó sin explorar el repo/)
+    expect(note.textContent).toContain('no admite herramientas')
+    const actions = screen.getByRole('region', { name: 'Acciones del plan' })
+    await vi.waitFor(() =>
+      expect(within(actions).getByRole('button', { name: 'Volver a explorar' })).toHaveProperty('disabled', false),
+    )
+  })
+
+  test('el aviso de plan sin explorar no sale con notas del repo ni sin repo', async () => {
+    const client = new FakeClient()
+    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+    const explored = client.seedLearning({ repoId: repo.id, hasRepoNotes: true, sections: WRITTEN })
+    await renderPage(client, `/learnings/${explored.id}`)
+    await vi.waitFor(() => expect(button('Volver a explorar').disabled).toBe(false))
+    expect(screen.queryByText(/se creó sin explorar el repo/)).toBeNull()
+  })
+
+  test('el aviso de plan sin explorar no sale en un plan sin repo', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(screen.queryByText(/se creó sin explorar el repo/)).toBeNull()
+  })
+
   test('volver a explorar muestra el progreso, bloquea la generación y al terminar recarga', async () => {
     const client = new FakeClient()
     const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })

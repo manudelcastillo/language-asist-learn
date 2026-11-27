@@ -643,6 +643,11 @@ async fn focused_tools_unsupported_falls_back_to_direct_plan() {
                 "stop_reason": "end_turn",
                 "usage": usage(),
             })),
+            ResponseTemplate::new(200).set_body_json(json!({
+                "content": [{"type": "text", "text": "Sigo sin poder."}],
+                "stop_reason": "end_turn",
+                "usage": usage(),
+            })),
             plan_turn(5),
         ],
     )
@@ -667,7 +672,7 @@ async fn focused_tools_unsupported_falls_back_to_direct_plan() {
             Some(h.repo.id.to_string())
         )]
     );
-    assert_eq!(h.requests().await.len(), 2);
+    assert_eq!(h.requests().await.len(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]

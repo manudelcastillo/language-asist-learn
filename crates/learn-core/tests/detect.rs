@@ -352,10 +352,16 @@ async fn detection_tools_unsupported_fails_operation() {
     let before = seed_proposal(&h);
     script(
         &h.server,
-        vec![anthropic_turn(
-            json!([{"type": "text", "text": "No puedo usar herramientas."}]),
-            "end_turn",
-        )],
+        vec![
+            anthropic_turn(
+                json!([{"type": "text", "text": "No puedo usar herramientas."}]),
+                "end_turn",
+            ),
+            anthropic_turn(
+                json!([{"type": "text", "text": "Sigo sin poder."}]),
+                "end_turn",
+            ),
+        ],
     )
     .await;
 
@@ -364,6 +370,7 @@ async fn detection_tools_unsupported_fails_operation() {
 
     assert_eq!(op.status, OperationStatus::Failed);
     assert_eq!(op.error.unwrap().kind, "ai.toolsUnsupported");
+    assert_eq!(h.server.received_requests().await.unwrap().len(), 2);
     assert_eq!(h.technologies(), before);
     let store = h.store();
     assert_eq!(count(&store, "SELECT COUNT(*) FROM ai_usage"), 0);

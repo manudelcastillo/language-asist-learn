@@ -23,7 +23,8 @@ type RepoState = { repoId: string; repo: Repo | null }
 
 /**
  * Acciones sobre el plan entero: regenerarlo (espera a la IA), volver a
- * explorar su repo (solo si tiene; exige permiso) y borrarlo.
+ * explorar su repo (solo si tiene; exige permiso) y borrarlo. Si el plan es
+ * de un repo pero no tiene notas, avisa de que se creó sin explorarlo.
  */
 export default function PlanActions({
   learning,
@@ -102,6 +103,11 @@ export default function PlanActions({
   return (
     <section className="panel plan-actions" aria-label={t('learning.plan.actions')}>
       {error !== null && <ErrorMessage error={error} />}
+      {repoId !== null && !learning.hasRepoNotes && (
+        <p role="note" className="hint">
+          {t('learning.plan.notExplored')}
+        </p>
+      )}
       <div className="actions">
         <ConfirmButton
           label={t('learning.plan.regenerate')}

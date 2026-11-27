@@ -295,11 +295,39 @@ async fn text_and_calls_in_one_turn_runs_the_calls() {
 // ---- Review Focus 3 ----
 
 #[tokio::test]
-async fn text_only_first_turn_is_tools_unsupported() {
+async fn text_only_first_turn_is_nudged_to_use_tools() {
     let (_tmp, fs) = repo();
-    let provider = ScriptedToolProvider::new(vec![text("No puedo usar herramientas.")]);
+    let provider = ScriptedToolProvider::new(vec![
+        text("Primero miraré el repo."),
+        call("a", "list_dir", json!({})),
+        finish("b"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
+    assert_eq!(progress.len(), 1);
+    let requests = provider.requests();
+    let second = &requests[1];
+    assert_eq!(second.messages.len(), 3);
+    assert!(matches!(second.messages[1], AgentMessage::Assistant { .. }));
+    match &second.messages[2] {
+        AgentMessage::User(nudge) => {
+            assert!(nudge.contains("use the tools"), "{nudge}");
+            assert!(nudge.contains("`finish`"), "{nudge}");
+        }
+        other => panic!("inesperado: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn two_text_only_turns_at_start_are_tools_unsupported() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        text("No puedo usar herramientas."),
+        text("De verdad que no."),
+    ]);
     let (result, _) = run(&provider, &fs, limits()).await;
     assert!(matches!(result, Err(ExploreError::ToolsUnsupported)));
+    assert_eq!(provider.requests().len(), 2);
 }
 
 #[tokio::test]
