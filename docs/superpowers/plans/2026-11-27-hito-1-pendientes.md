@@ -23,4 +23,4 @@ Detalles que las revisiones dejaron fuera por no bloquear. Ninguno afecta al uso
 - `COMMANDS` no detecta un desajuste con `generate_handler!`.
 - `DEFAULT_MODEL` duplicado entre la UI y el núcleo; helpers de test dentro de `fakeClient.ts`.
 - Node 22.19 obliga a fijar jsdom ^29 y react-router ^7; con Node ≥ 22.22 se pueden subir.
-- Aviso de oxlint en `ui/src/pages/Home.tsx:20`.
+- (Resuelto en el hito 2) Aviso de oxlint en `Home.tsx`.

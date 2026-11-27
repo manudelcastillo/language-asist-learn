@@ -52,7 +52,13 @@ export default function Home() {
   const provider = settings.ai.provider
   const [lists, setLists] = useState<Lists | null>(null)
   const [listsError, setListsError] = useState<unknown>(null)
-  const [check, setCheck] = useState<KeyCheck>({ status: 'pending' })
+  const [keyCheck, setKeyCheck] = useState<{ provider: string; check: KeyCheck } | null>(null)
+  const check: KeyCheck =
+    provider === 'ollama'
+      ? { status: 'ok' }
+      : keyCheck?.provider === provider
+        ? keyCheck.check
+        : { status: 'pending' }
 
   useEffect(() => {
     let cancelled = false
@@ -70,18 +76,14 @@ export default function Home() {
   }, [api])
 
   useEffect(() => {
-    if (provider === 'ollama') {
-      setCheck({ status: 'ok' })
-      return
-    }
+    if (provider === 'ollama') return
     let cancelled = false
-    setCheck({ status: 'pending' })
     api.hasApiKey(provider).then(
       (has) => {
-        if (!cancelled) setCheck({ status: has ? 'ok' : 'missing' })
+        if (!cancelled) setKeyCheck({ provider, check: { status: has ? 'ok' : 'missing' } })
       },
       (error: unknown) => {
-        if (!cancelled) setCheck({ status: 'error', error })
+        if (!cancelled) setKeyCheck({ provider, check: { status: 'error', error } })
       },
     )
     return () => {
