@@ -343,8 +343,8 @@
       "exerciseBusy": "Hay un ejercicio en marcha: espera a que termine para regenerar el plan o volver a explorar."
     },
     "exercises": {
-      "orphaned_one": "{{count}} ejercicio se quedará sin sección (sus archivos se conservan).",
-      "orphaned_other": "{{count}} ejercicios se quedarán sin sección (sus archivos se conservan)."
+      "willLoseSection_one": "{{count}} ejercicio se quedará sin sección (sus archivos se conservan).",
+      "willLoseSection_other": "{{count}} ejercicios se quedarán sin sección (sus archivos se conservan)."
     }
   },
   "confirm": {

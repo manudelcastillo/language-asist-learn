@@ -1,6 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { AppSettings, UiLanguage } from '../api/types'
@@ -19,12 +18,6 @@ const EXERCISES_SECTION = 'settings-exercises'
 export default function Settings() {
   const { t, i18n } = useTranslation()
   const { profile } = useAppState()
-  const { hash } = useLocation()
-
-  // Con `#settings-exercises` en la URL, la sección se muestra al entrar.
-  useEffect(() => {
-    if (hash === `#${EXERCISES_SECTION}`) document.getElementById(EXERCISES_SECTION)?.scrollIntoView()
-  }, [hash])
 
   return (
     <section>

@@ -571,6 +571,53 @@ describe('LearningPage', () => {
       expect(screen.getByRole('group', { name: 'Regenerar plan' }).textContent).not.toContain('sin sección')
     })
 
+    test('"Volver a explorar" también dice cuántos ejercicios quedarán sin sección', async () => {
+      const client = new FakeClient()
+      const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+      const learning = client.seedLearning({ repoId: repo.id, sections: WRITTEN })
+      client.seedExercise({ learningId: learning.id })
+      await renderPage(client, `/learnings/${learning.id}`)
+      await vi.waitFor(() => expect(button('Volver a explorar').disabled).toBe(false))
+      user.click(button('Volver a explorar'))
+      expect(screen.getByRole('group', { name: 'Volver a explorar' }).textContent).toContain(
+        '1 ejercicio se quedará sin sección',
+      )
+    })
+
+    test('mientras un ejercicio trabaja, también "Volver a explorar" está deshabilitado', async () => {
+      const client = new FakeClient()
+      const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: GRANTED })
+      const learning = client.seedLearning({ repoId: repo.id, sections: WRITTEN })
+      const exercise = client.seedExercise({ learningId: learning.id, status: 'outlined' })
+      await renderPage(client, `/learnings/${learning.id}`)
+      await vi.waitFor(() => expect(button('Volver a explorar').disabled).toBe(false))
+      await act(async () => {
+        await client.startExercise(exercise.id)
+      })
+      expect(button('Volver a explorar').disabled).toBe(true)
+      expect(button('Regenerar plan').disabled).toBe(true)
+    })
+
+    test('cambiar de sección y volver mientras se proponen ejercicios no permite una segunda petición', async () => {
+      const { client, learning } = setup()
+      let release: () => void = () => {}
+      const propose = vi.spyOn(client, 'proposeExercises').mockImplementation(
+        () => new Promise((resolve) => (release = () => resolve([]))),
+      )
+      await renderPage(client, `/learnings/${learning.id}`)
+      user.click(button('Practicar'))
+      expect(button(/Preparando ejercicios/).disabled).toBe(true)
+
+      user.click(within(nav()).getByRole('button', { name: /Préstamos/ }))
+      expect(button('Practicar').disabled).toBe(false)
+      user.click(within(nav()).getByRole('button', { name: /Ownership/ }))
+      expect(button(/Preparando ejercicios/).disabled).toBe(true)
+      expect(propose).toHaveBeenCalledTimes(1)
+
+      await act(async () => release())
+      await vi.waitFor(() => expect(button('Practicar').disabled).toBe(false))
+    })
+
     test('mientras un ejercicio se prepara, regenerar el plan está deshabilitado y se explica', async () => {
       const { client, learning } = setup()
       const exercise = client.seedExercise({ learningId: learning.id, status: 'outlined' })

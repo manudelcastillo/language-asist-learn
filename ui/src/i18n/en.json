@@ -343,8 +343,8 @@
       "exerciseBusy": "An exercise is running: wait for it to finish before regenerating the plan or exploring again."
     },
     "exercises": {
-      "orphaned_one": "{{count}} exercise will be left without a section (its files are kept).",
-      "orphaned_other": "{{count}} exercises will be left without a section (their files are kept)."
+      "willLoseSection_one": "{{count}} exercise will be left without a section (its files are kept).",
+      "willLoseSection_other": "{{count}} exercises will be left without a section (their files are kept)."
     }
   },
   "confirm": {

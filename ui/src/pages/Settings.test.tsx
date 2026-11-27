@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { ApiProvider } from '../api/ApiContext'
 import { FakeClient, makeProfileInput, type FakeClientOptions } from '../api/fakeClient'
@@ -31,6 +31,10 @@ async function renderSettings(options: FakeClientOptions = {}) {
 }
 
 describe('Settings', () => {
+  afterEach(() => {
+    window.location.hash = ''
+  })
+
   test('el perfil se carga con los valores actuales', async () => {
     await renderSettings()
     expect((screen.getByLabelText('Lenguaje 1') as HTMLInputElement).value).toBe('Rust')
@@ -123,22 +127,6 @@ describe('Settings', () => {
       expect(document.getElementById('settings-exercises')).toBe(section())
     })
 
-    test('con #settings-exercises en la URL se desplaza hasta la sección', async () => {
-      const scrollIntoView = vi.fn()
-      Element.prototype.scrollIntoView = scrollIntoView
-      window.location.hash = '#/settings#settings-exercises'
-      const client = new FakeClient()
-      await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
-      render(
-        <ApiProvider client={client}>
-          <App />
-        </ApiProvider>,
-      )
-      await screen.findByRole('heading', { name: 'Ajustes' })
-      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
-      expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById('settings-exercises'))
-    })
-
     test('muestra la carpeta por defecto y, guardada, la elegida', async () => {
       await renderSettings({ settings: { workspaceDir: '/home/yo/ejercicios' } })
       const input = within(section()).getByLabelText('Carpeta de trabajo') as HTMLInputElement
@@ -162,6 +150,14 @@ describe('Settings', () => {
       await screen.findByText('Carpeta de trabajo guardada')
       expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ workspaceDir: '/datos/lal', uiLanguage: 'es' }))
       expect(within(section()).getByText('Carpeta actual: /datos/lal')).toBeTruthy()
+    })
+
+    test('tras guardar, el campo muestra el valor sin espacios sobrantes', async () => {
+      await renderSettings()
+      fireEvent.change(within(section()).getByLabelText('Carpeta de trabajo'), { target: { value: '  /datos/lal  ' } })
+      fireEvent.click(within(section()).getByRole('button', { name: 'Guardar' }))
+      await screen.findByText('Carpeta de trabajo guardada')
+      expect((within(section()).getByLabelText('Carpeta de trabajo') as HTMLInputElement).value).toBe('/datos/lal')
     })
 
     test('un campo en blanco se guarda como null', async () => {

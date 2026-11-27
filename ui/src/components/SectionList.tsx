@@ -5,7 +5,7 @@ import { useApi } from '../api/ApiContext'
 import type { Direction, Exercise, LearningDetail, Section } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
-import { withOrphaned } from './orphaned'
+import { withLosingSection } from './losingSection'
 import SectionMenu from './SectionMenu'
 
 interface Props {
@@ -127,7 +127,7 @@ export default function SectionList({
                     </button>
                     <ConfirmButton
                       label={t('learning.sections.remove')}
-                      message={withOrphaned(
+                      message={withLosingSection(
                         t('learning.sections.removeConfirm', { title: section.title }),
                         sectionExercises.length,
                         t,

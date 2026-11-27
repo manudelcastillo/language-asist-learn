@@ -57,6 +57,7 @@ function WorkspaceForm() {
       const trimmed = value.trim()
       const next = { ...settings, workspaceDir: trimmed === '' ? null : trimmed }
       await api.saveSettings(next)
+      setValue(trimmed)
       setSettings(next)
       toast.success(t('settings.saved.exercises'))
     } catch (e) {

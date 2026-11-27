@@ -6,7 +6,7 @@ import { useApi } from '../api/ApiContext'
 import type { LearningDetail, OperationKind, Repo } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
-import { withOrphaned } from './orphaned'
+import { withLosingSection } from './losingSection'
 import { useOperations } from '../operations'
 
 interface Props {
@@ -74,7 +74,7 @@ export default function PlanActions({
       op.exerciseId !== null &&
       EXERCISE_KINDS.includes(op.kind),
   )
-  const orphaned = learning.exercises.filter((e) => e.sectionId !== null).length
+  const exercisesLosingSection = learning.exercises.filter((e) => e.sectionId !== null).length
 
   async function regenerate() {
     onRegeneratingChange(true)
@@ -125,14 +125,14 @@ export default function PlanActions({
       <div className="actions">
         <ConfirmButton
           label={t('learning.plan.regenerate')}
-          message={withOrphaned(t('learning.plan.regenerateConfirm'), orphaned, t)}
+          message={withLosingSection(t('learning.plan.regenerateConfirm'), exercisesLosingSection, t)}
           disabled={busy || exploring || exerciseRunning}
           onConfirm={() => void regenerate()}
         />
         {repoId !== null && (
           <ConfirmButton
             label={t('learning.plan.reexplore')}
-            message={withOrphaned(t('learning.plan.reexploreConfirm'), orphaned, t)}
+            message={withLosingSection(t('learning.plan.reexploreConfirm'), exercisesLosingSection, t)}
             disabled={busy || exploring || exerciseRunning || starting || !granted}
             onConfirm={() => void reexplore()}
           />

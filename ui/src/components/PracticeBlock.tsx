@@ -15,6 +15,9 @@ interface Props {
   locked: boolean
   /** Se están (re)generando el contenido de la sección: no se ofrece nada. */
   generating?: boolean
+  /** Hay una propuesta en curso para esta sección (la lleva la página: sobrevive al cambiar de sección). */
+  proposing: boolean
+  onProposingChange(active: boolean): void
   /** Se han propuesto ejercicios: hay que volver a leer el plan. */
   onChange(): void
 }
@@ -24,17 +27,24 @@ interface Props {
  * página) y "Practicar" / "Otros ejercicios", que esperan a la IA. Preparar
  * un ejercicio (con Docker) se hace en su página, no aquí.
  */
-export default function PracticeBlock({ section, exercises, locked, generating = false, onChange }: Props) {
+export default function PracticeBlock({
+  section,
+  exercises,
+  locked,
+  generating = false,
+  proposing,
+  onProposingChange,
+  onChange,
+}: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const titleId = useId()
-  const [proposing, setProposing] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
   if (section.content === null || generating) return null
 
   async function propose() {
-    setProposing(true)
+    onProposingChange(true)
     setError(null)
     try {
       await api.proposeExercises(section.id)
@@ -43,7 +53,7 @@ export default function PracticeBlock({ section, exercises, locked, generating =
     } catch (e) {
       setError(e)
     } finally {
-      setProposing(false)
+      onProposingChange(false)
     }
   }
 

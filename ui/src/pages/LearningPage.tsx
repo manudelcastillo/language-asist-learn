@@ -87,6 +87,8 @@ function LoadedLearning({
   const [searchParams, setSearchParams] = useSearchParams()
   const [regenerating, setRegenerating] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // Secciones con una propuesta de ejercicios en curso: sigue contando al cambiar de sección.
+  const [proposing, setProposing] = useState<ReadonlySet<string>>(new Set())
   const { id, sections } = detail
 
   const requested = searchParams.get('s')
@@ -217,6 +219,15 @@ function LoadedLearning({
               exercises={detail.exercises.filter((e) => e.sectionId === selected.id)}
               locked={planLocked}
               generating={generation.operation?.status === 'running' || generation.starting}
+              proposing={proposing.has(selected.id)}
+              onProposingChange={(active) =>
+                setProposing((current) => {
+                  const next = new Set(current)
+                  if (active) next.add(selected.id)
+                  else next.delete(selected.id)
+                  return next
+                })
+              }
               onChange={() => reload()}
             />
           )}

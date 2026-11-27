@@ -8,13 +8,22 @@ import ScrollToTop from './ScrollToTop'
 export default function Layout() {
   const { t } = useTranslation()
   const { profile } = useAppState()
-  const { pathname } = useLocation()
+  const { pathname, hash, key } = useLocation()
 
-  // Cada página empieza arriba: la zona desplazable es la misma para todas.
+  // Cada página empieza arriba, salvo que la URL apunte a un elemento (por
+  // ejemplo `/settings#settings-exercises`): entonces se muestra ese. Un
+  // `key` nuevo con el mismo destino (pulsar de nuevo el enlace) también cuenta.
   const scrollRef = useRef<HTMLDivElement>(null)
+  const lastPathname = useRef<string | null>(null)
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-  }, [pathname])
+    const root = scrollRef.current
+    if (!root) return
+    const changedPage = lastPathname.current !== pathname
+    lastPathname.current = pathname
+    const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null
+    if (target && root.contains(target)) target.scrollIntoView({ block: 'start' })
+    else if (changedPage) root.scrollTop = 0
+  }, [pathname, hash, key])
 
   // La página del plan (y la de un ejercicio) lleva índice y contenido en dos columnas: necesita más ancho.
   const wide = pathname.startsWith('/learnings/') || pathname.startsWith('/exercises/')

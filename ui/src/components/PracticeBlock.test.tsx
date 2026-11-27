@@ -22,12 +22,15 @@ function Host({
   locked?: boolean
 }) {
   const [exercises, setExercises] = useState(initial)
+  const [proposing, setProposing] = useState(false)
   return (
     <MemoryRouter>
       <PracticeBlock
         section={section}
         exercises={exercises}
         locked={locked}
+        proposing={proposing}
+        onProposingChange={setProposing}
         onChange={() => {
           void client.getLearning(section.learningId).then((d) => setExercises(d.exercises))
         }}
@@ -54,6 +57,8 @@ describe('PracticeBlock', () => {
           section={{ ...section, content: null }}
           exercises={[]}
           locked={false}
+          proposing={false}
+          onProposingChange={() => {}}
           onChange={() => {}}
         />
       </MemoryRouter>,
