@@ -1,7 +1,7 @@
 # Hito 3 (Practicar): diseño
 
 Fecha: 2026-11-27
-Estado: borrador pendiente de aprobación
+Estado: aprobado
 Amplía: `2026-11-26-language-asist-learn-design.md` (secciones 5.5 y 5.6) y `2026-11-27-hito-2-aprender-design.md`. Donde difieran, manda este documento.
 
 ## 1. Intención
