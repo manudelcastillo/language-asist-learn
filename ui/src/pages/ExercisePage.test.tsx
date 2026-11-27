@@ -511,6 +511,21 @@ describe('ExercisePage: practicar', () => {
     expect((await client.readExerciseFile(exercise.id, backup.path)).text).toBe('lo mío')
   })
 
+  test('si la carpeta ya no está, lo dice con su ruta y "Restablecer archivos" la vuelve a crear', async () => {
+    const { client, exercise } = setup()
+    client.removeWorkspace(exercise.id)
+    await renderPage(client, exercise.id)
+    const notice = await screen.findByRole('alert', { name: 'Carpeta del ejercicio no encontrada' })
+    expect(notice.textContent).toContain(exercise.workspacePath!)
+    const reset = vi.spyOn(client, 'resetExercise')
+    await act(async () => user.click(within(notice).getByRole('button', { name: 'Restablecer archivos' })))
+    expect(reset).toHaveBeenCalledWith(exercise.id)
+    expect(await screen.findByText(/no había nada que copiar/)).toBeTruthy()
+    expect(screen.queryByRole('alert', { name: 'Carpeta del ejercicio no encontrada' })).toBeNull()
+    const nav = screen.getByRole('navigation', { name: 'Archivos' })
+    expect(await within(nav).findByRole('button', { name: 'main.py' })).toBeTruthy()
+  })
+
   test('"Restablecer archivos" está deshabilitado mientras se comprueba', async () => {
     await ready()
     await act(async () => user.click(button('Comprobar')))

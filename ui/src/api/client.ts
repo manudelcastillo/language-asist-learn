@@ -154,7 +154,11 @@ export interface ApiClient {
    * Mueve lo del usuario a `_copia-<fecha>/`, vuelve a poner el código de
    * partida y devuelve el nombre de la copia.
    */
-  resetExercise(exerciseId: string): Promise<string>
+  /**
+   * "Restablecer archivos": devuelve el nombre de la copia, o `null` si la
+   * carpeta ya no estaba y se ha vuelto a crear con el código de partida.
+   */
+  resetExercise(exerciseId: string): Promise<string | null>
   /** Cancela sus operaciones y lo borra; la carpeta de trabajo no se toca. */
   deleteExercise(exerciseId: string): Promise<void>
   /** Sin Docker, `{count: 0, bytes: 0}`. */

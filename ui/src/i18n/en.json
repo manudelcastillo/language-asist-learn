@@ -543,7 +543,12 @@
       "openFolder": "Open folder",
       "delete": "Delete exercise",
       "deleteConfirm": "The exercise is deleted from the app. Its files folder is kept at {{path}}.",
-      "deleted": "Exercise deleted"
+      "deleted": "Exercise deleted",
+      "resetRecreated": "The exercise folder was missing: it has been created again with the starter code (there was nothing to back up)."
+    },
+    "missingFolder": {
+      "title": "Exercise folder not found",
+      "message": "It is not at {{path}}: you may have moved or deleted it. “Reset files” creates it there again with the starter code."
     }
   }
 }

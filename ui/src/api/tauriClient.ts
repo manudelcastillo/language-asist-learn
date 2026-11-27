@@ -243,7 +243,7 @@ export class TauriClient implements ApiClient {
     return call('reveal_solution', { exerciseId })
   }
 
-  resetExercise(exerciseId: string): Promise<string> {
+  resetExercise(exerciseId: string): Promise<string | null> {
     return call('reset_exercise', { exerciseId })
   }
 

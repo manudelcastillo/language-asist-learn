@@ -1048,6 +1048,25 @@ impl ExerciseFiles {
         Ok(backup_name)
     }
 
+    /// Vuelve a poner el código de partida y el `README.md` en una carpeta
+    /// de trabajo vacía (la recreada cuando el usuario la movió o la
+    /// borró): no hay nada que copiar antes. Con contenido es un error.
+    pub fn restore_into_empty(&self) -> Result<()> {
+        let statement = fs::read(self.internal.join(STATEMENT_FILE))?;
+        let starter = self.internal_files(STARTER_DIR)?;
+        validate_layout(starter.keys().map(String::as_str))?;
+        if fs::read_dir(&self.workspace)?.next().is_some() {
+            return Err(Error::InvalidInput(format!(
+                "la carpeta del ejercicio no está vacía: {}",
+                self.workspace.display()
+            )));
+        }
+        for (path, bytes) in &starter {
+            write_spec(&self.workspace, path, bytes)?;
+        }
+        write_spec(&self.workspace, README, &statement)
+    }
+
     /// Crea `_copia-<fecha y hora UTC>` (o `-2`, `-3`… si ya existe) y
     /// devuelve su nombre. Es UTC a propósito: `time` no da la hora local en
     /// un proceso con varios hilos, como la app.

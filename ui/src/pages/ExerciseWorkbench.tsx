@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
+import { AppError } from '../api/client'
 import type { ExerciseDetail, Operation } from '../api/types'
 import EditorTabs from '../components/EditorTabs'
+import ErrorMessage from '../components/ErrorMessage'
 import ExerciseMenu from '../components/ExerciseMenu'
 import ExercisePanel from '../components/ExercisePanel'
 import FileEditor from '../components/FileEditor'
@@ -45,6 +49,7 @@ export default function ExerciseWorkbench(props: Props) {
 const isRunning = (op: Operation | undefined) => op?.status === 'running'
 
 function Workbench({ exercise, onReload, exitPath, header }: Props) {
+  const { t } = useTranslation()
   const api = useApi()
   const navigate = useNavigate()
   const files = useExerciseFiles(exercise.id)
@@ -79,6 +84,18 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
   const practiceRunning = [runOperation, checkOperation, rebuild.operation].some(isRunning)
   const hintRunning = isRunning(hintOperation)
 
+  /** "Restablecer archivos" (ya confirmado y con lo pendiente guardado si hacía falta). */
+  const resetFiles = useCallback(async () => {
+    const folder = await api.resetExercise(exercise.id)
+    toast.success(
+      folder === null ? t('exercise.menu.resetRecreated') : t('exercise.menu.resetDone', { folder }),
+    )
+    await restart()
+  }, [api, exercise.id, restart, t])
+  // Si el usuario movió o borró la carpeta, el árbol da `notFound`: se ofrece recrearla.
+  const folderMissing = files.treeError !== null && AppError.from(files.treeError).kind === 'notFound'
+  const [missingError, setMissingError] = useState<unknown>(null)
+
   // Borrado: sin el aviso de salida (el ejercicio ya no existe) y fuera.
   const [deleted, setDeleted] = useState(false)
   useEffect(() => {
@@ -96,7 +113,7 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
         void refresh()
         reload()
       }}
-      onReset={() => void restart()}
+      resetFiles={resetFiles}
       onDeleted={() => setDeleted(true)}
     />
   )
@@ -107,7 +124,23 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
       <div className="exercise-workbench">
         <FileTree
           nodes={files.tree}
-          error={files.treeError}
+          error={folderMissing ? null : files.treeError}
+          banner={
+            folderMissing && (
+              <MissingFolder
+                path={exercise.workspacePath ?? ''}
+                error={missingError}
+                onReset={async () => {
+                  setMissingError(null)
+                  try {
+                    await resetFiles()
+                  } catch (e) {
+                    setMissingError(e)
+                  }
+                }}
+              />
+            )
+          }
           activePath={files.activePath}
           onOpen={files.open}
           onRefresh={() => void files.refresh()}
@@ -178,5 +211,39 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
         />
       </div>
     </>
+  )
+}
+
+/** La carpeta del ejercicio ya no está donde se creó: su ruta y cómo recrearla. */
+function MissingFolder({
+  path,
+  error,
+  onReset,
+}: {
+  path: string
+  error: unknown
+  onReset(): Promise<void>
+}) {
+  const { t } = useTranslation()
+  const titleId = useId()
+  const [working, setWorking] = useState(false)
+  return (
+    <div role="alert" aria-labelledby={titleId} className="missing-folder">
+      <p id={titleId} className="missing-folder__title">
+        {t('exercise.missingFolder.title')}
+      </p>
+      <p className="hint">{t('exercise.missingFolder.message', { path })}</p>
+      <button
+        type="button"
+        disabled={working}
+        onClick={() => {
+          setWorking(true)
+          void onReset().finally(() => setWorking(false))
+        }}
+      >
+        {t('exercise.menu.reset')}
+      </button>
+      {error !== null && <ErrorMessage error={error} />}
+    </div>
   )
 }

@@ -803,9 +803,10 @@ impl App {
 
     /// "Restablecer archivos": mueve lo del usuario a `_copia-<fecha>/`,
     /// vuelve a poner el código de partida y devuelve el nombre de la copia.
-    /// `InvalidInput` mientras el ejercicio se prepara, se ejecuta o se
-    /// comprueba.
-    pub fn reset_exercise(&self, id: Uuid) -> Result<String> {
+    /// Si la carpeta ya no está (el usuario la movió o la borró), la vuelve a
+    /// crear con el código de partida y devuelve `None`. `InvalidInput`
+    /// mientras el ejercicio se prepara, se ejecuta o se comprueba.
+    pub fn reset_exercise(&self, id: Uuid) -> Result<Option<String>> {
         learn::reset_exercise(&self.inner.store, &self.inner.operations, self.paths()?, id)
     }
 

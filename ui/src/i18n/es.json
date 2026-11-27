@@ -543,7 +543,12 @@
       "openFolder": "Abrir carpeta",
       "delete": "Borrar ejercicio",
       "deleteConfirm": "Se borra el ejercicio de la app. La carpeta de archivos se conserva en {{path}}.",
-      "deleted": "Ejercicio borrado"
+      "deleted": "Ejercicio borrado",
+      "resetRecreated": "La carpeta del ejercicio no estaba: se ha creado de nuevo con el código de partida (no había nada que copiar)."
+    },
+    "missingFolder": {
+      "title": "Carpeta del ejercicio no encontrada",
+      "message": "No está en {{path}}: puede que la hayas movido o borrado. «Restablecer archivos» la vuelve a crear ahí con el código de partida."
     }
   }
 }

@@ -491,7 +491,7 @@ async fn reset_returns_backup_name() {
     std::fs::write(workspace.join("add.py"), "MI-CODIGO").unwrap();
     std::fs::write(workspace.join("notas.txt"), "mías").unwrap();
 
-    let backup = h.t.app.reset_exercise(id).unwrap();
+    let backup = h.t.app.reset_exercise(id).unwrap().expect("con copia");
     assert!(backup.starts_with("_copia-"), "{backup}");
     assert_eq!(
         std::fs::read_to_string(workspace.join(&backup).join("add.py")).unwrap(),
@@ -532,6 +532,44 @@ async fn reset_rejected_while_check_runs() {
     h.t.app.cancel_operation(op).unwrap();
     finished(&h.t, op).await;
     h.t.app.reset_exercise(id).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reset_recreates_a_moved_or_deleted_folder_with_the_starter_code() {
+    let h = harness();
+    let (id, workspace) = h.prepared(None, "Suma");
+    std::fs::remove_dir_all(&workspace).unwrap();
+
+    // Todo lo demás sigue diciendo con claridad que no está.
+    for result in [
+        h.t.app.exercise_tree(id).map(|_| ()),
+        h.t.app.read_exercise_file(id, "add.py".into()).map(|_| ()),
+        h.t.app.reveal_solution(id).map(|_| ()),
+    ] {
+        assert!(
+            matches!(&result, Err(Error::NotFound(m)) if m.contains(&*workspace.to_string_lossy())),
+            "{result:?}"
+        );
+    }
+    assert!(!workspace.exists());
+
+    // Restablecer la vuelve a crear, sin copia (no había nada que guardar).
+    assert_eq!(h.t.app.reset_exercise(id).unwrap(), None);
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("add.py")).unwrap(),
+        STARTER
+    );
+    assert!(workspace.join("README.md").exists());
+    assert!(std::fs::read_dir(&workspace).unwrap().all(|e| {
+        !e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("_copia-")
+    }));
+    assert!(h.t.app.exercise_tree(id).is_ok());
+
+    // Con la carpeta de vuelta, restablecer vuelve a hacer copia.
+    assert!(h.t.app.reset_exercise(id).unwrap().is_some());
 }
 
 // ------------------------------------------------------------------ borrar

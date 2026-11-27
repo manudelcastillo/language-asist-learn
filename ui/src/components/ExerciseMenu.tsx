@@ -20,8 +20,8 @@ interface Props {
   rebuild: ExerciseAction
   /** Tras "Ver solución": vuelve a leer el árbol y el ejercicio. */
   onSolutionRevealed(): void
-  /** Tras "Restablecer archivos": cierra las pestañas y vuelve a cargar los archivos. */
-  onReset(): void
+  /** "Restablecer archivos": restablece, avisa y vuelve a cargar los archivos. */
+  resetFiles(): Promise<void>
   /** El ejercicio ya no existe: hay que salir de la página. */
   onDeleted(): void
 }
@@ -71,14 +71,7 @@ export default function ExerciseMenu(props: Props) {
     })
 
   const reset = () =>
-    perform(
-      async () => {
-        const folder = await api.resetExercise(exercise.id)
-        toast.success(t('exercise.menu.resetDone', { folder }))
-        props.onReset()
-      },
-      { saveFirst: true },
-    )
+    perform(() => props.resetFiles(), { saveFirst: true })
 
   const remove = () =>
     perform(

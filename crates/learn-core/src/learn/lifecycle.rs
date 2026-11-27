@@ -102,13 +102,16 @@ pub(crate) fn reveal_solution(
 
 /// "Restablecer archivos": guarda lo del usuario en `_copia-<fecha>/`,
 /// vuelve a poner el código de partida y devuelve el nombre de la copia.
-/// Se niega mientras el ejercicio se prepara, se ejecuta o se comprueba.
+/// Si el usuario movió o borró la carpeta, la vuelve a crear en la ruta
+/// guardada con el código de partida y devuelve `None` (no había nada que
+/// copiar); es la única acción que la recrea. Se niega mientras el
+/// ejercicio se prepara, se ejecuta o se comprueba.
 pub(crate) fn reset_exercise(
     store: &Store,
     operations: &Operations,
     paths: &AppPaths,
     exercise_id: Uuid,
-) -> Result<String> {
+) -> Result<Option<String>> {
     let busy = operations
         .running_for_exercise(exercise_id)
         .iter()
@@ -121,7 +124,20 @@ pub(crate) fn reset_exercise(
     if busy {
         return Err(Error::InvalidInput(BUSY.into()));
     }
-    with_exercise_files(store, paths, exercise_id, ExerciseFiles::reset)
+    let exercise = prepared(store, exercise_id)?;
+    let workspace = exercise
+        .workspace_path
+        .as_deref()
+        .map(PathBuf::from)
+        .ok_or_else(|| Error::InvalidInput(NOT_PREPARED.into()))?;
+    match std::fs::symlink_metadata(&workspace) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(&workspace)?;
+            files_of(&exercise, paths)?.restore_into_empty()?;
+            Ok(None)
+        }
+        _ => files_of(&exercise, paths)?.reset().map(Some),
+    }
 }
 
 /// Borra el ejercicio: cancela sus operaciones y espera (como mucho

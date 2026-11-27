@@ -1640,6 +1640,19 @@ textarea.code-editor--fallback {
   opacity: 0.6;
 }
 
+/* La carpeta del ejercicio ya no está: aviso arriba del explorador */
+.missing-folder {
+  margin: var(--space-2) 0;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.missing-folder__title {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+
 /* Carpetas de dependencias o de compilación: no se abren ni se copian */
 .file-tree__item--skipped > .file-tree__row {
   opacity: 0.55;

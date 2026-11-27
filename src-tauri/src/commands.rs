@@ -425,7 +425,10 @@ pub async fn reveal_solution(app: State<'_, App>, exercise_id: Uuid) -> Result<E
 }
 
 #[tauri::command]
-pub async fn reset_exercise(app: State<'_, App>, exercise_id: Uuid) -> Result<String, Error> {
+pub async fn reset_exercise(
+    app: State<'_, App>,
+    exercise_id: Uuid,
+) -> Result<Option<String>, Error> {
     app.reset_exercise(exercise_id)
 }
 

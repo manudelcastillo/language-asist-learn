@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileNode } from '../api/types'
 import ConfirmButton from './ConfirmButton'
@@ -12,6 +12,8 @@ interface Props {
   nodes: FileNode[] | null
   /** Error de la última carga del árbol. */
   error: unknown
+  /** Aviso que va arriba del todo (p. ej. que la carpeta ya no está). */
+  banner?: ReactNode
   /** El archivo de la pestaña activa. */
   activePath: string | null
   onOpen(path: string): void
@@ -33,6 +35,7 @@ interface Props {
 export default function FileTree({
   nodes,
   error,
+  banner,
   activePath,
   onOpen,
   onRefresh,
@@ -198,6 +201,7 @@ export default function FileTree({
           {t('exercise.files.refresh')}
         </button>
       </div>
+      {banner}
       {creating && (
         <NameInput
           key={creating}
@@ -212,7 +216,7 @@ export default function FileTree({
       )}
       {actionError !== null && <ErrorMessage error={actionError} />}
       {error !== null && <ErrorMessage error={error} />}
-      {nodes === null && error === null && <p className="hint">{t('app.loading')}</p>}
+      {nodes === null && error === null && !banner && <p className="hint">{t('app.loading')}</p>}
       {nodes?.length === 0 && <p className="hint">{t('exercise.files.empty')}</p>}
       {renderEntries('', 0)}
     </nav>

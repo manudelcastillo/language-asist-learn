@@ -338,6 +338,8 @@ export class FakeClient implements ApiClient {
   private readonly operations: Operation[] = []
   private readonly listeners = new Set<(event: AppEvent) => void>()
   private readonly closeHandlers = new Set<() => Promise<void>>()
+  /** Ejercicios cuya carpeta de trabajo ya no está (`removeWorkspace`). */
+  private readonly missingWorkspaces = new Set<string>()
 
   constructor(options: FakeClientOptions = {}) {
     this.settings = makeSettings(options.settings)
@@ -961,32 +963,32 @@ export class FakeClient implements ApiClient {
 
   async exerciseTree(id: string): Promise<FileNode[]> {
     this.check('exerciseTree')
-    return this.preparedExercise(id).workspace.tree()
+    return this.workspaceOf(id).tree()
   }
 
   async readExerciseFile(id: string, path: string): Promise<FileContent> {
     this.check('readExerciseFile')
-    return this.preparedExercise(id).workspace.read(path)
+    return this.workspaceOf(id).read(path)
   }
 
   async writeExerciseFile(id: string, path: string, text: string): Promise<FileContent> {
     this.check('writeExerciseFile')
-    return this.preparedExercise(id).workspace.write(path, text)
+    return this.workspaceOf(id).write(path, text)
   }
 
   async createExerciseDir(id: string, path: string): Promise<void> {
     this.check('createExerciseDir')
-    this.preparedExercise(id).workspace.createDir(path)
+    this.workspaceOf(id).createDir(path)
   }
 
   async renameExerciseEntry(id: string, from: string, to: string): Promise<void> {
     this.check('renameExerciseEntry')
-    this.preparedExercise(id).workspace.rename(from, to)
+    this.workspaceOf(id).rename(from, to)
   }
 
   async deleteExerciseEntry(id: string, path: string): Promise<void> {
     this.check('deleteExerciseEntry')
-    this.preparedExercise(id).workspace.delete(path)
+    this.workspaceOf(id).delete(path)
   }
 
   async startRun(exerciseId: string): Promise<string> {
@@ -1054,19 +1056,31 @@ export class FakeClient implements ApiClient {
         'entrada no válida: este ejercicio no tiene solución de referencia',
       )
     }
-    stored.workspace.revealSolution(stored.solution)
+    this.workspaceOf(exerciseId).revealSolution(stored.solution)
     Object.assign(stored.exercise, { solutionRevealed: true, updatedAt: now() })
     return structuredClone(stored.exercise)
   }
 
-  async resetExercise(exerciseId: string): Promise<string> {
+  async resetExercise(exerciseId: string): Promise<string | null> {
     this.check('resetExercise')
     const busy = this.runningWhere(
       (op) => op.exerciseId === exerciseId && EXERCISE_CLASS[op.kind] === 0,
     )
     if (busy) throw new AppError('invalidInput', BUSY)
     const stored = this.preparedExercise(exerciseId)
+    if (this.missingWorkspaces.delete(exerciseId)) {
+      // Como el core: la vuelve a crear con el código de partida, sin copia.
+      this.restoreStarter(stored)
+      return null
+    }
     return stored.workspace.reset(stored.starter, stored.exercise.statement ?? '')
+  }
+
+  /** Solo tests: el usuario movió o borró la carpeta del ejercicio. */
+  removeWorkspace(exerciseId: string): void {
+    const stored = this.preparedExercise(exerciseId)
+    stored.workspace.clear()
+    this.missingWorkspaces.add(exerciseId)
   }
 
   async deleteExercise(exerciseId: string): Promise<void> {
@@ -1358,6 +1372,18 @@ export class FakeClient implements ApiClient {
     const stored = this.exercises.find((e) => e.exercise.id === id)
     if (!stored) throw new AppError('notFound', `no encontrado: ejercicio ${id}`)
     return stored
+  }
+
+  /** Como `preparedExercise`, pero si su carpeta ya no está es `notFound` con la ruta. */
+  private workspaceOf(id: string): StoredExercise['workspace'] {
+    const stored = this.preparedExercise(id)
+    if (this.missingWorkspaces.has(id)) {
+      throw new AppError(
+        'notFound',
+        `no encontrado: la carpeta del ejercicio no existe: ${stored.exercise.workspacePath}`,
+      )
+    }
+    return stored.workspace
   }
 
   /** El ejercicio, si está preparado (`ready` o `passed`); si no, `invalidInput`. */
