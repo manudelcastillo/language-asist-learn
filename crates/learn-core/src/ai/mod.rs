@@ -2,6 +2,7 @@
 
 pub mod anthropic;
 pub mod json;
+pub mod openai;
 pub mod sse;
 
 use std::error::Error as _;

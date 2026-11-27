@@ -1,0 +1,406 @@
+use futures::StreamExt;
+use learn_core::ai::openai::OpenAiProvider;
+use learn_core::ai::{
+    AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent, Usage, http_client,
+};
+use serde_json::{Value, json};
+use wiremock::matchers::{header, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+fn provider(server: &MockServer) -> OpenAiProvider {
+    OpenAiProvider::new(http_client(), format!("{}/v1", server.uri()), "k".into())
+}
+
+fn request(messages: Vec<ChatMessage>) -> ChatRequest {
+    ChatRequest {
+        model: "gpt-x".into(),
+        system: None,
+        messages,
+        max_tokens: None,
+        json_schema: None,
+    }
+}
+
+fn user(content: &str) -> ChatMessage {
+    ChatMessage {
+        role: Role::User,
+        content: content.into(),
+    }
+}
+
+fn text_response(text: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": text, "refusal": null}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}
+    }))
+}
+
+async fn received_body(server: &MockServer) -> Value {
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    serde_json::from_slice(&requests[0].body).unwrap()
+}
+
+#[tokio::test]
+async fn complete_bearer_and_text() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer k"))
+        .respond_with(text_response("Hola"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let mut req = request(vec![user("Hola")]);
+    req.system = Some("Eres un tutor.".into());
+    req.max_tokens = Some(100);
+    let response = provider(&server).complete(req).await.unwrap();
+
+    assert_eq!(response.text, "Hola");
+    assert_eq!(
+        response.usage,
+        Usage {
+            input_tokens: 5,
+            output_tokens: 2
+        }
+    );
+    let body = received_body(&server).await;
+    assert_eq!(body["model"], "gpt-x");
+    assert_eq!(body["max_completion_tokens"], 100);
+    assert_eq!(
+        body["messages"],
+        json!([
+            {"role": "system", "content": "Eres un tutor."},
+            {"role": "user", "content": "Hola"}
+        ])
+    );
+    assert!(body.get("stream").is_none());
+    assert!(body.get("response_format").is_none());
+}
+
+#[tokio::test]
+async fn complete_without_max_tokens_omits_field() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(text_response("ok"))
+        .mount(&server)
+        .await;
+
+    provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+
+    assert!(
+        received_body(&server)
+            .await
+            .get("max_completion_tokens")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn complete_accepts_base_url_with_trailing_slash() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(text_response("Hola"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let provider = OpenAiProvider::new(http_client(), format!("{}/v1/", server.uri()), "k".into());
+    let response = provider
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.text, "Hola");
+}
+
+#[tokio::test]
+async fn complete_without_usage_is_zero() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"content": "Hola"}}]
+        })))
+        .mount(&server)
+        .await;
+
+    let response = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap();
+
+    assert_eq!(response.text, "Hola");
+    assert_eq!(response.usage, Usage::default());
+}
+
+#[tokio::test]
+async fn complete_401_is_auth() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+            "error": {"message": "Incorrect API key", "type": "invalid_request_error"}
+        })))
+        .mount(&server)
+        .await;
+
+    let err = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, AiError::Auth);
+}
+
+#[tokio::test]
+async fn json_schema_sets_response_format() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(text_response("{\"a\":1}"))
+        .mount(&server)
+        .await;
+
+    let schema = json!({"type": "object", "properties": {"a": {"type": "integer"}}});
+    let mut req = request(vec![user("Dame JSON")]);
+    req.json_schema = Some(schema.clone());
+    provider(&server).complete(req).await.unwrap();
+
+    let body = received_body(&server).await;
+    assert_eq!(
+        body["response_format"],
+        json!({
+            "type": "json_schema",
+            "json_schema": {"name": "output", "schema": schema, "strict": true}
+        })
+    );
+}
+
+#[tokio::test]
+async fn refusal_field_is_refusal() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "choices": [{"message": {"content": null, "refusal": "No puedo ayudar con eso."}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 0}
+        })))
+        .mount(&server)
+        .await;
+
+    let err = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err, AiError::Refusal);
+}
+
+#[tokio::test]
+async fn complete_empty_choices_is_invalid_response() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"choices": []})))
+        .mount(&server)
+        .await;
+
+    let err = provider(&server)
+        .complete(request(vec![user("Hola")]))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, AiError::InvalidResponse(_)));
+}
+
+fn sse_response(body: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200)
+        .insert_header("content-type", "text/event-stream")
+        .set_body_string(body)
+}
+
+async fn collect_stream(
+    provider: &OpenAiProvider,
+    req: ChatRequest,
+) -> Vec<Result<StreamEvent, AiError>> {
+    provider.stream(req).await.unwrap().collect().await
+}
+
+async fn stream_body(body: &str) -> Vec<Result<StreamEvent, AiError>> {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(sse_response(body))
+        .mount(&server)
+        .await;
+    collect_stream(&provider(&server), request(vec![user("Hola")])).await
+}
+
+#[tokio::test]
+async fn stream_deltas_then_done() {
+    let body = "\
+data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}
+
+data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Ho\"}}]}
+
+data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"la\"}}]}
+
+data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}
+
+data: {\"choices\":[],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}
+
+data: [DONE]
+
+";
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(header("authorization", "Bearer k"))
+        .respond_with(sse_response(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let events = collect_stream(&provider(&server), request(vec![user("Hola")])).await;
+
+    assert_eq!(
+        events,
+        vec![
+            Ok(StreamEvent::TextDelta("Ho".into())),
+            Ok(StreamEvent::TextDelta("la".into())),
+            Ok(StreamEvent::Done(Usage {
+                input_tokens: 5,
+                output_tokens: 2
+            })),
+        ]
+    );
+    let body = received_body(&server).await;
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["stream_options"], json!({"include_usage": true}));
+}
+
+#[tokio::test]
+async fn stream_without_usage_chunk_has_zero_usage() {
+    let body = "\
+data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}
+
+data: [DONE]
+
+";
+    assert_eq!(
+        stream_body(body).await,
+        vec![
+            Ok(StreamEvent::TextDelta("Hi".into())),
+            Ok(StreamEvent::Done(Usage::default())),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stream_done_without_trailing_blank_line() {
+    let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n";
+    assert_eq!(
+        stream_body(body).await,
+        vec![
+            Ok(StreamEvent::TextDelta("Hi".into())),
+            Ok(StreamEvent::Done(Usage::default())),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stream_refusal_delta_is_refusal() {
+    let body = "\
+data: {\"choices\":[{\"delta\":{\"refusal\":\"No puedo.\"}}]}
+
+data: [DONE]
+
+";
+    assert_eq!(stream_body(body).await, vec![Err(AiError::Refusal)]);
+}
+
+#[tokio::test]
+async fn stream_null_refusal_is_ignored() {
+    let body = "\
+data: {\"choices\":[{\"delta\":{\"content\":\"Hi\",\"refusal\":null}}]}
+
+data: [DONE]
+
+";
+    assert_eq!(
+        stream_body(body).await,
+        vec![
+            Ok(StreamEvent::TextDelta("Hi".into())),
+            Ok(StreamEvent::Done(Usage::default())),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stream_without_done_is_invalid_response() {
+    let body = "\
+data: {\"choices\":[{\"delta\":{\"content\":\"Ho\"}}]}
+
+";
+    let events = stream_body(body).await;
+
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0], Ok(StreamEvent::TextDelta("Ho".into())));
+    assert!(matches!(events[1], Err(AiError::InvalidResponse(_))));
+}
+
+#[tokio::test]
+async fn stream_invalid_json_is_invalid_response() {
+    let events = stream_body("data: {no json\n\ndata: [DONE]\n\n").await;
+
+    assert_eq!(events.len(), 1);
+    assert!(matches!(events[0], Err(AiError::InvalidResponse(_))));
+}
+
+#[tokio::test]
+async fn stream_401_is_auth() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+
+    let result = provider(&server).stream(request(vec![user("Hola")])).await;
+
+    assert_eq!(result.err(), Some(AiError::Auth));
+}
+
+#[tokio::test]
+async fn list_models_sorted() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .and(header("authorization", "Bearer k"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "object": "list",
+            "data": [
+                {"id": "gpt-z", "object": "model"},
+                {"id": "gpt-a", "object": "model"},
+                {"id": "gpt-m", "object": "model"}
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let models = provider(&server).list_models().await.unwrap();
+
+    let model = |id: &str| ModelInfo {
+        id: id.into(),
+        display_name: None,
+    };
+    assert_eq!(models, vec![model("gpt-a"), model("gpt-m"), model("gpt-z")]);
+}
