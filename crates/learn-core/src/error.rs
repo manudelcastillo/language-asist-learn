@@ -1,0 +1,52 @@
+use serde::ser::{Serialize, SerializeStruct, Serializer};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("error de base de datos: {0}")]
+    Db(String),
+    #[error("error de E/S: {0}")]
+    Io(String),
+    #[error("no encontrado: {0}")]
+    NotFound(String),
+    #[error("entrada no válida: {0}")]
+    InvalidInput(String),
+    #[error("almacén de secretos no disponible: {0}")]
+    SecretStoreUnavailable(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    /// Identificador estable del tipo de error para la UI (camelCase).
+    fn kind(&self) -> String {
+        let kind = match self {
+            Error::Db(_) => "db",
+            Error::Io(_) => "io",
+            Error::NotFound(_) => "notFound",
+            Error::InvalidInput(_) => "invalidInput",
+            Error::SecretStoreUnavailable(_) => "secretStoreUnavailable",
+        };
+        kind.to_owned()
+    }
+}
+
+impl Serialize for Error {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut state = serializer.serialize_struct("Error", 2)?;
+        state.serialize_field("kind", &self.kind())?;
+        state.serialize_field("message", &self.to_string())?;
+        state.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn error_serializes_kind_and_message() {
+        let value = serde_json::to_value(Error::NotFound("perfil".into())).unwrap();
+        assert_eq!(value, json!({"kind": "notFound", "message": "no encontrado: perfil"}));
+    }
+}
