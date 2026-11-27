@@ -1060,3 +1060,40 @@ async fn truncated_turn_calls_are_not_run_and_ask_to_retry() {
         assert!(result.content.contains("cut off"), "{}", result.content);
     }
 }
+
+/// Un turno cortado y sin uso, como el de un servidor que no informa de él.
+fn truncated_without_usage(
+    turn: Result<learn_core::ai::ToolResponse, AiError>,
+) -> Result<learn_core::ai::ToolResponse, AiError> {
+    with_usage(truncated(turn), Usage::default())
+}
+
+#[tokio::test]
+async fn always_truncated_turns_end_after_three() {
+    let (_tmp, fs) = repo();
+    let turn = || truncated_without_usage(call("a", "read_file", json!({"path": "README.md"})));
+    let provider = ScriptedToolProvider::new(vec![turn(), turn(), turn(), turn()]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    assert!(matches!(kind_of(&result), Some(ExploreErrorKind::NoResult)));
+    assert_eq!(result.unwrap_err().usage, Usage::default());
+    assert_eq!(provider.requests().len(), 3);
+    assert_eq!(provider.remaining(), 1);
+    assert!(progress.is_empty());
+}
+
+#[tokio::test]
+async fn truncated_count_resets_after_a_complete_turn() {
+    let (_tmp, fs) = repo();
+    let cut = || truncated_without_usage(call("a", "read_file", json!({"path": "README.md"})));
+    let provider = ScriptedToolProvider::new(vec![
+        cut(),
+        cut(),
+        call("b", "list_dir", json!({})),
+        cut(),
+        cut(),
+        finish("c"),
+    ]);
+    let (result, _) = run(&provider, &fs, limits()).await;
+    assert_eq!(result.unwrap().result, json!({"technologies": ["rust"]}));
+    assert_eq!(provider.requests().len(), 6);
+}

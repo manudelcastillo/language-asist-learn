@@ -37,6 +37,8 @@ const INVALID_FINISH: &str =
 
 const TRUNCATED: &str = "your output was cut off by the output token limit, so this call \
      was not run; retry more concisely";
+/// Turnos cortados seguidos tras los que se abandona la exploración.
+const MAX_TRUNCATED_IN_A_ROW: u32 = 3;
 const LIMIT_REACHED_RESULT: &str = "limit reached; call `finish` now";
 const TOOLS_NUDGE: &str = "You have not used any tool yet: use the tools to explore the \
      repository, then call `finish` with your final answer.";
@@ -221,6 +223,7 @@ pub async fn explore(
     let mut usage = Usage::default();
     let mut nudged = false;
     let mut tools_nudged = false;
+    let mut truncated_in_a_row = 0;
     let mut capped = false;
 
     loop {
@@ -254,11 +257,14 @@ pub async fn explore(
         }
 
         // Un turno cortado por el tope de salida puede traer llamadas
-        // incompletas: no se ejecutan (tampoco un `finish`), se pide repetir.
+        // incompletas: no se ejecutan (tampoco un `finish`) y se pide
+        // repetir. Tras varios cortes seguidos se abandona: sin uso
+        // informado, nada más lo para.
         if truncated && !calls.is_empty() {
+            truncated_in_a_row += 1;
             let results = calls.iter().map(|c| error_result(c, TRUNCATED)).collect();
             messages.push(AgentMessage::ToolResults(results));
-            if capped {
+            if capped || truncated_in_a_row >= MAX_TRUNCATED_IN_A_ROW {
                 return Err(ExploreError::new(ExploreErrorKind::NoResult, usage));
             }
             if limit_reached(&state, usage, &limits) {
@@ -267,6 +273,7 @@ pub async fn explore(
             }
             continue;
         }
+        truncated_in_a_row = 0;
 
         if let Some(result) = calls.iter().find_map(finish_result) {
             return Ok(state.outcome(result.clone(), usage));
