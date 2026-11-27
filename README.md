@@ -6,7 +6,7 @@ perfil de aprendizaje en local y se conecta al proveedor de IA que elijas (Anthr
 OpenAI o Ollama, este último en modo best-effort). La interfaz está en español e inglés
 y por defecto sigue el idioma del sistema.
 
-## Qué hace (hito 2)
+## Qué hace (hitos 2 y 3)
 
 El hito 1 dejó la base: perfil, configuración de IA, Home y Ajustes. El hito 2 añade el
 aprendizaje:
@@ -22,6 +22,48 @@ aprendizaje:
 También puedes crear un plan a partir de una palabra clave, sin repositorio. Las operaciones
 largas siguen al cambiar de pantalla y se pueden cancelar; lo cancelado o fallido se
 descarta y se conserva lo anterior.
+
+## Practicar (hito 3)
+
+El hito 3 añade ejercicios: mini-proyectos generados por la IA, verificados y ejecutados en
+Docker, con editor en la app, tutor y revisión.
+
+1. En una sección pulsa "Practicar": la IA propone tres ejercicios.
+2. Abre uno y pulsa "Preparar ejercicio". La app genera los archivos y lo construye y verifica
+   en Docker (con la solución, los tests pasan; sin ella, fallan). Si falla, lo corrige hasta
+   2 veces; después queda como fallido.
+3. Edita el código en la app (Monaco) o en tu propio editor: es una carpeta normal.
+4. "Ejecutar" lanza el programa y "Comprobar" pasa los tests ocultos; el veredicto es solo
+   pasa / no pasa por código de salida.
+5. Puedes pedir pistas al tutor, ver la solución, restablecer los archivos (antes se guarda
+   una copia en `_copia-<fecha>/`) y pedir una revisión del código. Hay ejercicios "solo
+   revisión", sin tests.
+
+Los ejercicios sobreviven a regenerar el plan, volver a explorar o quitar su sección.
+
+## Docker
+
+Los ejercicios necesitan Docker (Engine) instalado, en marcha y accesible para tu usuario
+(grupo `docker`). La app lo usa por su API, nunca ejecuta el comando `docker`. Si falta,
+está parado o no tienes permiso, las pantallas de ejercicios lo avisan y ofrecen los
+comandos de ayuda para tu distribución; el resto de la app sigue funcionando.
+
+## Aislamiento
+
+- No se monta ninguna carpeta del equipo en los contenedores: los archivos entran copiados
+  y la salida se lee por la API. No se copian `_solucion/`, `_copia-*/` ni archivos de más
+  de 1 MB.
+- Sin red al ejecutar código o tests. Solo la instalación de dependencias tiene red.
+- Por contenedor: 2 CPU, 2 GB de memoria, 512 procesos, sin privilegios, sin capacidades
+  y con `no-new-privileges`.
+- Tiempos: instalación 600 s; tests 120 s por defecto (300 como máximo); "Ejecutar" 60 s. Se
+  conservan los últimos 200 KB de salida.
+- Imágenes base solo de una lista fija, con etiqueta explícita distinta de `latest`: `node`,
+  `python`, `rust`, `golang`, `eclipse-temurin`, `maven`, `gradle`, `ruby`, `php`, `gcc`,
+  `elixir`, `denoland/deno`, `oven/bun`, `mcr.microsoft.com/dotnet/sdk`, `swift`, `debian`,
+  `alpine` (`ALLOWED_IMAGES` en `crates/learn-core/src/exercise_spec.rs`).
+- Todo lo que crea la app lleva la etiqueta `lal=1`.
+- Un ejercicio tiene como mucho 20 archivos por lista y 80 KB en total.
 
 ## Qué se envía a la IA y cuándo
 
@@ -44,6 +86,12 @@ descarta y se conserva lo anterior.
 - Los modelos sin soporte de herramientas no pueden explorar; en ese caso se ofrecen planes
   solo por palabra clave.
 
+Ejercicios:
+
+- Para proponer y construir ejercicios se envía la sección y el plan.
+- Para las pistas y la revisión se envían el código del ejercicio y la última salida. Los
+  tests ocultos nunca se envían para las pistas.
+
 ## Requisitos
 
 - Rust (stable) y Node ≥ 22 con pnpm.
@@ -51,7 +99,7 @@ descarta y se conserva lo anterior.
   `bash scripts/check-deps.sh`; no instala nada, solo indica qué falta.
 - Un llavero con Secret Service (gnome-keyring, KWallet, ...) para guardar las API keys.
   Sin llavero la app devuelve un error; no hay alternativa en texto plano.
-- Docker: opcional, solo para hitos posteriores.
+- Docker: necesario para los ejercicios (ver más abajo); el resto de la app funciona sin él.
 
 ## Desarrollo
 
@@ -73,6 +121,14 @@ pnpm -C ui lint
 pnpm -C ui build
 ```
 
+Los tests que usan el Docker real están marcados `#[ignore]` y se ejecutan a mano (usan
+`alpine:3.20`, etiquetan todo con `lal=1` y no dejan nada atrás; el de llavero necesita un
+llavero desbloqueado):
+
+```sh
+cargo test -p learn-core -- --ignored --test-threads=1
+```
+
 ## Empaquetado
 
 ```sh
@@ -86,13 +142,21 @@ Los paquetes quedan en `target/release/bundle/deb/` y `target/release/bundle/app
 - Base de datos SQLite: `~/.local/share/language-asist-learn/app.db` (repos, permisos,
   tecnologías, planes, secciones, archivos leídos y uso de IA). Los tests y las pruebas de
   arranque usan un `XDG_DATA_HOME` temporal.
+- Tus ejercicios: `~/language-asist-learn/<plan>/<NN-sección>/<NN-ejercicio>/` (la carpeta
+  raíz se cambia en Ajustes). Es tuya: la app nunca la borra; solo la toca en tus ediciones
+  y en "Restablecer archivos".
+- Tests ocultos, solución y copia del código de partida: en
+  `~/.local/share/language-asist-learn/exercises/<id>/`.
+- Una imagen local `lal-exercise-<id>` por ejercicio (dependencias ya instaladas), que se
+  puede eliminar en Ajustes y se reconstruye al hacer falta.
 - API keys: solo en el llavero del sistema, servicio `language-asist-learn` y cuenta
   igual al id del proveedor. Nunca en SQLite, ficheros ni logs.
 
 ## Estructura
 
 - `crates/learn-core`: núcleo en Rust (`learn_core`), sin dependencias de Tauri: acceso
-  confinado al repo (`repo_fs`), exploración con herramientas (`explore`), planes y secciones.
+  confinado al repo (`repo_fs`), exploración con herramientas (`explore`), planes y secciones,
+  ejercicios (`exercises`, `exercise_spec`, `exercise_fs`) y ejecución en Docker (`runner`).
 - `src-tauri`: app Tauri; traduce comandos a llamadas del núcleo.
 - `ui`: interfaz React + Vite + TypeScript.
 - `scripts`: utilidades (`check-deps.sh`).
@@ -103,4 +167,7 @@ Los paquetes quedan en `target/release/bundle/deb/` y `target/release/bundle/app
 - Diseño del hito 2: [docs/superpowers/specs/2026-11-27-hito-2-aprender-design.md](docs/superpowers/specs/2026-11-27-hito-2-aprender-design.md)
 - Plan del hito 1: [docs/superpowers/plans/2026-11-26-hito-1-base.md](docs/superpowers/plans/2026-11-26-hito-1-base.md)
 - Plan del hito 2: [docs/superpowers/plans/2026-11-27-hito-2-aprender.md](docs/superpowers/plans/2026-11-27-hito-2-aprender.md)
+- Diseño del hito 3: [docs/superpowers/specs/2026-11-27-hito-3-practicar-design.md](docs/superpowers/specs/2026-11-27-hito-3-practicar-design.md)
+- Plan del hito 3: [docs/superpowers/plans/2026-11-27-hito-3-practicar.md](docs/superpowers/plans/2026-11-27-hito-3-practicar.md)
+- Pendientes del hito 3: [docs/superpowers/plans/2026-11-27-hito-3-pendientes.md](docs/superpowers/plans/2026-11-27-hito-3-pendientes.md)
 - Pendientes del hito 2: [docs/superpowers/plans/2026-11-27-hito-2-pendientes.md](docs/superpowers/plans/2026-11-27-hito-2-pendientes.md)
