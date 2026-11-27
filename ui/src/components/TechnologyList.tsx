@@ -18,15 +18,34 @@ interface Props {
 /** Cambia el estado de una tecnología; `busy` mientras se guarda. */
 type SetStatus = (technology: Technology, status: TechStatus) => void
 
+/** Tecnologías que se pueden aprender por página. */
+export const PAGE_SIZE = 10
+
+/** Letras mínimas para que el buscador filtre. */
+export const MIN_QUERY_LENGTH = 3
+
+/** Minúsculas y sin acentos, para comparar nombres. */
+const normalize = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
 /**
  * Tecnologías del repo en tres grupos: las que se pueden aprender (confianza
  * alta o confirmadas), las dudas sin decidir y, plegadas, las descartadas.
+ * Un buscador filtra por nombre a partir de 3 letras, y las que se pueden
+ * aprender van en páginas de 10.
  */
 export default function TechnologyList({ technologies, plans, onChange }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const searchId = useId()
+  const hintId = useId()
 
   const setStatus: SetStatus = (technology, status) => {
     setBusyId(technology.id)
@@ -45,20 +64,74 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
 
   if (technologies.length === 0) return <p className="hint">{t('repo.tech.empty')}</p>
 
-  const discarded = technologies.filter((tech) => tech.status === 'discarded')
-  const doubts = technologies.filter(
+  const needle = normalize(query.trim())
+  const filtering = needle.length >= MIN_QUERY_LENGTH
+  const visible = filtering
+    ? technologies.filter((tech) => normalize(tech.name).includes(needle))
+    : technologies
+
+  const discarded = visible.filter((tech) => tech.status === 'discarded')
+  const doubts = visible.filter(
     (tech) => tech.confidence === 'doubt' && tech.status === 'proposed',
   )
-  const learnable = technologies.filter(
+  const learnable = visible.filter(
     (tech) => tech.status !== 'discarded' && (tech.confidence === 'high' || tech.status === 'confirmed'),
   )
+  const pages = Math.max(1, Math.ceil(learnable.length / PAGE_SIZE))
+  // Si la lista encoge (filtro, descarte), la página elegida puede quedar fuera.
+  const current = Math.min(page, pages)
+  const shown = learnable.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
 
   return (
     <div className="tech-list">
+      <div className="field tech-list__search">
+        <label htmlFor={searchId}>{t('repo.tech.search')}</label>
+        <input
+          id={searchId}
+          type="search"
+          value={query}
+          aria-describedby={hintId}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setPage(1)
+          }}
+        />
+        <span id={hintId} className="hint">
+          {filtering
+            ? t('repo.tech.searchResults', { count: visible.length })
+            : t('repo.tech.searchHint', { min: MIN_QUERY_LENGTH })}
+        </span>
+      </div>
       {error !== null && <ErrorMessage error={error} />}
+      {filtering && visible.length === 0 && (
+        <p className="hint" role="status">
+          {t('repo.tech.noMatches', { query: query.trim() })}
+        </p>
+      )}
       {learnable.length > 0 && (
-        <Group title={t('repo.tech.learnable')}>
-          {learnable.map((tech) => (
+        <Group
+          title={t('repo.tech.learnable')}
+          footer={
+            pages > 1 && (
+              <nav className="pagination" aria-label={t('repo.tech.pagination')}>
+                <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>
+                  {t('repo.tech.previous')}
+                </button>
+                <span aria-live="polite">
+                  {t('repo.tech.pageOf', { page: current, pages })}
+                </span>
+                <button
+                  type="button"
+                  disabled={current === pages}
+                  onClick={() => setPage(current + 1)}
+                >
+                  {t('repo.tech.next')}
+                </button>
+              </nav>
+            )
+          }
+        >
+          {shown.map((tech) => (
             <LearnableRow
               key={tech.id}
               technology={tech}
@@ -119,10 +192,13 @@ export default function TechnologyList({ technologies, plans, onChange }: Props)
 function Group({
   title,
   collapsed = false,
+  footer,
   children,
 }: {
   title: string
   collapsed?: boolean
+  /** Lo que va bajo la lista (p. ej. la paginación). */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const titleId = useId()
@@ -138,6 +214,7 @@ function Group({
         <>
           <h3 id={titleId}>{title}</h3>
           {list}
+          {footer}
         </>
       )}
     </section>

@@ -1262,3 +1262,22 @@ a.button--primary:hover {
 .scroll-to-top:hover {
   color: var(--color-accent);
 }
+
+/* Buscador de la lista de tecnologías */
+.tech-list__search {
+  max-width: 24rem;
+}
+
+/* Paginación: anterior, "Página X de Y", siguiente */
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.pagination > span {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}

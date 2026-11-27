@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
@@ -21,10 +21,10 @@ const SEEDS: TechnologySeed[] = [
   { name: 'Lua', kind: 'language', confidence: 'doubt', question: '¿Lua?', status: 'discarded' },
 ]
 
-async function renderList(plans: Record<string, string> = {}) {
+async function renderList(plans: Record<string, string> = {}, seeds: TechnologySeed[] = SEEDS) {
   const client = new FakeClient()
   const repo = client.seedRepo({ name: 'mi-repo' })
-  const technologies = client.seedTechnologies(repo.id, SEEDS)
+  const technologies = client.seedTechnologies(repo.id, seeds)
   const onChange = vi.fn<(tech: Technology) => void>()
   await renderWithApp(
     <MemoryRouter>
@@ -139,5 +139,79 @@ describe('TechnologyList', () => {
     expect(screen.queryByRole('region', { name: 'Dudas' })).toBeNull()
     expect(screen.queryByRole('region', { name: /Descartadas/ })).toBeNull()
     expect(screen.getByText(/Aún no hay tecnologías/)).toBeTruthy()
+  })
+
+  describe('buscador y páginas', () => {
+    /** 23 tecnologías que se pueden aprender, más una duda y una descartada. */
+    const MANY: TechnologySeed[] = [
+      ...Array.from({ length: 23 }, (_, i) => ({
+        name: i === 14 ? 'Árbol B' : `Tech ${String(i + 1).padStart(2, '0')}`,
+        kind: 'tool' as const,
+      })),
+      { name: 'Kafka', kind: 'tool', confidence: 'doubt', question: '¿Kafka?' },
+      { name: 'Perl', kind: 'language', status: 'discarded' },
+    ]
+    const rows = () => within(group('Tecnologías')).getAllByRole('listitem')
+    const search = (text: string) =>
+      fireEvent.change(screen.getByLabelText('Buscar tecnología'), { target: { value: text } })
+    const pageButton = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+
+    test('muestra 10 por página y deja pasar de una a otra', async () => {
+      await renderList({}, MANY)
+      expect(rows()).toHaveLength(10)
+      expect(screen.getByText('Página 1 de 3')).toBeTruthy()
+      expect(pageButton('Anterior').disabled).toBe(true)
+
+      user.click(pageButton('Siguiente'))
+      expect(screen.getByText('Página 2 de 3')).toBeTruthy()
+      expect(rows()).toHaveLength(10)
+      expect(within(group('Tecnologías')).getByText('Tech 11')).toBeTruthy()
+
+      user.click(pageButton('Siguiente'))
+      expect(rows()).toHaveLength(3)
+      expect(pageButton('Siguiente').disabled).toBe(true)
+    })
+
+    test('con 10 o menos no hay paginación', async () => {
+      await renderList()
+      expect(screen.queryByRole('navigation', { name: 'Páginas de tecnologías' })).toBeNull()
+    })
+
+    test('con menos de 3 letras no filtra', async () => {
+      await renderList({}, MANY)
+      search('te')
+      expect(screen.getByText('Página 1 de 3')).toBeTruthy()
+      expect(screen.getByText('Escribe al menos 3 letras para filtrar.')).toBeTruthy()
+    })
+
+    test('con 3 letras filtra por nombre en todos los grupos y vuelve a la página 1', async () => {
+      await renderList({}, MANY)
+      user.click(pageButton('Siguiente'))
+
+      search('  ch 0')
+      expect(rows()).toHaveLength(9)
+      expect(screen.getByText('9 resultados')).toBeTruthy()
+      expect(screen.queryByRole('navigation', { name: 'Páginas de tecnologías' })).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Dudas' })).toBeNull()
+
+      search('kaf')
+      expect(screen.queryByRole('region', { name: 'Tecnologías' })).toBeNull()
+      expect(within(group('Dudas')).getByText('Kafka')).toBeTruthy()
+      expect(screen.getByText('1 resultado')).toBeTruthy()
+    })
+
+    test('ignora mayúsculas y acentos', async () => {
+      await renderList({}, MANY)
+      search('ARBOL')
+      expect(rows()).toHaveLength(1)
+      expect(within(group('Tecnologías')).getByText('Árbol B')).toBeTruthy()
+    })
+
+    test('sin coincidencias lo dice', async () => {
+      await renderList({}, MANY)
+      search('zzz')
+      expect(screen.getByText('Ninguna tecnología coincide con «zzz».')).toBeTruthy()
+      expect(screen.queryByRole('region', { name: 'Tecnologías' })).toBeNull()
+    })
   })
 })

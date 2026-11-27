@@ -219,7 +219,16 @@
       "yes": "Yes",
       "no": "No",
       "recover": "Restore",
-      "generating": "Generating the plan… This can take a few seconds."
+      "generating": "Generating the plan… This can take a few seconds.",
+      "search": "Search technology",
+      "searchHint": "Type at least {{min}} letters to filter.",
+      "searchResults_one": "{{count}} result",
+      "searchResults_other": "{{count}} results",
+      "noMatches": "No technology matches “{{query}}”.",
+      "pagination": "Technology pages",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {{page}} of {{pages}}"
     },
     "reads": {
       "title": "Files read ({{count}})",

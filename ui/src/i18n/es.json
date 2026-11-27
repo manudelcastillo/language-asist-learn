@@ -219,7 +219,16 @@
       "yes": "Sí",
       "no": "No",
       "recover": "Recuperar",
-      "generating": "Generando el plan… Puede tardar unos segundos."
+      "generating": "Generando el plan… Puede tardar unos segundos.",
+      "search": "Buscar tecnología",
+      "searchHint": "Escribe al menos {{min}} letras para filtrar.",
+      "searchResults_one": "{{count}} resultado",
+      "searchResults_other": "{{count}} resultados",
+      "noMatches": "Ninguna tecnología coincide con «{{query}}».",
+      "pagination": "Páginas de tecnologías",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "pageOf": "Página {{page}} de {{pages}}"
     },
     "reads": {
       "title": "Archivos leídos ({{count}})",
