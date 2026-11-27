@@ -1025,3 +1025,38 @@ async fn cancel_interrupts_a_model_turn_in_flight() {
         Some(ExploreErrorKind::Cancelled)
     ));
 }
+
+/// Marca un turno preparado como cortado por el tope de salida.
+fn truncated(
+    turn: Result<learn_core::ai::ToolResponse, AiError>,
+) -> Result<learn_core::ai::ToolResponse, AiError> {
+    turn.map(|mut resp| {
+        resp.truncated = true;
+        resp
+    })
+}
+
+#[tokio::test]
+async fn truncated_turn_calls_are_not_run_and_ask_to_retry() {
+    let (_tmp, fs) = repo();
+    let provider = ScriptedToolProvider::new(vec![
+        truncated(calls(&[
+            ("a", "read_file", json!({"path": "README.md"})),
+            ("b", "finish", json!({"technologies": ["corte"]})),
+        ])),
+        finish("c"),
+    ]);
+    let (result, progress) = run(&provider, &fs, limits()).await;
+    let outcome = result.unwrap();
+    // El `finish` cortado no vale: vale el del turno siguiente.
+    assert_eq!(outcome.result, json!({"technologies": ["rust"]}));
+    assert!(outcome.files_read.is_empty());
+    assert!(progress.is_empty());
+    let requests = provider.requests();
+    let results = last_results(&requests[1]);
+    assert_eq!(results.len(), 2);
+    for result in results {
+        assert!(result.is_error);
+        assert!(result.content.contains("cut off"), "{}", result.content);
+    }
+}

@@ -939,3 +939,28 @@ async fn tools_401_is_auth() {
 
     assert_eq!(err, AiError::Auth);
 }
+
+#[tokio::test]
+async fn tools_max_tokens_stop_is_truncated() {
+    for (stop_reason, truncated) in [
+        ("max_tokens", true),
+        ("tool_use", false),
+        ("end_turn", false),
+    ] {
+        let server = MockServer::start().await;
+        mount_tools(
+            &server,
+            ResponseTemplate::new(200).set_body_json(json!({
+                "content": [{"type": "tool_use", "id": "toolu_1", "name": "read_file", "input": {}}],
+                "stop_reason": stop_reason,
+                "usage": {"input_tokens": 5, "output_tokens": 2}
+            })),
+        )
+        .await;
+        let response = provider(&server)
+            .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+            .await
+            .unwrap();
+        assert_eq!(response.truncated, truncated, "{stop_reason}");
+    }
+}

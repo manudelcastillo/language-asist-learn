@@ -66,6 +66,7 @@ pub fn calls(list: &[(&str, &str, serde_json::Value)]) -> Result<ToolResponse, A
             .collect(),
         raw: None,
         usage: TURN_USAGE,
+        truncated: false,
     })
 }
 
@@ -81,6 +82,7 @@ pub fn text(text: &str) -> Result<ToolResponse, AiError> {
         tool_calls: Vec::new(),
         raw: None,
         usage: TURN_USAGE,
+        truncated: false,
     })
 }
 

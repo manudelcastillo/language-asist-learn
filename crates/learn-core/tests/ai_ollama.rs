@@ -661,3 +661,30 @@ async fn complete_error_field_on_200_is_invalid_response() {
     let err = provider(&server).complete(request()).await.unwrap_err();
     assert_eq!(err, AiError::InvalidResponse("model runner crashed".into()));
 }
+
+#[tokio::test]
+async fn tools_length_done_reason_is_truncated() {
+    for (done_reason, truncated) in [
+        (json!("length"), true),
+        (json!("stop"), false),
+        (Value::Null, false),
+    ] {
+        let server = MockServer::start().await;
+        mount_chat(
+            &server,
+            ResponseTemplate::new(200).set_body_json(json!({
+                "message": {"role": "assistant", "content": "Lis"},
+                "done": true,
+                "done_reason": done_reason,
+                "prompt_eval_count": 5,
+                "eval_count": 2
+            })),
+        )
+        .await;
+        let response = provider(&server)
+            .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+            .await
+            .unwrap();
+        assert_eq!(response.truncated, truncated, "{done_reason}");
+    }
+}

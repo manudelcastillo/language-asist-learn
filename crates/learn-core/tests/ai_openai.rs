@@ -850,3 +850,27 @@ async fn http_400_other_stays_http() {
         .unwrap_err();
     assert!(matches!(err, AiError::Auth), "{err:?}");
 }
+
+#[tokio::test]
+async fn tools_length_finish_reason_is_truncated() {
+    for (finish_reason, truncated) in [("length", true), ("tool_calls", false), ("stop", false)] {
+        let server = MockServer::start().await;
+        mount_tools(
+            &server,
+            ResponseTemplate::new(200).set_body_json(json!({
+                "choices": [{
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "Lis"},
+                    "finish_reason": finish_reason
+                }],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 2}
+            })),
+        )
+        .await;
+        let response = provider(&server)
+            .complete_with_tools(tool_request(vec![AgentMessage::User("Hola".into())]))
+            .await
+            .unwrap();
+        assert_eq!(response.truncated, truncated, "{finish_reason}");
+    }
+}

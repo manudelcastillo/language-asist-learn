@@ -108,6 +108,7 @@ impl AiProvider for OllamaProvider {
             return Err(AiError::InvalidResponse(error));
         }
         let usage = reply.usage();
+        let truncated = reply.done_reason.as_deref() == Some(DONE_REASON_LENGTH);
         let message = reply.message.unwrap_or_default();
         // Ollama no da id de llamada: se genera uno por posición.
         let tool_calls = message
@@ -125,6 +126,7 @@ impl AiProvider for OllamaProvider {
             tool_calls,
             raw: None,
             usage,
+            truncated,
         })
     }
 }
@@ -298,7 +300,13 @@ struct ChatLine {
     eval_count: Option<u64>,
     /// Forma del error dentro del stream de Ollama.
     error: Option<String>,
+    /// `"length"` si se cortó por `num_predict`.
+    #[serde(default)]
+    done_reason: Option<String>,
 }
+
+/// `done_reason` de una respuesta cortada por el tope de tokens.
+const DONE_REASON_LENGTH: &str = "length";
 
 #[derive(Default, Deserialize)]
 struct ReplyMessage {

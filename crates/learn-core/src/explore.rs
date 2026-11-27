@@ -35,6 +35,8 @@ const ACTIVITY_PATTERN_MAX_CHARS: usize = 60;
 const INVALID_FINISH: &str =
     "invalid arguments: the input of `finish` must be a JSON object matching its schema";
 
+const TRUNCATED: &str = "your output was cut off by the output token limit, so this call \
+     was not run; retry more concisely";
 const LIMIT_REACHED_RESULT: &str = "limit reached; call `finish` now";
 const TOOLS_NUDGE: &str = "You have not used any tool yet: use the tools to explore the \
      repository, then call `finish` with your final answer.";
@@ -242,6 +244,7 @@ pub async fn explore(
         };
         let response = response.map_err(|kind| ExploreError::new(kind, usage))?;
         usage = usage + response.usage;
+        let truncated = response.truncated;
         let calls = response.tool_calls.clone();
         let text = response.text.clone();
         // Un turno sin texto ni llamadas no se guarda: Anthropic rechaza un
@@ -250,12 +253,28 @@ pub async fn explore(
             messages.push(response.into_message());
         }
 
+        // Un turno cortado por el tope de salida puede traer llamadas
+        // incompletas: no se ejecutan (tampoco un `finish`), se pide repetir.
+        if truncated && !calls.is_empty() {
+            let results = calls.iter().map(|c| error_result(c, TRUNCATED)).collect();
+            messages.push(AgentMessage::ToolResults(results));
+            if capped {
+                return Err(ExploreError::new(ExploreErrorKind::NoResult, usage));
+            }
+            if limit_reached(&state, usage, &limits) {
+                capped = true;
+                messages.push(AgentMessage::User(LIMIT_REACHED.to_owned()));
+            }
+            continue;
+        }
+
         if let Some(result) = calls.iter().find_map(finish_result) {
             return Ok(state.outcome(result.clone(), usage));
         }
 
         if calls.is_empty() {
-            if let Some(result) = json_object(&text) {
+            // Un JSON en un texto cortado no es la respuesta completa.
+            if let Some(result) = json_object(&text).filter(|_| !truncated) {
                 return Ok(state.outcome(result, usage));
             }
             // Sin ninguna herramienta usada aún: se le recuerda una vez que

@@ -18,6 +18,8 @@ const API_VERSION: &str = "2026-10-21";
 const DEFAULT_MAX_TOKENS: u32 = 16000;
 const DEFAULT_STREAM_MAX_TOKENS: u32 = 64000;
 const STOP_REASON_REFUSAL: &str = "refusal";
+/// `stop_reason` de un turno cortado por `max_tokens`.
+const STOP_REASON_MAX_TOKENS: &str = "max_tokens";
 
 pub struct AnthropicProvider {
     http: reqwest::Client,
@@ -137,6 +139,7 @@ impl AiProvider for AnthropicProvider {
         Ok(ToolResponse {
             text,
             tool_calls,
+            truncated: message.stop_reason.as_deref() == Some(STOP_REASON_MAX_TOKENS),
             raw: Some(serde_json::Value::Array(message.content)),
             usage: message.usage.into(),
         })

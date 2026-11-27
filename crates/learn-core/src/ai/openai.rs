@@ -117,12 +117,12 @@ impl AiProvider for OpenAiProvider {
             .send()
             .await?;
         let completion: CompletionResponse = check_tools_status(response).await?.json().await?;
-        let message = completion
+        let choice = completion
             .choices
             .into_iter()
             .next()
-            .ok_or_else(|| AiError::InvalidResponse("la respuesta no trae choices".into()))?
-            .message;
+            .ok_or_else(|| AiError::InvalidResponse("la respuesta no trae choices".into()))?;
+        let message = choice.message;
         if message.refusal.is_some() {
             return Err(AiError::Refusal);
         }
@@ -130,6 +130,7 @@ impl AiProvider for OpenAiProvider {
             text: message.content.unwrap_or_default(),
             tool_calls: message.tool_calls.into_iter().map(ToolCall::from).collect(),
             raw: None,
+            truncated: choice.finish_reason.as_deref() == Some(FINISH_REASON_LENGTH),
             usage: completion.usage.map(Usage::from).unwrap_or_default(),
         })
     }
@@ -314,7 +315,13 @@ struct CompletionResponse {
 #[derive(Deserialize)]
 struct Choice {
     message: ChoiceMessage,
+    /// `"length"` si se cortó por el tope de tokens de salida.
+    #[serde(default)]
+    finish_reason: Option<String>,
 }
+
+/// `finish_reason` de una respuesta cortada por el tope de tokens.
+const FINISH_REASON_LENGTH: &str = "length";
 
 #[derive(Deserialize)]
 struct ChoiceMessage {

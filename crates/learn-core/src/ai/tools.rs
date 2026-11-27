@@ -64,6 +64,9 @@ pub struct ToolResponse {
     /// Contenido del turno tal como lo devolvió el proveedor.
     pub raw: Option<serde_json::Value>,
     pub usage: Usage,
+    /// El turno se cortó por el tope de tokens de salida: el texto y las
+    /// llamadas pueden estar incompletos.
+    pub truncated: bool,
 }
 
 impl ToolResponse {
@@ -129,6 +132,7 @@ mod tests {
             tool_calls: vec![call.clone()],
             raw: Some(raw.clone()),
             usage: Usage::default(),
+            truncated: false,
         };
         assert_eq!(
             response.into_message(),
