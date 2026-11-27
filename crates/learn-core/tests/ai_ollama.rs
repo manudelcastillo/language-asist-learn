@@ -568,14 +568,8 @@ async fn max_tokens_becomes_num_predict() {
     provider(&server).complete(req).await.unwrap();
     assert_eq!(
         received_body(&server).await["options"],
-        json!({"num_predict": 300})
+        json!({"num_ctx": 32768, "num_predict": 300})
     );
-
-    // Sin `max_tokens`, `options` se omite.
-    let server = MockServer::start().await;
-    mount_chat(&server, tool_text_response()).await;
-    provider(&server).complete(request()).await.unwrap();
-    assert!(received_body(&server).await.get("options").is_none());
 
     // También en streaming.
     let server = MockServer::start().await;
@@ -589,7 +583,7 @@ async fn max_tokens_becomes_num_predict() {
     let _: Vec<_> = provider(&server).stream(req).await.unwrap().collect().await;
     assert_eq!(
         received_body(&server).await["options"],
-        json!({"num_predict": 300})
+        json!({"num_ctx": 32768, "num_predict": 300})
     );
 
     // Con herramientas, junto a `num_ctx`.
@@ -601,6 +595,58 @@ async fn max_tokens_becomes_num_predict() {
     assert_eq!(
         received_body(&server).await["options"],
         json!({"num_ctx": 32768, "num_predict": 300})
+    );
+}
+
+#[tokio::test]
+async fn every_request_sets_num_ctx() {
+    // `complete` sin `max_tokens`.
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    provider(&server).complete(request()).await.unwrap();
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_ctx": 32768})
+    );
+
+    // `stream` sin `max_tokens`.
+    let server = MockServer::start().await;
+    mount_chat(
+        &server,
+        ResponseTemplate::new(200).set_body_string("{\"done\":true}\n"),
+    )
+    .await;
+    let _: Vec<_> = provider(&server)
+        .stream(request())
+        .await
+        .unwrap()
+        .collect()
+        .await;
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_ctx": 32768})
+    );
+
+    // Con herramientas y sin ventana pedida, la de siempre.
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    let mut req = tool_request(vec![AgentMessage::User("Hola".into())]);
+    req.context_tokens = None;
+    provider(&server).complete_with_tools(req).await.unwrap();
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_ctx": 32768})
+    );
+
+    // Si la petición pide otra ventana, se respeta.
+    let server = MockServer::start().await;
+    mount_chat(&server, tool_text_response()).await;
+    let mut req = tool_request(vec![AgentMessage::User("Hola".into())]);
+    req.context_tokens = Some(8_192);
+    provider(&server).complete_with_tools(req).await.unwrap();
+    assert_eq!(
+        received_body(&server).await["options"],
+        json!({"num_ctx": 8192})
     );
 }
 

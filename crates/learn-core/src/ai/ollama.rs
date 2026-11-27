@@ -160,25 +160,29 @@ struct ChatBody<'a> {
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    options: Option<Options>,
+    options: Options,
 }
 
-/// Parámetros del modelo. Si no hay ninguno, `options` se omite entera.
+/// Ventana de contexto que se pide en toda petición que no diga otra: la de
+/// serie de Ollama (2048–4096 según la versión) se queda corta para un
+/// prompt con perfil, notas del repo y un plan, y Ollama la recorta en
+/// silencio.
+pub const DEFAULT_NUM_CTX: u32 = 32_768;
+
+/// Parámetros del modelo.
 #[derive(Serialize)]
 struct Options {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    num_ctx: Option<u32>,
+    num_ctx: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     num_predict: Option<u32>,
 }
 
 impl Options {
-    fn new(num_ctx: Option<u32>, num_predict: Option<u32>) -> Option<Self> {
-        (num_ctx.is_some() || num_predict.is_some()).then_some(Self {
-            num_ctx,
+    fn new(num_ctx: Option<u32>, num_predict: Option<u32>) -> Self {
+        Self {
+            num_ctx: num_ctx.unwrap_or(DEFAULT_NUM_CTX),
             num_predict,
-        })
+        }
     }
 }
 
@@ -190,8 +194,7 @@ struct ToolsBody<'a> {
     messages: Vec<serde_json::Value>,
     tools: Vec<serde_json::Value>,
     stream: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    options: Option<Options>,
+    options: Options,
 }
 
 impl<'a> ToolsBody<'a> {
