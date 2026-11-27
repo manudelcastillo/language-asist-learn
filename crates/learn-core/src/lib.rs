@@ -13,6 +13,7 @@ pub mod profile;
 mod prompts;
 pub mod repo_fs;
 pub mod repos;
+pub mod runner;
 pub mod secrets;
 pub mod settings;
 pub mod store;

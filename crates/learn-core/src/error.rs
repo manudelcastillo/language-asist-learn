@@ -1,5 +1,6 @@
 use crate::ai::AiError;
 use crate::explore::{ExploreError, ExploreErrorKind};
+use crate::runner::RunnerError;
 use crate::settings::ProviderKind;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
@@ -21,6 +22,10 @@ pub enum Error {
     Ai(#[from] AiError),
     #[error("operación cancelada")]
     Cancelled,
+    #[error("Docker no está disponible: {0}")]
+    DockerUnavailable(String),
+    #[error("error de Docker: {0}")]
+    Docker(String),
     /// Fallo inesperado del propio núcleo (p. ej. una tarea que entró en pánico).
     #[error("error interno: {0}")]
     Internal(String),
@@ -59,6 +64,17 @@ impl From<ExploreError> for Error {
     }
 }
 
+impl From<RunnerError> for Error {
+    fn from(e: RunnerError) -> Self {
+        match e {
+            RunnerError::Unavailable(status) => Error::DockerUnavailable(status.to_string()),
+            RunnerError::ImageNotFound(_) => Error::Docker(e.to_string()),
+            RunnerError::Cancelled => Error::Cancelled,
+            RunnerError::Docker(message) => Error::Docker(message),
+        }
+    }
+}
+
 impl Error {
     /// Identificador estable del tipo de error para la UI (camelCase).
     pub fn kind(&self) -> String {
@@ -70,6 +86,8 @@ impl Error {
             Error::SecretStoreUnavailable(_) => "secretStoreUnavailable",
             Error::MissingApiKey { .. } => "missingApiKey",
             Error::Cancelled => "cancelled",
+            Error::DockerUnavailable(_) => "dockerUnavailable",
+            Error::Docker(_) => "docker",
             Error::Internal(_) => "internal",
             Error::Ai(ai) => return format!("ai.{}", ai.kind()),
         };
