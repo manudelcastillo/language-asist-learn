@@ -6,9 +6,11 @@
 //! deben ejecutarse en paralelo.
 
 use bollard::Docker;
-use bollard::models::{ContainerCreateBody, HostConfig};
+use bollard::models::{ContainerConfig, ContainerCreateBody, HostConfig};
 use bollard::query_parameters::{
-    CreateContainerOptionsBuilder, ListContainersOptionsBuilder, RemoveImageOptionsBuilder,
+    CommitContainerOptionsBuilder, CreateContainerOptionsBuilder, ListContainersOptionsBuilder,
+    ListImagesOptionsBuilder, RemoveContainerOptionsBuilder, RemoveImageOptions,
+    RemoveImageOptionsBuilder,
 };
 use learn_core::runner::{
     BuildEnv, ContainerRuntime, DockerRuntime, DockerStatus, MAX_OUTPUT_BYTES, PullProgress,
@@ -257,7 +259,196 @@ async fn memory_hog_is_killed() {
     ensure_alpine(&rt).await;
     // Duplica una cadena hasta pasar de 2 GB.
     let out = run(&rt, request("x=a; while :; do x=\"$x$x\"; done", 120)).await;
+    assert!(!out.timed_out, "{}", out.output);
     assert_ne!(out.exit_code, Some(0), "{}", out.output);
+    assert_no_lal_containers().await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn command_that_closes_its_output_still_reports_exit_code() {
+    let rt = runtime();
+    ensure_alpine(&rt).await;
+    let started = Instant::now();
+    // Cierra su salida y sigue trabajando más de lo que el antiguo sondeo
+    // (unos 2 s) esperaba.
+    let out = run(
+        &rt,
+        request("echo antes; exec >&- 2>&-; sleep 4; exit 3", 30),
+    )
+    .await;
+    assert_eq!(out.exit_code, Some(3), "{}", out.output);
+    assert!(!out.timed_out);
+    assert_eq!(out.output, "antes\n");
+    assert!(started.elapsed() >= Duration::from_secs(4));
+    assert_no_lal_containers().await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn background_child_holding_output_does_not_time_out() {
+    let rt = runtime();
+    ensure_alpine(&rt).await;
+    // `servidor & tests`: el shell termina, el hijo mantiene la salida
+    // abierta. No se espera al hijo: Docker 29 corta la salida 2 s después
+    // de que salga el shell (y hasta entonces no responde al sondeo), así
+    // que se pide terminar muy por debajo del tiempo de 20 s.
+    let out = run(&rt, request("sleep 60 & echo hecho; exit 5", 20)).await;
+    assert!(!out.timed_out, "{}", out.output);
+    assert_eq!(out.exit_code, Some(5));
+    assert_eq!(out.output, "hecho\n");
+    assert!(out.duration_ms < 5_000, "{} ms", out.duration_ms);
+    assert_no_lal_containers().await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn keepalive_is_bounded_by_the_timeout() {
+    let rt = Arc::new(runtime());
+    ensure_alpine(&rt).await;
+    let task = {
+        let rt = rt.clone();
+        tokio::spawn(async move { run(&rt, request("sleep 4", 7)).await })
+    };
+    let container = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(id) = lal_containers().await.into_iter().next() {
+                return id;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("el contenedor no apareció");
+    let config = docker()
+        .inspect_container(&container, None)
+        .await
+        .unwrap()
+        .config
+        .unwrap();
+    let mut command = config.entrypoint.unwrap_or_default();
+    command.extend(config.cmd.unwrap_or_default());
+    // El tiempo de la ejecución más 30 s de gracia.
+    assert_eq!(command, ["sleep", "37"]);
+    assert_eq!(task.await.unwrap().exit_code, Some(0));
+    assert_no_lal_containers().await;
+}
+
+/// Las imágenes sin etiqueta, por id.
+async fn dangling_images() -> Vec<String> {
+    let filters = HashMap::from([("dangling".to_string(), vec!["true".to_string()])]);
+    let options = ListImagesOptionsBuilder::default()
+        .all(true)
+        .filters(&filters)
+        .build();
+    docker()
+        .list_images(Some(options))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect()
+}
+
+#[tokio::test]
+#[ignore]
+async fn sweep_removes_dangling_app_images_only() {
+    let rt = runtime();
+    ensure_alpine(&rt).await;
+    let docker = docker();
+    let tag = unique_tag();
+    let cancel = CancellationToken::new();
+    rt.build_env(build_request(&tag, "echo uno > /opt/marca"), &cancel)
+        .await
+        .unwrap();
+    let old_id = docker.inspect_image(&tag).await.unwrap().id.unwrap();
+    // Un contenedor que la usa impide quitar la imagen anterior al rehacerla:
+    // queda sin etiqueta.
+    let body = ContainerCreateBody {
+        image: Some(old_id.clone()),
+        cmd: Some(vec!["true".into()]),
+        labels: Some(HashMap::from([("lal".into(), "1".into())])),
+        ..Default::default()
+    };
+    let name = format!("lal-test-sweep-{}", uuid::Uuid::new_v4().simple());
+    let options = CreateContainerOptionsBuilder::default().name(&name).build();
+    docker.create_container(Some(options), body).await.unwrap();
+    rt.build_env(build_request(&tag, "echo dos > /opt/marca"), &cancel)
+        .await
+        .unwrap();
+    let new_id = docker.inspect_image(&tag).await.unwrap().id.unwrap();
+    assert_ne!(new_id, old_id);
+    assert!(dangling_images().await.contains(&old_id));
+
+    // Una imagen sin etiqueta que no es de la app no se toca.
+    let foreign = ContainerCreateBody {
+        image: Some(ALPINE.into()),
+        cmd: Some(vec!["true".into()]),
+        ..Default::default()
+    };
+    let foreign_name = format!("lal-test-ajeno-{}", uuid::Uuid::new_v4().simple());
+    let options = CreateContainerOptionsBuilder::default()
+        .name(&foreign_name)
+        .build();
+    docker
+        .create_container(Some(options), foreign)
+        .await
+        .unwrap();
+    let commit = CommitContainerOptionsBuilder::default()
+        .container(&foreign_name)
+        .build();
+    let foreign_image = docker
+        .commit_container(commit, ContainerConfig::default())
+        .await
+        .unwrap()
+        .id;
+    let _ = docker
+        .remove_container(
+            &foreign_name,
+            Some(RemoveContainerOptionsBuilder::default().force(true).build()),
+        )
+        .await;
+
+    assert_eq!(rt.sweep().await.unwrap(), 1);
+    let dangling = dangling_images().await;
+    assert!(!dangling.contains(&old_id), "{dangling:?}");
+    assert!(dangling.contains(&foreign_image), "{dangling:?}");
+    // La imagen con etiqueta sigue.
+    assert_eq!(
+        docker.inspect_image(&tag).await.unwrap().id.unwrap(),
+        new_id
+    );
+
+    let _ = docker
+        .remove_image(&foreign_image, None::<RemoveImageOptions>, None)
+        .await;
+    rt.remove_image(&tag).await.unwrap();
+    drop_test_image(&tag).await;
+    assert_no_lal_containers().await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn failed_rebuild_keeps_the_previous_image() {
+    let rt = runtime();
+    ensure_alpine(&rt).await;
+    let tag = unique_tag();
+    let cancel = CancellationToken::new();
+    rt.build_env(build_request(&tag, "echo buena > /opt/marca"), &cancel)
+        .await
+        .unwrap();
+    let id = docker().inspect_image(&tag).await.unwrap().id;
+    let out = rt
+        .build_env(build_request(&tag, "echo rota; exit 4"), &cancel)
+        .await
+        .unwrap();
+    assert_eq!(out.exit_code, Some(4));
+    assert_eq!(docker().inspect_image(&tag).await.unwrap().id, id);
+    let mut req = request("cat /opt/marca", 30);
+    req.image = tag.clone();
+    assert_eq!(run(&rt, req).await.output, "buena\n");
+    rt.remove_image(&tag).await.unwrap();
+    drop_test_image(&tag).await;
     assert_no_lal_containers().await;
 }
 

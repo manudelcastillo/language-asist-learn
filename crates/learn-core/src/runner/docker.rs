@@ -2,7 +2,8 @@
 //! el comando `docker`.
 //!
 //! Cada llamada crea su propio contenedor con un nombre único, lo mantiene
-//! vivo con un proceso neutro (`KEEPALIVE`), crea la carpeta de trabajo, sube
+//! vivo con un proceso neutro que termina solo poco después del tiempo de la
+//! llamada (`keepalive`), crea la carpeta de trabajo, sube
 //! los archivos como un tar en memoria y ejecuta el comando con la API de
 //! exec. El contenedor se elimina (forzado) siempre al terminar: con éxito,
 //! error, tiempo agotado o cancelación; y si el futuro se abandona a medias,
@@ -29,9 +30,12 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 /// Tiempo máximo para saber el estado de Docker: un demonio colgado no debe
 /// bloquear la UI.
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
-/// Proceso principal del contenedor: no hace nada, solo lo mantiene vivo para
-/// subir archivos y ejecutar el comando. Funciona en alpine y en debian.
-const KEEPALIVE: &str = "while :; do sleep 3600; done";
+/// Margen del proceso principal del contenedor sobre el tiempo del comando:
+/// cubre crear la carpeta, subir los archivos y guardar la imagen.
+const KEEPALIVE_GRACE: Duration = Duration::from_secs(30);
+/// Tras terminar el proceso principal de un exec, lo que se espera a la
+/// salida que ya iba de camino.
+const DRAIN_GRACE: Duration = Duration::from_millis(200);
 /// Socket de Docker si no hay `DOCKER_HOST`.
 const DEFAULT_HOST: &str = "unix:///var/run/docker.sock";
 const MKDIR_TIMEOUT: Duration = Duration::from_secs(30);
@@ -77,8 +81,17 @@ impl DockerRuntime {
         Ok(docker)
     }
 
-    /// Configuración común de todo contenedor de la app.
-    fn container_body(&self, image: &str, workdir: &str, network: Network) -> ContainerCreateBody {
+    /// Configuración común de todo contenedor de la app. Su proceso
+    /// principal no hace nada (solo lo mantiene vivo para subir archivos y
+    /// ejecutar el comando) y termina solo tras `timeout` más
+    /// [`KEEPALIVE_GRACE`]: si no se llega a eliminar, no queda en marcha.
+    fn container_body(
+        &self,
+        image: &str,
+        workdir: &str,
+        network: Network,
+        timeout: Duration,
+    ) -> ContainerCreateBody {
         let memory = i64::try_from(self.limits.memory_bytes).unwrap_or(i64::MAX);
         let host_config = HostConfig {
             nano_cpus: Some((self.limits.cpus * 1e9) as i64),
@@ -108,7 +121,7 @@ impl DockerRuntime {
         };
         ContainerCreateBody {
             image: Some(image.to_owned()),
-            entrypoint: Some(vec!["sh".into(), "-c".into(), KEEPALIVE.into()]),
+            entrypoint: Some(keepalive(timeout)),
             working_dir: Some(workdir.to_owned()),
             labels: Some(app_labels()),
             network_disabled: Some(network == Network::None),
@@ -238,6 +251,14 @@ enum Network {
     None,
     /// La red por defecto de Docker: solo para instalar dependencias.
     Default,
+}
+
+/// `sleep <timeout + gracia>` en segundos, redondeando hacia arriba. `sleep`
+/// existe en alpine y en debian.
+fn keepalive(timeout: Duration) -> Vec<String> {
+    let lifetime = timeout + KEEPALIVE_GRACE;
+    let secs = lifetime.as_secs() + u64::from(lifetime.subsec_nanos() > 0);
+    vec!["sleep".into(), secs.to_string()]
 }
 
 fn app_labels() -> HashMap<String, String> {
@@ -405,12 +426,44 @@ async fn exec(
             else {
                 return Err(RunnerError::Docker("exec sin salida adjunta".into()));
             };
-            while let Some(chunk) = output.next().await {
-                match chunk? {
-                    LogOutput::StdOut { message }
-                    | LogOutput::StdErr { message }
-                    | LogOutput::Console { message } => buffer.push(&message),
-                    LogOutput::StdIn { .. } => {}
+            let mut push = |chunk: LogOutput| match chunk {
+                LogOutput::StdOut { message }
+                | LogOutput::StdErr { message }
+                | LogOutput::Console { message } => buffer.push(&message),
+                LogOutput::StdIn { .. } => {}
+            };
+            // Se lee la salida y, a la vez, se sondea el estado del exec: un
+            // hijo en segundo plano (`servidor & tests`) puede mantener la
+            // salida abierta cuando el proceso principal ya terminó. El
+            // sondeo avanza junto a la lectura, sin pararla: Docker puede
+            // retener la respuesta mientras espera a que se lea la salida.
+            let exited = async {
+                let mut backoff = Backoff::new();
+                loop {
+                    tokio::time::sleep(backoff.next()).await;
+                    if let Some(code) = exec_exit(docker, &created.id).await? {
+                        return Ok::<_, RunnerError>(code);
+                    }
+                }
+            };
+            tokio::pin!(exited);
+            loop {
+                tokio::select! {
+                    chunk = output.next() => match chunk {
+                        Some(chunk) => push(chunk?),
+                        None => break,
+                    },
+                    code = &mut exited => {
+                        let code = code?;
+                        // Lo que ya iba de camino, sin esperar al hijo.
+                        let drain = async {
+                            while let Some(Ok(chunk)) = output.next().await {
+                                push(chunk);
+                            }
+                        };
+                        let _ = tokio::time::timeout(DRAIN_GRACE, drain).await;
+                        return Ok(code);
+                    }
                 }
             }
             exit_code(docker, &created.id).await
@@ -436,19 +489,44 @@ fn shell(command: &str) -> Vec<String> {
     vec!["sh".into(), "-c".into(), format!("exec 2>&1\n{command}")]
 }
 
-/// Código de salida de un exec cuya salida ya terminó. Docker puede tardar
-/// un instante en marcarlo como acabado.
-async fn exit_code(docker: &Docker, exec_id: &str) -> Result<Option<i64>, RunnerError> {
-    for _ in 0..100 {
-        let inspect = docker.inspect_exec(exec_id).await?;
-        if inspect.running != Some(true) {
-            return Ok(inspect.exit_code);
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+/// Intervalos crecientes para sondear el estado de un exec: rápido al
+/// principio, sin cargar a Docker si el comando tarda.
+struct Backoff {
+    next: Duration,
+}
+
+impl Backoff {
+    const FIRST: Duration = Duration::from_millis(20);
+    const MAX: Duration = Duration::from_millis(250);
+
+    fn new() -> Self {
+        Self { next: Self::FIRST }
     }
-    Err(RunnerError::Docker(
-        "el comando cerró su salida pero sigue en marcha".into(),
-    ))
+
+    fn next(&mut self) -> Duration {
+        let current = self.next;
+        self.next = (current * 2).min(Self::MAX);
+        current
+    }
+}
+
+/// `Some(código)` si el proceso principal del exec ya terminó.
+async fn exec_exit(docker: &Docker, exec_id: &str) -> Result<Option<Option<i64>>, RunnerError> {
+    let inspect = docker.inspect_exec(exec_id).await?;
+    Ok((inspect.running != Some(true)).then_some(inspect.exit_code))
+}
+
+/// Código de salida de un exec cuya salida ya terminó. El comando puede
+/// haber cerrado su salida y seguir en marcha: se espera sin tope propio, que
+/// ya lo pone el tiempo de la ejecución.
+async fn exit_code(docker: &Docker, exec_id: &str) -> Result<Option<i64>, RunnerError> {
+    let mut backoff = Backoff::new();
+    loop {
+        if let Some(code) = exec_exit(docker, exec_id).await? {
+            return Ok(code);
+        }
+        tokio::time::sleep(backoff.next()).await;
+    }
 }
 
 /// Guarda solo los últimos `limit` bytes de la salida, sin retener nunca más
@@ -657,7 +735,8 @@ impl ContainerRuntime for DockerRuntime {
             }
             Err(e) => return Err(e.into()),
         };
-        let body = self.container_body(&req.base_image, &req.workdir, Network::Default);
+        let body =
+            self.container_body(&req.base_image, &req.workdir, Network::Default, req.timeout);
         let container = self
             .start_container(&docker, body, &req.workdir, tar, cancel)
             .await?;
@@ -703,7 +782,7 @@ impl ContainerRuntime for DockerRuntime {
             .then(|| build_tar(&req.files))
             .transpose()?;
         let docker = cancellable(cancel, self.client()).await?;
-        let body = self.container_body(&req.image, &req.workdir, Network::None);
+        let body = self.container_body(&req.image, &req.workdir, Network::None, req.timeout);
         let container = self
             .start_container(&docker, body, &req.workdir, tar, cancel)
             .await?;
@@ -765,7 +844,9 @@ impl ContainerRuntime for DockerRuntime {
     }
 
     /// Pensado para el arranque de la app: también elimina los contenedores
-    /// de ejecuciones en curso.
+    /// de ejecuciones en curso. Después quita las imágenes de la app que
+    /// quedaron sin etiqueta (una imagen de entorno sustituida mientras un
+    /// contenedor la usaba); nunca una con etiqueta ni una ajena.
     async fn sweep(&self) -> Result<u32, RunnerError> {
         let docker = self.client().await?;
         let options = ListContainersOptionsBuilder::new()
@@ -778,6 +859,20 @@ impl ContainerRuntime for DockerRuntime {
                 && remove_container(&docker, &id).await
             {
                 removed += 1;
+            }
+        }
+        let mut filters = label_filter();
+        filters.insert("dangling".to_owned(), vec!["true".to_owned()]);
+        let options = ListImagesOptionsBuilder::new().filters(&filters).build();
+        for image in docker.list_images(Some(options)).await? {
+            let labels = &image.labels;
+            if image.repo_tags.is_empty()
+                && labels.get(LABEL_KEY).map(String::as_str) == Some(LABEL_VALUE)
+            {
+                // Si algo la usa todavía, se queda para la próxima vez.
+                let _ = docker
+                    .remove_image(&image.id, None::<RemoveImageOptions>, None)
+                    .await;
             }
         }
         Ok(removed)
@@ -957,6 +1052,19 @@ mod tests {
             Some(80)
         );
         assert_eq!(step(Some("b"), "Pull complete", None, None), Some(99));
+    }
+
+    #[test]
+    fn keepalive_lasts_the_timeout_plus_grace() {
+        assert_eq!(keepalive(Duration::from_secs(60)), ["sleep", "90"]);
+        assert_eq!(keepalive(Duration::from_millis(1_500)), ["sleep", "32"]);
+    }
+
+    #[test]
+    fn backoff_grows_up_to_its_cap() {
+        let mut backoff = Backoff::new();
+        let steps: Vec<u128> = (0..6).map(|_| backoff.next().as_millis()).collect();
+        assert_eq!(steps, [20, 40, 80, 160, 250, 250]);
     }
 
     #[test]

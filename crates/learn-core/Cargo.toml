@@ -9,7 +9,6 @@ name = "learn_core"
 [dependencies]
 async-trait = "0.1.92"
 bollard = "0.21.1"
-bytes = "1.12.2"
 directories = "6.0.0"
 futures = "0.3.34"
 globset = "0.4.22"

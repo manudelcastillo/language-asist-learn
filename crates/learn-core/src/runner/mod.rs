@@ -207,7 +207,8 @@ pub trait ContainerRuntime: Send + Sync {
     /// Las imágenes de entorno (`lal-exercise-*`).
     async fn env_images(&self) -> Result<Vec<EnvImage>, RunnerError>;
 
-    /// Elimina los contenedores de la app que hayan quedado; devuelve cuántos.
+    /// Elimina los contenedores de la app que hayan quedado, y sus imágenes
+    /// sin etiqueta; devuelve cuántos contenedores.
     async fn sweep(&self) -> Result<u32, RunnerError>;
 }
 
