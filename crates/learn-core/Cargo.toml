@@ -7,8 +7,12 @@ edition.workspace = true
 name = "learn_core"
 
 [dependencies]
+directories = "6.0.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite_migration = "2.9.0"
 serde = "1"
 thiserror = "2"
 
 [dev-dependencies]
 serde_json = "1"
+tempfile = "3.27.0"
