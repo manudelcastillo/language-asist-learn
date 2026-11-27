@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use learn_core::ai::{AiError, Usage};
 use learn_core::explore::ExploreProgress;
 use learn_core::ops::{
-    AppEvent, EventSink, NullSink, Operation, OperationKind, OperationStatus, Operations,
+    AppEvent, EventSink, NullSink, Operation, OperationKind, OperationStatus, OperationTarget,
+    Operations,
 };
 use learn_core::{App, Error};
 use serde_json::json;
@@ -267,6 +268,45 @@ fn duplicate_running_target_is_rejected() {
 }
 
 #[test]
+fn technology_target_is_part_of_the_target() {
+    let (_, ops) = recording();
+    let repo = Some(Uuid::new_v4());
+    let tech = Uuid::new_v4();
+    let target = OperationTarget {
+        repo_id: repo,
+        technology_id: Some(tech),
+        ..OperationTarget::default()
+    };
+    let (id, _) = ops.start_target(OperationKind::Explore, target).unwrap();
+    assert_eq!(ops.get(id).unwrap().technology_id, Some(tech));
+    assert_eq!(
+        ops.running_for_technology(OperationKind::Explore, tech),
+        Some(id)
+    );
+    assert_eq!(
+        ops.running_for_technology(OperationKind::Section, tech),
+        None
+    );
+    let err = ops
+        .start_target(OperationKind::Explore, target)
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+
+    // Otra tecnología del mismo repo sí se permite, y una terminada ya no
+    // cuenta como en curso.
+    let other = OperationTarget {
+        technology_id: Some(Uuid::new_v4()),
+        ..target
+    };
+    ops.start_target(OperationKind::Explore, other).unwrap();
+    ops.finish(id, Ok(()));
+    assert_eq!(
+        ops.running_for_technology(OperationKind::Explore, tech),
+        None
+    );
+}
+
+#[test]
 fn same_target_allowed_after_finish() {
     let (_, ops) = recording();
     let repo = Some(Uuid::new_v4());
@@ -369,6 +409,7 @@ fn operation_event_shape() {
             "repoId": repo.to_string(),
             "learningId": null,
             "sectionId": null,
+            "technologyId": null,
             "status": "failed",
             "progress": {
                 "steps": 2,

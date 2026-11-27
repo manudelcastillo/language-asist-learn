@@ -13,8 +13,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, ModelInfo, http_client};
-use crate::learn;
-use crate::ops::{EventSink, NullSink, Operation, OperationKind, Operations};
+use crate::learn::{self, PlanStart};
+use crate::learnings::{
+    Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
+};
+use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget, Operations};
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
 use crate::repos::{FileRead, Repo, RepoRepo};
 use crate::secrets::SecretStore;
@@ -85,9 +88,7 @@ impl App {
     pub(crate) fn start_operation<F>(
         &self,
         kind: OperationKind,
-        repo_id: Option<Uuid>,
-        learning_id: Option<Uuid>,
-        section_id: Option<Uuid>,
+        target: OperationTarget,
         task: impl FnOnce(Uuid, CancellationToken) -> F,
     ) -> Result<Uuid>
     where
@@ -99,10 +100,7 @@ impl App {
                     .into(),
             )
         })?;
-        let (id, cancel) = self
-            .inner
-            .operations
-            .start(kind, repo_id, learning_id, section_id)?;
+        let (id, cancel) = self.inner.operations.start_target(kind, target)?;
         self.spawn_operation(&runtime, id, task(id, cancel));
         Ok(id)
     }
@@ -212,11 +210,13 @@ impl App {
         RepoRepo::get(&self.inner.store, id)
     }
 
-    /// Cancela las operaciones en curso del repo y lo borra con sus
-    /// tecnologías y lecturas.
+    /// Borra el repo con sus tecnologías y lecturas (sus planes se quedan,
+    /// sin repo) y después cancela sus operaciones en curso: una tarea que
+    /// vuelva a leer el repo al arrancar ya no lo encuentra.
     pub fn remove_repo(&self, id: Uuid) -> Result<()> {
+        RepoRepo::remove(&self.inner.store, id)?;
         learn::cancel_repo_operations(&self.inner.operations, id);
-        RepoRepo::remove(&self.inner.store, id)
+        Ok(())
     }
 
     pub fn grant_repo_permission(&self, id: Uuid) -> Result<Repo> {
@@ -268,14 +268,142 @@ impl App {
             repo_id,
         )?;
         let app = self.clone();
+        let target = OperationTarget {
+            repo_id: Some(repo_id),
+            ..OperationTarget::default()
+        };
         self.start_operation(
             OperationKind::Detect,
-            Some(repo_id),
-            None,
-            None,
+            target,
             move |id, cancel| async move {
                 let inner = &app.inner;
                 learn::run_detection(&inner.store, &inner.operations, id, &cancel, job).await
+            },
+        )
+    }
+
+    /// Empieza un plan de una tecnología del repo o de una palabra clave
+    /// (exactamente una de las dos):
+    /// - una tecnología que ya tiene plan devuelve ese plan, y una con
+    ///   exploración en curso devuelve esa operación, sin pedir nada a la IA;
+    /// - una palabra clave, o una tecnología de un repo sin permiso vigente,
+    ///   crea un plan directo: espera a la IA y devuelve el plan;
+    /// - una tecnología de un repo con permiso lanza una exploración enfocada
+    ///   (operación `Explore`) y devuelve su id; el plan llega con la
+    ///   operación terminada (`learningId`).
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub async fn start_learning(&self, req: StartLearning) -> Result<StartedLearning> {
+        let inner = &self.inner;
+        let start = learn::prepare_learning(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            &inner.operations,
+            req,
+        )?;
+        match start {
+            PlanStart::Ready(started) => Ok(started),
+            PlanStart::Direct(job) => Ok(StartedLearning {
+                learning_id: Some(learn::create_direct_plan(&inner.store, job).await?),
+                operation_id: None,
+            }),
+            PlanStart::Focused(job) => {
+                let technology_id = job.technology_id();
+                let target = job.target();
+                let app = self.clone();
+                let started = self.start_operation(
+                    OperationKind::Explore,
+                    target,
+                    move |id, cancel| async move {
+                        let inner = &app.inner;
+                        learn::run_focused_plan(&inner.store, &inner.operations, id, &cancel, job)
+                            .await
+                    },
+                );
+                // Otra llamada pudo registrar la misma exploración después de
+                // la comprobación: se devuelve esa.
+                let operation_id = match started {
+                    Ok(id) => id,
+                    Err(err) => inner
+                        .operations
+                        .running_for_technology(OperationKind::Explore, technology_id)
+                        .ok_or(err)?,
+                };
+                Ok(StartedLearning {
+                    learning_id: None,
+                    operation_id: Some(operation_id),
+                })
+            }
+        }
+    }
+
+    /// Los planes, del de actividad más reciente al más antiguo.
+    pub fn learnings(&self) -> Result<Vec<Learning>> {
+        LearningRepo::list(&self.inner.store)
+    }
+
+    pub fn learning(&self, id: Uuid) -> Result<LearningDetail> {
+        LearningRepo::detail(&self.inner.store, id)
+    }
+
+    /// Borra el plan con sus secciones y cancela sus operaciones en curso.
+    pub fn delete_learning(&self, id: Uuid) -> Result<()> {
+        LearningRepo::delete(&self.inner.store, id)?;
+        learn::cancel_learning_operations(&self.inner.operations, id);
+        Ok(())
+    }
+
+    pub fn set_section_done(&self, section_id: Uuid, done: bool) -> Result<LearningDetail> {
+        LearningRepo::set_section_done(&self.inner.store, section_id, done)
+    }
+
+    pub fn move_section(&self, section_id: Uuid, direction: Direction) -> Result<LearningDetail> {
+        LearningRepo::move_section(&self.inner.store, section_id, direction)
+    }
+
+    /// Quita la sección; quitar la última que queda es `InvalidInput`.
+    pub fn remove_section(&self, section_id: Uuid) -> Result<LearningDetail> {
+        LearningRepo::remove_section(&self.inner.store, section_id)
+    }
+
+    /// Pide un plan directo nuevo (con las notas del repo guardadas, si las
+    /// hay, sin volver a explorar) y sustituye las secciones. Espera a la IA;
+    /// si falla, las secciones anteriores se conservan.
+    pub async fn regenerate_plan(&self, learning_id: Uuid) -> Result<LearningDetail> {
+        let inner = &self.inner;
+        learn::regenerate_plan(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            &inner.operations,
+            learning_id,
+        )
+        .await
+    }
+
+    /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
+    /// operación `Explore` que, al terminar, sustituye las notas y las
+    /// secciones. Devuelve el id de la operación.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo); fuera de
+    /// él devuelve `Error::Internal` sin registrar nada.
+    pub fn reexplore_learning(&self, learning_id: Uuid) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job = learn::prepare_reexploration(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            learning_id,
+        )?;
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(
+            OperationKind::Explore,
+            target,
+            move |id, cancel| async move {
+                let inner = &app.inner;
+                learn::run_reexploration(&inner.store, &inner.operations, id, &cancel, job).await
             },
         )
     }
@@ -331,9 +459,11 @@ mod tests {
     #[test]
     fn start_operation_outside_runtime_registers_nothing() {
         let (_dir, app) = app();
-        let result = app.start_operation(OperationKind::Detect, None, None, None, |_, _| async {
-            Ok(())
-        });
+        let result = app.start_operation(
+            OperationKind::Detect,
+            OperationTarget::default(),
+            |_, _| async { Ok(()) },
+        );
         assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
         assert!(app.operations().is_empty());
     }
@@ -345,9 +475,7 @@ mod tests {
         let id = app
             .start_operation(
                 OperationKind::Detect,
-                None,
-                None,
-                None,
+                OperationTarget::default(),
                 move |id, _| async move {
                     tx.send(id).unwrap();
                     Ok(())
@@ -398,6 +526,48 @@ mod tests {
         let error = op.error.unwrap();
         assert_eq!(error.kind, "internal");
         assert!(error.message.contains("boom"), "{}", error.message);
+    }
+
+    /// Cuando la cancelación llega a la tarea, el repo ya está borrado: una
+    /// tarea que lo vuelva a leer al despertar ve `NotFound`. La tarea espera
+    /// en un hilo propio, sin ceder, para despertar en cuanto se cancela.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn remove_repo_deletes_before_cancelling() {
+        let (dir, app) = app();
+        let repo = app
+            .add_repo(dir.path().to_string_lossy().into_owned())
+            .unwrap();
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let (seen_tx, seen_rx) = tokio::sync::oneshot::channel();
+        let task_app = app.clone();
+        let target = OperationTarget {
+            repo_id: Some(repo.id),
+            ..OperationTarget::default()
+        };
+        app.start_operation(
+            OperationKind::Explore,
+            target,
+            move |_, cancel| async move {
+                let seen = tokio::task::spawn_blocking(move || {
+                    ready_tx.send(()).unwrap();
+                    while !cancel.is_cancelled() {
+                        std::hint::spin_loop();
+                    }
+                    RepoRepo::get(&task_app.inner.store, repo.id)
+                })
+                .await
+                .unwrap();
+                seen_tx.send(seen.map(|_| ())).unwrap();
+                Err(Error::Cancelled)
+            },
+        )
+        .unwrap();
+        ready_rx.await.unwrap();
+
+        app.remove_repo(repo.id).unwrap();
+
+        let seen = seen_rx.await.unwrap();
+        assert!(matches!(seen, Err(Error::NotFound(_))), "{seen:?}");
     }
 
     #[tokio::test]

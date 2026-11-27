@@ -3,6 +3,7 @@ mod app;
 mod error;
 pub mod explore;
 mod learn;
+pub mod learnings;
 mod lenient;
 pub mod ops;
 pub mod paths;

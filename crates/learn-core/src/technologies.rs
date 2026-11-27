@@ -380,6 +380,26 @@ impl TechRepo {
         Self::get(store, id)
     }
 
+    /// Confirma la tecnología al empezar un plan de ella (si estaba propuesta
+    /// o descartada). `NotFound` si no existe.
+    pub(crate) fn confirm_in(conn: &Connection, id: Uuid) -> Result<()> {
+        let exists = optional(conn.query_row(
+            "SELECT 1 FROM technologies WHERE id = ?1",
+            [id.to_string()],
+            |_| Ok(()),
+        ))?
+        .is_some();
+        if !exists {
+            return Err(Error::NotFound(format!("tecnología {id}")));
+        }
+        let confirmed = db_value(TechStatus::Confirmed);
+        conn.execute(
+            "UPDATE technologies SET status = ?1, updated_at = ?2 WHERE id = ?3 AND status <> ?1",
+            (&confirmed, now()?, id.to_string()),
+        )?;
+        Ok(())
+    }
+
     /// Fusiona el resultado de una detección con lo guardado y devuelve la
     /// lista resultante. Todo o nada.
     pub fn merge_detected(

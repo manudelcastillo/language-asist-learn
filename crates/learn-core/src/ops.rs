@@ -63,10 +63,24 @@ pub struct Operation {
     pub repo_id: Option<Uuid>,
     pub learning_id: Option<Uuid>,
     pub section_id: Option<Uuid>,
+    /// Tecnología de la que la operación crea un plan (exploración enfocada
+    /// de `App::start_learning`); `None` en las demás.
+    pub technology_id: Option<Uuid>,
     pub status: OperationStatus,
     pub progress: Option<ExploreProgress>,
     pub error: Option<OperationError>,
     pub usage: Usage,
+}
+
+impl Operation {
+    fn target(&self) -> OperationTarget {
+        OperationTarget {
+            repo_id: self.repo_id,
+            learning_id: self.learning_id,
+            section_id: self.section_id,
+            technology_id: self.technology_id,
+        }
+    }
 }
 
 /// Evento para la UI.
@@ -97,6 +111,16 @@ pub struct NullSink;
 
 impl EventSink for NullSink {
     fn emit(&self, _event: AppEvent) {}
+}
+
+/// Sobre qué trabaja una operación. Dos operaciones en curso del mismo tipo
+/// no pueden tener el mismo objetivo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OperationTarget {
+    pub repo_id: Option<Uuid>,
+    pub learning_id: Option<Uuid>,
+    pub section_id: Option<Uuid>,
+    pub technology_id: Option<Uuid>,
 }
 
 /// Fuente de la hora para la retención; inyectable en los tests.
@@ -139,12 +163,32 @@ impl Operations {
         learning_id: Option<Uuid>,
         section_id: Option<Uuid>,
     ) -> Result<(Uuid, CancellationToken)> {
+        self.start_target(
+            kind,
+            OperationTarget {
+                repo_id,
+                learning_id,
+                section_id,
+                technology_id: None,
+            },
+        )
+    }
+
+    /// Registra una operación `Running` sobre `target`. Falla con
+    /// `InvalidInput` si ya hay otra en curso del mismo tipo y con el mismo
+    /// objetivo.
+    pub fn start_target(
+        &self,
+        kind: OperationKind,
+        target: OperationTarget,
+    ) -> Result<(Uuid, CancellationToken)> {
         let op = Operation {
             id: Uuid::new_v4(),
             kind,
-            repo_id,
-            learning_id,
-            section_id,
+            repo_id: target.repo_id,
+            learning_id: target.learning_id,
+            section_id: target.section_id,
+            technology_id: target.technology_id,
             status: OperationStatus::Running,
             progress: None,
             error: None,
@@ -154,11 +198,9 @@ impl Operations {
         {
             let mut entries = self.lock_pruned();
             let duplicate = entries.iter().any(|entry| {
-                let other = &entry.op;
-                other.status == OperationStatus::Running
-                    && other.kind == kind
-                    && (other.repo_id, other.learning_id, other.section_id)
-                        == (repo_id, learning_id, section_id)
+                entry.op.status == OperationStatus::Running
+                    && entry.op.kind == kind
+                    && entry.op.target() == target
             });
             if duplicate {
                 return Err(Error::InvalidInput(
@@ -175,6 +217,19 @@ impl Operations {
         let id = op.id;
         self.sink.emit(AppEvent::Operation(op));
         Ok((id, token))
+    }
+
+    /// La operación en curso de tipo `kind` que crea un plan de la
+    /// tecnología `technology_id`, si la hay.
+    pub fn running_for_technology(&self, kind: OperationKind, technology_id: Uuid) -> Option<Uuid> {
+        self.lock_pruned()
+            .iter()
+            .find(|entry| {
+                entry.op.status == OperationStatus::Running
+                    && entry.op.kind == kind
+                    && entry.op.technology_id == Some(technology_id)
+            })
+            .map(|entry| entry.op.id)
     }
 
     pub fn progress(&self, id: Uuid, progress: ExploreProgress) {
