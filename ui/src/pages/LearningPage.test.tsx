@@ -98,6 +98,29 @@ describe('LearningPage', () => {
     expect(screen.getByText('1/3 hechas')).toBeTruthy()
   })
 
+  test('la sección por defecto no se escribe en la URL y marcarla como hecha no salta a otra', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    expect(current().textContent).toContain('Ownership')
+    // Un efecto que fijara la elección por defecto en la URL podría pisar un
+    // clic hecho justo después de cargar.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByTestId('search').textContent).toBe('')
+    user.click(button('Marcar como hecha'))
+    expect(await screen.findByText('1/3 hechas')).toBeTruthy()
+    expect(current().textContent).toContain('Ownership')
+  })
+
+  test('quitar la sección elegida por defecto elige la vecina', async () => {
+    const { client, learning } = setup()
+    await renderPage(client, `/learnings/${learning.id}`)
+    const row = within(nav()).getAllByRole('listitem')[0]
+    user.click(within(row).getByRole('button', { name: 'Quitar' }))
+    user.click(within(row).getByRole('button', { name: 'Confirmar' }))
+    await vi.waitFor(() => expect(current().textContent).toContain('Préstamos'))
+    expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
+  })
+
   test('con ?s elige esa sección', async () => {
     const { client, learning } = setup()
     await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[2].id}`)

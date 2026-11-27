@@ -68,7 +68,8 @@ export default function LearningPage() {
         </section>
       )
     case 'ready':
-      return <LoadedLearning detail={load.detail} setDetail={setDetail} />
+      // Otro plan empieza de cero (también su sección por defecto).
+      return <LoadedLearning key={load.detail.id} detail={load.detail} setDetail={setDetail} />
   }
 }
 
@@ -87,24 +88,21 @@ function LoadedLearning({
   const { id, sections } = detail
 
   const requested = searchParams.get('s')
+  // La elección por defecto se fija al entrar y no se escribe en la URL: un
+  // efecto que la escribiera podría pisar un clic hecho justo después de
+  // cargar. Así, marcar la sección como hecha no salta a la siguiente.
+  const [initialDefault] = useState(() => (sections.find((s) => !s.done) ?? sections.at(0))?.id)
   const selected =
-    sections.find((s) => s.id === requested) ?? sections.find((s) => !s.done) ?? sections.at(0)
+    sections.find((s) => s.id === requested) ??
+    sections.find((s) => s.id === initialDefault) ??
+    sections.find((s) => !s.done) ??
+    sections.at(0)
   const next = selected ? sections[sections.indexOf(selected) + 1] : undefined
   // Sustituye la entrada del historial: no una por cada clic en el índice.
   const select = useCallback(
     (sectionId: string) => setSearchParams({ s: sectionId }, { replace: true }),
     [setSearchParams],
   )
-  // La elección por defecto se fija en la URL: marcar la sección como hecha
-  // no debe saltar a la siguiente no hecha. Una sección recién quitada no
-  // cuenta: la vecina ya va de camino a la URL (la navegación es una transición).
-  const removedIds = useRef(new Set<string>())
-  const selectedId = selected?.id
-  useEffect(() => {
-    if (selectedId === undefined || requested === selectedId) return
-    if (requested !== null && removedIds.current.has(requested)) return
-    select(selectedId)
-  }, [requested, selectedId, select])
 
   const reload = useCallback(
     (onSettled?: () => void) => {
@@ -148,7 +146,6 @@ function LoadedLearning({
   })
 
   function onListChange(changed: LearningDetail, removedId?: string) {
-    if (removedId !== undefined) removedIds.current.add(removedId)
     if (removedId !== undefined && removedId === selected?.id) {
       // La vecina: la que ocupa ahora su sitio, o la anterior si era la última.
       const index = Math.min(sections.indexOf(selected), changed.sections.length - 1)
