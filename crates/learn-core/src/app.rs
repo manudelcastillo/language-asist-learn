@@ -623,6 +623,54 @@ impl App {
         })
     }
 
+    /// Pide una pista: guarda el mensaje del usuario y responde en
+    /// streaming, en una operación `Hint`, con el enunciado, los archivos
+    /// actuales del usuario, su último intento y la conversación anterior.
+    /// Nunca se envían los tests ocultos ni la solución. Al terminar guarda
+    /// la respuesta; si falla o se cancela, solo queda el mensaje del
+    /// usuario. Exige un ejercicio preparado, un mensaje no vacío de como
+    /// mucho 4 000 caracteres y un modelo con su key; no necesita Docker.
+    /// Los fallos previos salen aquí sin crear la operación.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub fn start_hint(&self, exercise_id: Uuid, message: String) -> Result<Uuid> {
+        self.start_tutoring(exercise_id, learn::Tutoring::Hint(message))
+    }
+
+    /// Revisión de la solución del usuario en streaming, en una operación
+    /// `Review`: como las pistas, más la solución de referencia y si el
+    /// último "Comprobar" pasó. Guarda la revisión al terminar.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo).
+    pub fn start_review(&self, exercise_id: Uuid) -> Result<Uuid> {
+        self.start_tutoring(exercise_id, learn::Tutoring::Review)
+    }
+
+    fn start_tutoring(&self, exercise_id: Uuid, tutoring: learn::Tutoring) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job = learn::prepare_tutor(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            self.paths()?,
+            exercise_id,
+            tutoring,
+        )?;
+        let kind = job.kind();
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(kind, target, move |id, cancel| async move {
+            let inner = &app.inner;
+            learn::run_tutor(&inner.store, &inner.operations, id, &cancel, job).await
+        })
+    }
+
+    /// Marca como superado un ejercicio solo de revisión que ya tiene una
+    /// revisión (`InvalidInput` si no). Si ya lo estaba no cambia nada.
+    pub fn mark_exercise_passed(&self, exercise_id: Uuid) -> Result<Exercise> {
+        learn::mark_passed(&self.inner.store, exercise_id)
+    }
+
     /// Elimina los contenedores de la app que hayan quedado (y sus imágenes
     /// sin etiqueta) y devuelve cuántos contenedores. Se llama al arrancar;
     /// sin Docker no hay nada que limpiar: devuelve 0, nunca un error.

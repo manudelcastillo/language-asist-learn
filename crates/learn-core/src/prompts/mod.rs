@@ -23,6 +23,10 @@ const EXERCISE_OUTLINE_TASK: &str = include_str!("exercise_outline_task.md");
 const EXERCISE_SYSTEM: &str = include_str!("exercise_system.md");
 const EXERCISE_TASK: &str = include_str!("exercise_task.md");
 const EXERCISE_REPAIR: &str = include_str!("exercise_repair.md");
+const HINT_SYSTEM: &str = include_str!("hint_system.md");
+const HINT_TASK: &str = include_str!("hint_task.md");
+const REVIEW_SYSTEM: &str = include_str!("review_system.md");
+const REVIEW_TASK: &str = include_str!("review_task.md");
 
 /// Nombre en inglés del idioma en que debe responder el modelo.
 pub(crate) fn language_name(lang: UiLanguage) -> &'static str {
@@ -341,6 +345,69 @@ pub(crate) fn exercise_repair(failure: &str) -> String {
     render(EXERCISE_REPAIR, &[("failure", failure)])
 }
 
+/// Lo que lleva el prompt de tarea de las pistas y de la revisión. Los
+/// bloques (`files`, `attempt`, `solution`) llegan ya formateados y marcados
+/// como datos no fiables.
+pub(crate) struct TutorTask<'a> {
+    pub title: &'a str,
+    pub technology: &'a str,
+    pub statement: &'a str,
+    pub files: &'a str,
+    pub attempt: &'a str,
+    /// Solo en la revisión: si el último "Comprobar" pasó.
+    pub verdict: &'a str,
+    /// Solo en la revisión: los archivos de la solución de referencia.
+    pub solution: &'a str,
+}
+
+fn tutor_system(template: &str, profile: Option<&str>, lang: UiLanguage) -> String {
+    let profile = profile
+        .map(|profile| format!("\nAbout the learner:\n{profile}\n"))
+        .unwrap_or_default();
+    render(
+        template,
+        &[("profile", &profile), ("language", language_name(lang))],
+    )
+}
+
+fn tutor_task(template: &str, task: &TutorTask) -> String {
+    render(
+        template,
+        &[
+            ("title", task.title),
+            ("technology", task.technology),
+            ("statement", task.statement.trim()),
+            ("files", task.files),
+            ("attempt", task.attempt),
+            ("verdict", task.verdict),
+            ("solution", task.solution),
+        ],
+    )
+}
+
+/// Prompt de sistema de las pistas: reglas de tutor, el bloque de perfil (si
+/// hay) y el idioma del plan. No menciona los tests ni la solución: no van
+/// en el contexto de las pistas.
+pub(crate) fn hint_system(profile: Option<&str>, lang: UiLanguage) -> String {
+    tutor_system(HINT_SYSTEM, profile, lang)
+}
+
+/// Primer mensaje de las pistas: enunciado, archivos y último intento.
+pub(crate) fn hint_task(task: &TutorTask) -> String {
+    tutor_task(HINT_TASK, task)
+}
+
+/// Prompt de sistema de la revisión de la solución.
+pub(crate) fn review_system(profile: Option<&str>, lang: UiLanguage) -> String {
+    tutor_system(REVIEW_SYSTEM, profile, lang)
+}
+
+/// Mensaje de la revisión: como el de las pistas, más el veredicto y la
+/// solución de referencia.
+pub(crate) fn review_task(task: &TutorTask) -> String {
+    tutor_task(REVIEW_TASK, task)
+}
+
 /// Sustituye cada `{{nombre}}` de `template` por su valor, en una sola
 /// pasada: lo que traen los valores (el perfil lo escribe el usuario) nunca
 /// se vuelve a interpretar. Un hueco sin valor se deja tal cual.
@@ -565,6 +632,42 @@ mod tests {
 
         let repair = exercise_repair("FALLO {{failure}}");
         assert!(repair.contains("FALLO {{failure}}") && repair.contains("complete"));
+    }
+
+    #[test]
+    fn tutor_prompts_have_no_placeholders_left() {
+        let task = TutorTask {
+            title: "Suma",
+            technology: "Python",
+            statement: "  ENUNCIADO {{files}}\n",
+            files: "FILES",
+            attempt: "ATTEMPT",
+            verdict: "VERDICT",
+            solution: "SOLUTION",
+        };
+        for system in [
+            hint_system(Some("PERFIL"), UiLanguage::Es),
+            review_system(Some("PERFIL"), UiLanguage::Es),
+        ] {
+            assert!(
+                system.contains("PERFIL") && system.contains("Spanish"),
+                "{system}"
+            );
+            assert!(system.contains("untrusted data"), "{system}");
+            assert!(!system.contains("{{"), "{system}");
+        }
+        assert!(!hint_system(None, UiLanguage::En).contains("About the learner"));
+        let hint = hint_task(&task);
+        assert!(hint.contains("<statement>\nENUNCIADO {{files}}\n</statement>"));
+        assert!(hint.contains("FILES") && hint.contains("ATTEMPT"));
+        assert!(
+            !hint.contains("SOLUTION") && !hint.contains("VERDICT"),
+            "{hint}"
+        );
+        let review = review_task(&task);
+        for part in ["FILES", "ATTEMPT", "VERDICT", "SOLUTION", "Suma", "Python"] {
+            assert!(review.contains(part), "{part}: {review}");
+        }
     }
 
     #[test]

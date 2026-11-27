@@ -6,7 +6,8 @@
 //! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
 //! [`section`] (contenido de una sección), [`exercises`] (propuesta de
 //! ejercicios), [`prepare`] (preparación de un ejercicio) y [`practice`]
-//! (ejecutar, comprobar y reconstruir un ejercicio preparado).
+//! (ejecutar, comprobar y reconstruir un ejercicio preparado) y [`tutor`]
+//! (pistas y revisión de un ejercicio).
 
 mod detect;
 mod exercises;
@@ -14,14 +15,17 @@ mod plan;
 mod practice;
 mod prepare;
 mod section;
+mod tutor;
 
 use std::future::Future;
+
+use futures::StreamExt;
 
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::ai::factory::build_provider;
-use crate::ai::{AiProvider, Usage};
+use crate::ai::{AiProvider, ChatRequest, StreamEvent, Usage};
 use crate::ops::{Operation, OperationKind, OperationStatus, Operations};
 use crate::profile::ProfileRepo;
 use crate::repos::{Repo, RepoRepo};
@@ -42,6 +46,7 @@ pub(crate) use practice::{Practice, prepare_practice, run_practice};
 pub(crate) use prepare::CommitHook;
 pub(crate) use prepare::{prepare_exercise, run_prepare};
 pub(crate) use section::{prepare_section, run_section};
+pub(crate) use tutor::{Tutoring, mark_passed, prepare_tutor, run_tutor};
 
 /// Lo que se usa en el bloque de perfil si el usuario aún no tiene perfil.
 const NO_PROFILE: &str = "(no profile yet)";
@@ -138,6 +143,41 @@ fn record_usage_separately(
         return;
     }
     let _ = store.with_tx(|conn| record_usage(conn, operation, model, scope, usage));
+}
+
+/// Pide `req` en streaming y devuelve el texto completo y el uso, llamando a
+/// `on_delta` con cada fragmento según llega. Entre fragmentos atiende la
+/// cancelación: deja de leer (soltar el stream cierra la respuesta HTTP) y
+/// devuelve `Cancelled`.
+async fn stream_text(
+    provider: &dyn AiProvider,
+    req: ChatRequest,
+    cancel: &CancellationToken,
+    on_delta: impl Fn(&str),
+) -> Result<(String, Usage)> {
+    let mut stream = cancellable(cancel, async { Ok(provider.stream(req).await?) }).await?;
+    let mut content = String::new();
+    loop {
+        let item = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(Error::Cancelled),
+            item = stream.next() => item,
+        };
+        match item {
+            Some(Ok(StreamEvent::TextDelta(delta))) => {
+                on_delta(&delta);
+                content.push_str(&delta);
+            }
+            Some(Ok(StreamEvent::Done(usage))) => return Ok((content, usage)),
+            Some(Err(err)) => return Err(err.into()),
+            None => {
+                return Err(crate::ai::AiError::InvalidResponse(
+                    "el stream terminó sin cerrar".into(),
+                )
+                .into());
+            }
+        }
+    }
 }
 
 /// Espera a `fut` salvo que se cancele antes. Si ambas cosas están listas a

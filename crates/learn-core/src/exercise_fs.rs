@@ -877,6 +877,15 @@ impl ExerciseFiles {
         )?))
     }
 
+    /// Los archivos de la solución de referencia, por ruta. Solo para la
+    /// revisión: las pistas no la usan. Sin carpeta de solución, ninguno.
+    pub fn solution_files(&self) -> Result<Vec<RunFile>> {
+        if !self.internal.join(SOLUTION_INTERNAL_DIR).is_dir() {
+            return Ok(Vec::new());
+        }
+        Ok(into_run_files(self.internal_files(SOLUTION_INTERNAL_DIR)?))
+    }
+
     /// [`Self::run_files`] con los tests ocultos encima. Mandan los tests:
     /// se quita toda ruta del usuario que coincida con un test, quede debajo
     /// de uno o sea una carpeta de uno, y esas rutas van en `shadowed` (en

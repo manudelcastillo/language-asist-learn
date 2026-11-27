@@ -1,14 +1,13 @@
 //! Contenido de una sección del plan, generado en streaming.
 
-use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    Regenerations, cancellable, configured_provider, not_cancelled, profile_block,
-    require_not_exploring,
+    Regenerations, configured_provider, not_cancelled, profile_block, require_not_exploring,
+    stream_text,
 };
-use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role, StreamEvent, Usage};
+use crate::ai::{AiError, AiProvider, ChatMessage, ChatRequest, Role};
 use crate::learnings::LearningRepo;
 use crate::ops::{OperationTarget, Operations};
 use crate::prompts;
@@ -112,14 +111,9 @@ pub(crate) async fn run_section(
         max_tokens: Some(SECTION_MAX_TOKENS),
         json_schema: None,
     };
-    let (content, usage) = stream_content(
-        job.provider.as_ref(),
-        req,
-        operations,
-        op_id,
-        job.section_id,
-        cancel,
-    )
+    let (content, usage) = stream_text(job.provider.as_ref(), req, cancel, |delta| {
+        operations.section_delta(op_id, job.section_id, delta);
+    })
     .await?;
     operations.add_usage(op_id, usage);
     let content = content.trim_end();
@@ -137,40 +131,6 @@ pub(crate) async fn run_section(
     })
 }
 
-/// Pide `req` en streaming y devuelve el texto completo y el uso. Emite un
-/// `SectionDelta` por fragmento según llega. Entre fragmentos atiende la
-/// cancelación: deja de leer (soltar el stream cierra la respuesta HTTP) y
-/// devuelve `Cancelled`.
-async fn stream_content(
-    provider: &dyn AiProvider,
-    req: ChatRequest,
-    operations: &Operations,
-    op_id: Uuid,
-    section_id: Uuid,
-    cancel: &CancellationToken,
-) -> Result<(String, Usage)> {
-    let mut stream = cancellable(cancel, async { Ok(provider.stream(req).await?) }).await?;
-    let mut content = String::new();
-    loop {
-        let item = tokio::select! {
-            biased;
-            _ = cancel.cancelled() => return Err(Error::Cancelled),
-            item = stream.next() => item,
-        };
-        match item {
-            Some(Ok(StreamEvent::TextDelta(delta))) => {
-                operations.section_delta(op_id, section_id, &delta);
-                content.push_str(&delta);
-            }
-            Some(Ok(StreamEvent::Done(usage))) => return Ok((content, usage)),
-            Some(Err(err)) => return Err(err.into()),
-            None => {
-                return Err(AiError::InvalidResponse("el stream terminó sin cerrar".into()).into());
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -178,10 +138,11 @@ mod tests {
     use std::time::Duration;
 
     use async_trait::async_trait;
+    use futures::StreamExt;
     use futures::stream::{self, BoxStream};
 
     use super::*;
-    use crate::ai::{ChatResponse, ModelInfo, ToolRequest, ToolResponse};
+    use crate::ai::{ChatResponse, ModelInfo, StreamEvent, ToolRequest, ToolResponse};
     use crate::learnings::SectionDraft;
     use crate::ops::{AppEvent, EventSink, OperationKind};
     use crate::settings::{ProviderKind, UiLanguage};
