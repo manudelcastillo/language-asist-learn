@@ -9,8 +9,6 @@ use learn_core::paths::AppPaths;
 use learn_core::secrets::KeyringSecretStore;
 use learn_core::store::Store;
 use learn_core::{App, Error};
-use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 fn open_app() -> Result<App, Error> {
     let paths = AppPaths::for_user()?;
@@ -22,26 +20,27 @@ fn open_app() -> Result<App, Error> {
     ))
 }
 
+/// Muestra el error de arranque en un diálogo nativo y termina con código 1.
+///
+/// Se llama antes de construir la app de Tauri: no hay bucle de eventos, así
+/// que el diálogo de `rfd` (GTK en su propio hilo) es síncrono y no depende de
+/// Tauri.
+fn fail_startup(err: &Error) -> ! {
+    let message = commands::startup_error_message(err);
+    eprintln!("{message}");
+    rfd::MessageDialog::new()
+        .set_title("language-asist-learn")
+        .set_description(&message)
+        .set_level(rfd::MessageLevel::Error)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+    std::process::exit(1);
+}
+
 fn main() {
+    let app = open_app().unwrap_or_else(|err| fail_startup(&err));
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .setup(|tauri_app| {
-            match open_app() {
-                Ok(app) => {
-                    tauri_app.manage(app);
-                }
-                Err(err) => {
-                    tauri_app
-                        .dialog()
-                        .message(commands::startup_error_message(&err))
-                        .title("language-asist-learn")
-                        .kind(MessageDialogKind::Error)
-                        .blocking_show();
-                    std::process::exit(1);
-                }
-            }
-            Ok(())
-        })
+        .manage(app)
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,
