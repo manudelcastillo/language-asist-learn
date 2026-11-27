@@ -871,3 +871,80 @@ async fn node_modules_on_the_host_does_not_break_run_check_or_rebuild() {
     assert!(node.skipped);
     assert!(tree.iter().any(|n| n.path == "add.py"));
 }
+
+// ---------------------------------------------------- cierre de la app
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancel_all_operations_cancels_every_running_one() {
+    let h = harness();
+    h.t.runtime.push_run(Scripted::BlockUntilCancelled);
+    let check = h.t.app.start_check(h.exercise_id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while h.runs().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    h.t.app.cancel_all_operations();
+    assert_eq!(
+        finished(&h.t, check).await.status,
+        OperationStatus::Cancelled
+    );
+    assert_eq!(h.t.runtime.cancellations_seen(), 1);
+    // Sin nada en curso no hace nada.
+    h.t.app.cancel_all_operations();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shutdown_cancels_operations_then_sweeps_containers() {
+    let h = harness();
+    h.t.runtime.push_build_env(Scripted::BlockUntilCancelled);
+    let rebuild = h.t.app.start_rebuild(h.exercise_id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while h.builds().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    h.t.runtime.push_sweep(Scripted::Return(Ok(2)));
+    let removed = h.t.app.shutdown(Duration::from_secs(5)).await;
+    assert_eq!(removed, 2);
+    let op =
+        h.t.app
+            .operations()
+            .into_iter()
+            .find(|o| o.id == rebuild)
+            .unwrap();
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    let calls = h.t.runtime.calls();
+    assert_eq!(calls.last(), Some(&FakeCall::Sweep), "{calls:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shutdown_never_waits_longer_than_its_limit() {
+    let h = harness();
+    // Docker colgado: el barrido no vuelve nunca.
+    h.t.runtime.push_sweep(Scripted::BlockUntilCancelled);
+    let started = std::time::Instant::now();
+    let removed = h.t.app.shutdown(Duration::from_millis(300)).await;
+    assert_eq!(removed, 0);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shutdown_without_docker_returns_at_once() {
+    let h = harness();
+    h.t.runtime
+        .push_sweep(Scripted::Return(Err(RunnerError::Docker(
+            "sin socket".into(),
+        ))));
+    let started = std::time::Instant::now();
+    assert_eq!(h.t.app.shutdown(Duration::from_secs(5)).await, 0);
+    assert!(started.elapsed() < Duration::from_secs(1));
+}

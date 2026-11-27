@@ -255,6 +255,11 @@ pub(crate) fn cancel_learning_operations(operations: &Operations, learning_id: U
     cancel_running(operations, |op| op.learning_id == Some(learning_id));
 }
 
+/// Pide cancelar todas las operaciones en curso.
+pub(crate) fn cancel_all_operations(operations: &Operations) {
+    cancel_running(operations, |_| true);
+}
+
 fn cancel_running(operations: &Operations, matches: impl Fn(&Operation) -> bool) {
     for op in operations.list() {
         if op.status == OperationStatus::Running && matches(&op) {

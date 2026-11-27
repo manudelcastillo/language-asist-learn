@@ -828,6 +828,36 @@ impl App {
         self.runtime().sweep().await.unwrap_or(0)
     }
 
+    /// Pide cancelar todas las operaciones en curso (al cerrar la app). No
+    /// espera a que terminen.
+    pub fn cancel_all_operations(&self) {
+        learn::cancel_all_operations(&self.inner.operations);
+    }
+
+    /// Al cerrar la app: cancela todas las operaciones, espera un poco a que
+    /// limpien lo suyo y elimina los contenedores que queden. Nunca tarda
+    /// más de `max_wait` (con Docker colgado, se rinde) y devuelve cuántos
+    /// contenedores eliminó el barrido (0 si no llegó a terminar o no hay
+    /// Docker).
+    pub async fn shutdown(&self, max_wait: std::time::Duration) -> u32 {
+        let deadline = tokio::time::Instant::now() + max_wait;
+        self.cancel_all_operations();
+        // Las tareas canceladas quitan sus contenedores; se les da hasta la
+        // mitad del tiempo antes de barrer.
+        let settle = tokio::time::Instant::now() + max_wait / 2;
+        while tokio::time::Instant::now() < settle
+            && self
+                .operations()
+                .iter()
+                .any(|op| op.status == crate::ops::OperationStatus::Running)
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        tokio::time::timeout_at(deadline, self.sweep_containers())
+            .await
+            .unwrap_or(0)
+    }
+
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
     /// secciones (los ejercicios se quedan, sin sección). Devuelve el id de

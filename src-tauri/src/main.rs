@@ -5,6 +5,7 @@ mod commands;
 mod events;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use learn_core::paths::AppPaths;
 use learn_core::runner::DockerRuntime;
@@ -13,6 +14,11 @@ use learn_core::store::Store;
 use learn_core::{App, Error};
 
 use events::TauriSink;
+use tauri::{Manager, RunEvent};
+
+/// Lo más que se espera al cerrar la app a que se cancelen las operaciones y
+/// se eliminen sus contenedores. Con Docker colgado, se cierra igual.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
 fn open_app(sink: Arc<TauriSink>) -> Result<App, Error> {
     let paths = AppPaths::for_user()?;
@@ -44,15 +50,48 @@ fn fail_startup(err: &Error) -> ! {
     std::process::exit(1);
 }
 
+/// Al recibir SIGTERM o SIGINT, cierra la app como si se cerrara la ventana
+/// (para que pase por `RunEvent::Exit` y limpie los contenedores).
+#[cfg(unix)]
+fn exit_on_signals(handle: tauri::AppHandle) {
+    use tokio::signal::unix::{SignalKind, signal};
+    tauri::async_runtime::spawn(async move {
+        let (Ok(mut term), Ok(mut int)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+        ) else {
+            return;
+        };
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+        handle.exit(0);
+    });
+}
+
 fn main() {
     let sink = Arc::new(TauriSink::default());
     let app = open_app(sink.clone()).unwrap_or_else(|err| fail_startup(&err));
+    let on_exit = app.clone();
     tauri::Builder::default()
+        // Primero: una segunda instancia sale enseguida (su barrido al
+        // arrancar quitaría los contenedores de la primera) y enfoca la
+        // ventana de la que ya corre.
+        .plugin(tauri_plugin_single_instance::init(|handle, _args, _cwd| {
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(app.clone())
         .setup(move |tauri_app| {
             sink.set_handle(tauri_app.handle().clone());
+            #[cfg(unix)]
+            exit_on_signals(tauri_app.handle().clone());
             // Limpia los contenedores que quedaron de una sesión anterior sin
             // bloquear el arranque; el resultado no importa.
             tauri::async_runtime::spawn(async move {
@@ -119,6 +158,17 @@ fn main() {
             commands::remove_env_images,
             commands::open_exercise_folder,
         ])
-        .run(tauri::generate_context!())
-        .expect("error al arrancar la aplicación Tauri");
+        .build(tauri::generate_context!())
+        .expect("error al arrancar la aplicación Tauri")
+        .run(move |_handle, event| match event {
+            // Se cancela todo cuanto antes; la espera va en `Exit`.
+            RunEvent::ExitRequested { .. } => on_exit.cancel_all_operations(),
+            RunEvent::Exit => {
+                let removed = tauri::async_runtime::block_on(on_exit.shutdown(SHUTDOWN_WAIT));
+                if removed > 0 {
+                    eprintln!("al cerrar se eliminaron {removed} contenedores");
+                }
+            }
+            _ => {}
+        });
 }
