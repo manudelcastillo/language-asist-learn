@@ -1,7 +1,7 @@
 //! Comandos de Tauri: cada uno delega en la fachada `learn_core::App`.
 
 use learn_core::profile::{LearnerProfile, LearnerProfileInput};
-use learn_core::settings::{AppSettings, ProviderKind};
+use learn_core::settings::{AiSettings, AppSettings, ProviderKind};
 use learn_core::{App, ConnectionReport, Error};
 use tauri::State;
 
@@ -65,14 +65,19 @@ pub async fn delete_api_key(app: State<'_, App>, provider: ProviderKind) -> Resu
 #[tauri::command]
 pub async fn list_models(
     app: State<'_, App>,
-    provider: ProviderKind,
+    ai: AiSettings,
+    api_key: Option<String>,
 ) -> Result<Vec<learn_core::ai::ModelInfo>, Error> {
-    app.list_models(provider).await
+    app.list_models(ai, api_key).await
 }
 
 #[tauri::command]
-pub async fn test_connection(app: State<'_, App>) -> Result<ConnectionReport, Error> {
-    app.test_connection().await
+pub async fn test_connection(
+    app: State<'_, App>,
+    ai: AiSettings,
+    api_key: Option<String>,
+) -> Result<ConnectionReport, Error> {
+    app.test_connection(ai, api_key).await
 }
 
 /// Mensaje del diálogo bloqueante cuando no se puede abrir el almacén local.

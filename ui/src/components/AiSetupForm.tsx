@@ -85,39 +85,50 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
   }
 
   /**
-   * Guarda lo pendiente: primero la key escrita (si la hay) y luego los
-   * ajustes. Si la key falla, no se tocan los ajustes.
+   * Ajustes de IA tal como están en el formulario (sin guardar). Valida la
+   * URL base del proveedor elegido antes de usarlos.
    */
-  async function persist(): Promise<void> {
-    // Antes de tocar el llavero: si falla, no se guarda nada.
+  function formAi(): AiSettings {
     if (baseUrls[BASE_URL_FIELD[provider]].trim() === '') {
       throw new AppError('invalidInput', t('aiSetup.errors.emptyBaseUrl'))
     }
-    if (needsApiKey(provider) && apiKey.trim() !== '') {
-      await api.setApiKey(provider, apiKey)
+    return {
+      provider,
+      model,
+      anthropicBaseUrl: baseUrls.anthropicBaseUrl.trim(),
+      openaiBaseUrl: baseUrls.openaiBaseUrl.trim(),
+      ollamaBaseUrl: baseUrls.ollamaBaseUrl.trim(),
+    }
+  }
+
+  /** La key escrita, si hay; si no, el core usa la del llavero. */
+  function typedKey(): string | undefined {
+    return needsApiKey(provider) && apiKey.trim() !== '' ? apiKey : undefined
+  }
+
+  /**
+   * Lo único que guarda: primero la key escrita (si la hay) y luego los
+   * ajustes. Si la key falla, no se tocan los ajustes.
+   */
+  async function persist(): Promise<void> {
+    // Antes de tocar el llavero: si la URL no vale, no se guarda nada.
+    const ai = formAi()
+    const key = typedKey()
+    if (key !== undefined) {
+      await api.setApiKey(provider, key)
       setApiKey('')
       setHasApiKey(true)
     }
-    const next: AppSettings = {
-      ...settings,
-      ai: {
-        provider,
-        model,
-        anthropicBaseUrl: baseUrls.anthropicBaseUrl.trim(),
-        openaiBaseUrl: baseUrls.openaiBaseUrl.trim(),
-        ollamaBaseUrl: baseUrls.ollamaBaseUrl.trim(),
-      },
-    }
+    const next: AppSettings = { ...settings, ai }
     await api.saveSettings(next)
     setSettings(next)
   }
 
-  /** Ejecuta `task` tras guardar lo pendiente; los errores van a `ErrorMessage`. */
+  /** Ejecuta `task`; los errores van a `ErrorMessage`. */
   async function run(task: () => Promise<void>) {
     setBusy(true)
     setError(null)
     try {
-      await persist()
       await task()
     } catch (e) {
       setError(e)
@@ -126,10 +137,11 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
     }
   }
 
-  // El modelo elegido (con Anthropic, el por defecto) sigue seleccionado.
+  // No guarda nada: usa los valores del formulario y la key escrita. El
+  // modelo elegido (con Anthropic, el por defecto) sigue seleccionado.
   const loadModels = () =>
     run(async () => {
-      setModels(await api.listModels(provider))
+      setModels(await api.listModels(formAi(), typedKey()))
     })
 
   async function deleteKey() {
@@ -148,13 +160,16 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
   const testConnection = () => {
     setReport(null)
     return run(async () => {
-      setReport(await api.testConnection())
+      setReport(await api.testConnection(formAi(), typedKey()))
     })
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    void run(async () => onDone())
+    void run(async () => {
+      await persist()
+      onDone()
+    })
   }
 
   const urlField = BASE_URL_FIELD[provider]

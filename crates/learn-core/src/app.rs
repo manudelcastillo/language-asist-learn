@@ -79,31 +79,36 @@ impl App {
         self.secrets.delete(kind.id())
     }
 
-    /// Modelos de `kind` con las URLs base guardadas, aunque `kind` no sea
-    /// aún el proveedor guardado (la pantalla de ajustes lo usa antes).
-    pub async fn list_models(&self, kind: ProviderKind) -> Result<Vec<ModelInfo>> {
-        let settings = AiSettings {
-            provider: kind,
-            ..self.settings()?.ai
-        };
-        let provider = self.provider(&settings)?;
+    /// Modelos del proveedor descrito por `ai` (los valores del formulario,
+    /// aún sin guardar). `api_key`, si trae algo, se usa sin guardarla; si
+    /// no, se lee la key del llavero. No modifica nada.
+    pub async fn list_models(
+        &self,
+        ai: AiSettings,
+        api_key: Option<String>,
+    ) -> Result<Vec<ModelInfo>> {
+        let provider = self.provider(&ai, api_key.as_deref())?;
         Ok(provider.list_models().await?)
     }
 
-    /// Lista los modelos del proveedor activo y comprueba si está el modelo
-    /// efectivo. No gasta tokens.
-    pub async fn test_connection(&self) -> Result<ConnectionReport> {
-        let settings = self.settings()?.ai;
-        let provider = self.provider(&settings)?;
+    /// Lista los modelos del proveedor descrito por `ai` y comprueba si está
+    /// el modelo efectivo. No gasta tokens ni guarda nada; `api_key` se trata
+    /// igual que en [`App::list_models`].
+    pub async fn test_connection(
+        &self,
+        ai: AiSettings,
+        api_key: Option<String>,
+    ) -> Result<ConnectionReport> {
+        let provider = self.provider(&ai, api_key.as_deref())?;
         let models = provider.list_models().await?;
-        let model = settings.effective_model();
+        let model = ai.effective_model();
         Ok(ConnectionReport {
             model_found: model.is_some_and(|m| models.iter().any(|info| info.id == m)),
             models_count: models.len(),
         })
     }
 
-    fn provider(&self, settings: &AiSettings) -> Result<Box<dyn AiProvider>> {
-        build_provider(settings, self.secrets.as_ref(), self.http.clone())
+    fn provider(&self, ai: &AiSettings, api_key: Option<&str>) -> Result<Box<dyn AiProvider>> {
+        build_provider(ai, api_key, self.secrets.as_ref(), self.http.clone())
     }
 }

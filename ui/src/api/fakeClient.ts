@@ -1,5 +1,6 @@
 import { AppError, type ApiClient } from './client'
 import type {
+  AiSettings,
   AppSettings,
   ConnectionReport,
   LearnerProfile,
@@ -143,15 +144,15 @@ export class FakeClient implements ApiClient {
     delete this.apiKeys[provider]
   }
 
-  async listModels(provider: ProviderKind): Promise<ModelInfo[]> {
+  async listModels(ai: AiSettings, apiKey?: string): Promise<ModelInfo[]> {
     this.check('listModels')
-    return this.modelsOf(provider)
+    return this.modelsOf(ai.provider, apiKey)
   }
 
-  async testConnection(): Promise<ConnectionReport> {
+  async testConnection(ai: AiSettings, apiKey?: string): Promise<ConnectionReport> {
     this.check('testConnection')
-    const { provider, model } = this.settings.ai
-    const models = this.modelsOf(provider)
+    const { provider, model } = ai
+    const models = this.modelsOf(provider, apiKey)
     const effective = model ?? DEFAULT_MODEL[provider]
     return {
       modelFound: models.some((m) => m.id === effective),
@@ -159,8 +160,10 @@ export class FakeClient implements ApiClient {
     }
   }
 
-  private modelsOf(provider: ProviderKind): ModelInfo[] {
-    if (provider !== 'ollama' && this.apiKeys[provider] === undefined) {
+  /** Como el core: la key recibida (no vacía) se usa sin guardarla. */
+  private modelsOf(provider: ProviderKind, apiKey?: string): ModelInfo[] {
+    const transient = apiKey !== undefined && apiKey.trim() !== ''
+    if (provider !== 'ollama' && !transient && this.apiKeys[provider] === undefined) {
       throw new AppError('missingApiKey', `falta la API key de ${provider}`)
     }
     return structuredClone(this.models[provider])

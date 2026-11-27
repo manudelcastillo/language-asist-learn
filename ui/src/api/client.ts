@@ -1,4 +1,5 @@
 import type {
+  AiSettings,
   AppSettings,
   ConnectionReport,
   LearnerProfile,
@@ -16,8 +17,14 @@ export interface ApiClient {
   setApiKey(provider: ProviderKind, key: string): Promise<void>
   hasApiKey(provider: ProviderKind): Promise<boolean>
   deleteApiKey(provider: ProviderKind): Promise<void>
-  listModels(provider: ProviderKind): Promise<ModelInfo[]>
-  testConnection(): Promise<ConnectionReport>
+  /**
+   * Modelos del proveedor descrito por `ai` (valores del formulario, sin
+   * guardar). `apiKey`, si trae algo, se usa sin guardarla; si no, el core
+   * usa la key del llavero. No guarda nada.
+   */
+  listModels(ai: AiSettings, apiKey?: string): Promise<ModelInfo[]>
+  /** Como `listModels`, y comprueba si está el modelo efectivo de `ai`. */
+  testConnection(ai: AiSettings, apiKey?: string): Promise<ConnectionReport>
 }
 
 /** Kind de los rechazos que no traen la forma `{kind, message}` del core. */

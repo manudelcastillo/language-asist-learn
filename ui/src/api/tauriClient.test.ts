@@ -26,8 +26,8 @@ describe('TauriClient', () => {
     await client.setApiKey('openai', 'sk')
     await client.hasApiKey('anthropic')
     await client.deleteApiKey('anthropic')
-    await client.listModels('ollama')
-    await client.testConnection()
+    await client.listModels(settings.ai)
+    await client.testConnection(settings.ai, 'sk-form')
 
     expect(invokeMock.mock.calls).toEqual([
       ['get_settings', undefined],
@@ -37,8 +37,8 @@ describe('TauriClient', () => {
       ['set_api_key', { provider: 'openai', key: 'sk' }],
       ['has_api_key', { provider: 'anthropic' }],
       ['delete_api_key', { provider: 'anthropic' }],
-      ['list_models', { provider: 'ollama' }],
-      ['test_connection', undefined],
+      ['list_models', { ai: settings.ai, apiKey: null }],
+      ['test_connection', { ai: settings.ai, apiKey: 'sk-form' }],
     ])
   })
 
@@ -49,7 +49,7 @@ describe('TauriClient', () => {
 
   test('convierte el {kind, message} rechazado en AppError', async () => {
     invokeMock.mockRejectedValue({ kind: 'ai.auth', message: 'clave rechazada' })
-    const error = await new TauriClient().testConnection().catch((e: unknown) => e)
+    const error = await new TauriClient().testConnection(makeSettings().ai).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(AppError)
     expect(error).toMatchObject({ kind: 'ai.auth', message: 'clave rechazada' })
   })

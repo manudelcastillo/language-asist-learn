@@ -23,6 +23,9 @@ async function renderForm(options: FakeClientOptions = {}, allowDeleteKey = fals
   return { client, onDone, ...rendered }
 }
 
+/** Ajustes de IA que envía el formulario con Anthropic sin tocar nada. */
+const ANTHROPIC_FORM = { ...makeSettings().ai, model: 'claude-opus-5-5' }
+
 function aiSettings(ai: Partial<AppSettings['ai']>): Partial<AppSettings> {
   return { ai: { ...makeSettings().ai, ...ai } }
 }
@@ -108,7 +111,7 @@ describe('AiSetupForm', () => {
     click('Cargar modelos')
 
     await screen.findByRole('option', { name: 'Claude Haiku 5' })
-    expect(listModels).toHaveBeenCalledWith('anthropic')
+    expect(listModels).toHaveBeenCalledWith(ANTHROPIC_FORM, undefined)
     expect(optionValues(modelSelect())).toEqual(['claude-haiku-5', 'claude-opus-5-5'])
     expect(modelSelect().value).toBe('claude-opus-5-5')
   })
@@ -140,8 +143,85 @@ describe('AiSetupForm', () => {
     expect(setSettings).toHaveBeenLastCalledWith(saved)
   })
 
-  test('la key escrita se guarda antes de cargar modelos y no va a los ajustes', async () => {
-    const { client, setSettings } = await renderForm()
+  test('"Cargar modelos" usa los valores del formulario y la key escrita sin guardar nada', async () => {
+    const { client, setSettings } = await renderForm({
+      settings: aiSettings({ provider: 'openai' }),
+      models: { openai: [{ id: 'gpt-a', displayName: null }] },
+    })
+    const setApiKey = vi.spyOn(client, 'setApiKey')
+    const saveSettings = vi.spyOn(client, 'saveSettings')
+    const listModels = vi.spyOn(client, 'listModels')
+    await screen.findByText(KEY_MISSING)
+
+    typeKey('sk-oa-nueva')
+    fireEvent.change(screen.getByLabelText('URL base'), {
+      target: { value: ' https://llm.example/v1 ' },
+    })
+    click('Cargar modelos')
+
+    await screen.findByRole('option', { name: 'gpt-a' })
+    expect(listModels).toHaveBeenCalledWith(
+      { ...makeSettings().ai, provider: 'openai', openaiBaseUrl: 'https://llm.example/v1' },
+      'sk-oa-nueva',
+    )
+    expect(setApiKey).not.toHaveBeenCalled()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(setSettings).not.toHaveBeenCalled()
+    expect(await client.hasApiKey('openai')).toBe(false)
+    expect((await client.getSettings()).ai.openaiBaseUrl).toBe('https://api.openai.com/v1')
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('sk-oa-nueva')
+    expect(screen.getByText(KEY_MISSING)).toBeTruthy()
+  })
+
+  test('"Probar conexión" usa el modelo elegido sin guardar nada', async () => {
+    const { client, setSettings } = await renderForm({
+      models: {
+        anthropic: [
+          { id: 'claude-haiku-5', displayName: 'Claude Haiku 5' },
+          { id: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        ],
+      },
+    })
+    const setApiKey = vi.spyOn(client, 'setApiKey')
+    const saveSettings = vi.spyOn(client, 'saveSettings')
+    const testConnection = vi.spyOn(client, 'testConnection')
+
+    typeKey('sk-ant-nueva')
+    click('Cargar modelos')
+    await screen.findByRole('option', { name: 'Claude Haiku 5' })
+    fireEvent.change(modelSelect(), { target: { value: 'claude-haiku-5' } })
+    click('Probar conexión')
+
+    const status = await screen.findByRole('status')
+    expect(status.textContent).toContain('✓')
+    expect(testConnection).toHaveBeenCalledWith(
+      { ...makeSettings().ai, model: 'claude-haiku-5' },
+      'sk-ant-nueva',
+    )
+    expect(setApiKey).not.toHaveBeenCalled()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(setSettings).not.toHaveBeenCalled()
+    expect(await client.hasApiKey('anthropic')).toBe(false)
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('sk-ant-nueva')
+  })
+
+  test('sin key escrita, cargar y probar usan la key guardada (sin pasar key)', async () => {
+    const { client } = await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
+    const listModels = vi.spyOn(client, 'listModels')
+    const testConnection = vi.spyOn(client, 'testConnection')
+
+    typeKey('   ')
+    click('Cargar modelos')
+    await screen.findByRole('option', { name: 'Claude Opus 5.5' })
+    click('Probar conexión')
+    await screen.findByRole('status')
+
+    expect(listModels).toHaveBeenCalledWith(ANTHROPIC_FORM, undefined)
+    expect(testConnection).toHaveBeenCalledWith(ANTHROPIC_FORM, undefined)
+  })
+
+  test('"Guardar" guarda la key escrita y después los ajustes, sin la key', async () => {
+    const { client, onDone, setSettings } = await renderForm()
     const calls: string[] = []
     const setApiKey = vi.spyOn(client, 'setApiKey')
     setApiKey.mockImplementation(async (provider, key) => {
@@ -153,19 +233,15 @@ describe('AiSetupForm', () => {
       calls.push('saveSettings')
       return FakeClient.prototype.saveSettings.call(client, settings)
     })
-    const listModels = vi.spyOn(client, 'listModels')
-    listModels.mockImplementation(async (provider) => {
-      calls.push('listModels')
-      return FakeClient.prototype.listModels.call(client, provider)
-    })
 
     typeKey('sk-ant-nueva')
-    click('Cargar modelos')
+    click('Guardar configuración de IA')
 
-    await screen.findByText(KEY_SAVED)
-    await screen.findByRole('option', { name: 'Claude Opus 5.5' })
-    expect(calls).toEqual(['setApiKey', 'saveSettings', 'listModels'])
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(calls).toEqual(['setApiKey', 'saveSettings'])
     expect(setApiKey).toHaveBeenCalledWith('anthropic', 'sk-ant-nueva')
+    expect(await client.hasApiKey('anthropic')).toBe(true)
+    expect(screen.getByText(KEY_SAVED)).toBeTruthy()
     expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('')
     expect(JSON.stringify(saveSettings.mock.calls)).not.toContain('sk-ant-nueva')
     expect(JSON.stringify(setSettings.mock.calls)).not.toContain('sk-ant-nueva')
@@ -255,32 +331,36 @@ describe('AiSetupForm', () => {
     )
   })
 
-  test('si setApiKey falla al probar conexión no guarda ni prueba', async () => {
-    const { client } = await renderForm()
-    client.failWith('setApiKey', new AppError('secretStoreUnavailable', 'bloqueado'))
-    const saveSettings = vi.spyOn(client, 'saveSettings')
-    const testConnection = vi.spyOn(client, 'testConnection')
-
-    typeKey('sk-ant-nueva')
-    click('Probar conexión')
-
-    await screen.findByRole('alert')
-    expect(saveSettings).not.toHaveBeenCalled()
-    expect(testConnection).not.toHaveBeenCalled()
-    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('sk-ant-nueva')
-  })
-
-  test('si saveSettings falla no carga modelos', async () => {
-    const { client, setSettings } = await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
+  test('si saveSettings falla al guardar no llama a onDone', async () => {
+    const { client, onDone, setSettings } = await renderForm({ apiKeys: { anthropic: 'sk-ant' } })
     client.failWith('saveSettings', new AppError('db', 'disco lleno'))
-    const listModels = vi.spyOn(client, 'listModels')
 
-    click('Cargar modelos')
+    click('Guardar configuración de IA')
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Error en la base de datos local')
-    expect(listModels).not.toHaveBeenCalled()
+    expect(onDone).not.toHaveBeenCalled()
     expect(setSettings).not.toHaveBeenCalled()
+  })
+
+  test('rechaza una URL base vacía al cargar modelos o probar sin llamar al core', async () => {
+    const { client } = await renderForm({
+      settings: aiSettings({ provider: 'openai' }),
+      apiKeys: { openai: 'sk-oa' },
+    })
+    const listModels = vi.spyOn(client, 'listModels')
+    const testConnection = vi.spyOn(client, 'testConnection')
+    fireEvent.change(screen.getByLabelText('URL base'), { target: { value: ' ' } })
+
+    click('Cargar modelos')
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'La URL base no puede estar vacía.',
+    )
+    click('Probar conexión')
+    await screen.findByRole('alert')
+
+    expect(listModels).not.toHaveBeenCalled()
+    expect(testConnection).not.toHaveBeenCalled()
   })
 
   test('los botones se deshabilitan mientras hay una petición', async () => {

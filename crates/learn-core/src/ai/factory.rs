@@ -10,19 +10,23 @@ use crate::{Error, Result};
 
 /// Crea el proveedor `settings.provider` con su URL base de los ajustes.
 ///
-/// Anthropic y OpenAI leen la API key del llavero (cuenta = id del
-/// proveedor) y, si no hay, devuelven [`Error::MissingApiKey`]. Ollama no
-/// usa key ni consulta el llavero.
+/// Anthropic y OpenAI usan `api_key` si trae algo (recortado); si no, leen la
+/// key del llavero (cuenta = id del proveedor) y, si no hay, devuelven
+/// [`Error::MissingApiKey`]. La key recibida nunca se guarda. Ollama no usa
+/// key ni consulta el llavero.
 pub fn build_provider(
     settings: &AiSettings,
+    api_key: Option<&str>,
     secrets: &dyn SecretStore,
     http: reqwest::Client,
 ) -> Result<Box<dyn AiProvider>> {
     let kind = settings.provider;
-    let api_key = || {
-        secrets
+    let transient = api_key.map(str::trim).filter(|key| !key.is_empty());
+    let api_key = || match transient {
+        Some(key) => Ok(key.to_owned()),
+        None => secrets
             .get(kind.id())?
-            .ok_or(Error::MissingApiKey { provider: kind })
+            .ok_or(Error::MissingApiKey { provider: kind }),
     };
     Ok(match kind {
         ProviderKind::Anthropic => Box::new(AnthropicProvider::new(

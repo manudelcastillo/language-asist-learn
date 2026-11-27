@@ -75,8 +75,8 @@ fn app_is_send_and_sync() {
 fn async_methods_return_send_futures() {
     fn assert_send<T: Send>(_: T) {}
     let (_dir, _secrets, app) = app_with_memory_secrets();
-    assert_send(app.list_models(ProviderKind::Ollama));
-    assert_send(app.test_connection());
+    assert_send(app.list_models(AiSettings::default(), None));
+    assert_send(app.test_connection(AiSettings::default(), None));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn build_provider_without_key_is_missing_api_key() {
             provider: kind,
             ..AiSettings::default()
         };
-        match build_provider(&settings, &secrets, http_client()) {
+        match build_provider(&settings, None, &secrets, http_client()) {
             Err(Error::MissingApiKey { provider }) => assert_eq!(provider, kind),
             Err(other) => panic!("inesperado para {kind:?}: {other:?}"),
             Ok(_) => panic!("{kind:?} sin key no debería construirse"),
@@ -103,7 +103,7 @@ fn build_provider_with_key_uses_requested_kind() {
         provider: ProviderKind::OpenAi,
         ..AiSettings::default()
     };
-    let provider = build_provider(&settings, &secrets, http_client()).unwrap();
+    let provider = build_provider(&settings, None, &secrets, http_client()).unwrap();
     assert_eq!(provider.kind(), ProviderKind::OpenAi);
 }
 
@@ -114,7 +114,7 @@ fn ollama_needs_no_key() {
         ..AiSettings::default()
     };
     // Ni siquiera consulta el llavero: funciona aunque no esté disponible.
-    let provider = build_provider(&settings, &FailingSecretStore, http_client()).unwrap();
+    let provider = build_provider(&settings, None, &FailingSecretStore, http_client()).unwrap();
     assert_eq!(provider.kind(), ProviderKind::Ollama);
 }
 
@@ -185,12 +185,13 @@ async fn test_connection_reports_model_found() {
     let server = MockServer::start().await;
     mount_anthropic_models(&server).await;
     let (_dir, _secrets, app) = app_with_memory_secrets();
-    app.save_settings(settings_with_anthropic_base(server.uri()))
-        .unwrap();
     app.set_api_key(ProviderKind::Anthropic, "sk-ant-test".into())
         .unwrap();
 
-    let report = app.test_connection().await.unwrap();
+    let report = app
+        .test_connection(settings_with_anthropic_base(server.uri()).ai, None)
+        .await
+        .unwrap();
 
     assert_eq!(
         report,
@@ -208,11 +209,10 @@ async fn test_connection_reports_model_not_found() {
     let (_dir, _secrets, app) = app_with_memory_secrets();
     let mut settings = settings_with_anthropic_base(server.uri());
     settings.ai.model = Some("claude-inexistente".into());
-    app.save_settings(settings).unwrap();
     app.set_api_key(ProviderKind::Anthropic, "sk-ant-test".into())
         .unwrap();
 
-    let report = app.test_connection().await.unwrap();
+    let report = app.test_connection(settings.ai, None).await.unwrap();
 
     assert!(!report.model_found);
     assert_eq!(report.models_count, 2);
@@ -222,7 +222,7 @@ async fn test_connection_reports_model_not_found() {
 async fn test_connection_without_key_is_missing_api_key() {
     let (_dir, _secrets, app) = app_with_memory_secrets();
     assert!(matches!(
-        app.test_connection().await,
+        app.test_connection(AiSettings::default(), None).await,
         Err(Error::MissingApiKey {
             provider: ProviderKind::Anthropic
         })
@@ -241,19 +241,18 @@ async fn test_connection_auth_error_propagates() {
         .mount(&server)
         .await;
     let (_dir, _secrets, app) = app_with_memory_secrets();
-    app.save_settings(settings_with_anthropic_base(server.uri()))
-        .unwrap();
     app.set_api_key(ProviderKind::Anthropic, "sk-ant-malo".into())
         .unwrap();
 
     assert!(matches!(
-        app.test_connection().await,
+        app.test_connection(settings_with_anthropic_base(server.uri()).ai, None)
+            .await,
         Err(Error::Ai(AiError::Auth))
     ));
 }
 
 #[tokio::test]
-async fn list_models_uses_requested_kind_with_saved_base_urls() {
+async fn list_models_uses_given_settings_not_saved_ones() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/api/tags"))
@@ -264,15 +263,101 @@ async fn list_models_uses_requested_kind_with_saved_base_urls() {
         .mount(&server)
         .await;
     let (_dir, _secrets, app) = app_with_memory_secrets();
-    // El proveedor guardado es Anthropic (sin key); se piden los de Ollama.
-    let mut settings = AppSettings::default();
-    settings.ai.ollama_base_url = server.uri();
-    app.save_settings(settings).unwrap();
+    // Lo guardado es Anthropic con las URLs por defecto; se piden los modelos
+    // de Ollama con una URL que solo está en el formulario.
+    let ai = AiSettings {
+        provider: ProviderKind::Ollama,
+        ollama_base_url: server.uri(),
+        ..AiSettings::default()
+    };
 
-    let models = app.list_models(ProviderKind::Ollama).await.unwrap();
+    let models = app.list_models(ai, None).await.unwrap();
 
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].id, "mistral:7b");
+    assert_eq!(app.settings().unwrap(), AppSettings::default());
+}
+
+#[tokio::test]
+async fn transient_key_is_used_and_never_stored() {
+    let server = MockServer::start().await;
+    mount_anthropic_models(&server).await;
+    let (_dir, secrets, app) = app_with_memory_secrets();
+    let saved = settings_with_anthropic_base("http://guardado.invalid".into());
+    app.save_settings(saved.clone()).unwrap();
+    let form = settings_with_anthropic_base(server.uri()).ai;
+
+    let models = app
+        .list_models(form.clone(), Some("  sk-ant-test \n".into()))
+        .await
+        .unwrap();
+    let report = app
+        .test_connection(form, Some("sk-ant-test".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(models.len(), 2);
+    assert_eq!(
+        report,
+        ConnectionReport {
+            model_found: true,
+            models_count: 2
+        }
+    );
+    assert_eq!(secrets.get("anthropic").unwrap(), None);
+    assert_eq!(app.settings().unwrap(), saved);
+}
+
+#[tokio::test]
+async fn transient_key_does_not_touch_the_secret_store() {
+    let server = MockServer::start().await;
+    mount_anthropic_models(&server).await;
+    let dir = tempfile::tempdir().unwrap();
+    // Con el llavero caído, una key escrita en el formulario basta.
+    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+    let form = settings_with_anthropic_base(server.uri()).ai;
+
+    let report = app
+        .test_connection(form, Some("sk-ant-test".into()))
+        .await
+        .unwrap();
+
+    assert_eq!(report.models_count, 2);
+}
+
+#[tokio::test]
+async fn blank_transient_key_falls_back_to_keyring() {
+    let server = MockServer::start().await;
+    mount_anthropic_models(&server).await;
+    let (_dir, _secrets, app) = app_with_memory_secrets();
+    app.set_api_key(ProviderKind::Anthropic, "sk-ant-test".into())
+        .unwrap();
+    let form = settings_with_anthropic_base(server.uri()).ai;
+
+    let report = app
+        .test_connection(form.clone(), Some("   ".into()))
+        .await
+        .unwrap();
+    assert_eq!(report.models_count, 2);
+
+    app.delete_api_key(ProviderKind::Anthropic).unwrap();
+    assert!(matches!(
+        app.list_models(form, Some(String::new())).await,
+        Err(Error::MissingApiKey {
+            provider: ProviderKind::Anthropic
+        })
+    ));
+}
+
+#[tokio::test]
+async fn keyring_failure_surfaces_from_test_connection_without_transient_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+
+    assert!(matches!(
+        app.test_connection(AiSettings::default(), None).await,
+        Err(Error::SecretStoreUnavailable(_))
+    ));
 }
 
 #[test]

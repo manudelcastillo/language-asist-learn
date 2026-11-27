@@ -1,6 +1,7 @@
 import { invoke, type InvokeArgs } from '@tauri-apps/api/core'
 import { AppError, type ApiClient } from './client'
 import type {
+  AiSettings,
   AppSettings,
   ConnectionReport,
   LearnerProfile,
@@ -48,11 +49,11 @@ export class TauriClient implements ApiClient {
     return call('delete_api_key', { provider })
   }
 
-  listModels(provider: ProviderKind): Promise<ModelInfo[]> {
-    return call('list_models', { provider })
+  listModels(ai: AiSettings, apiKey?: string): Promise<ModelInfo[]> {
+    return call('list_models', { ai, apiKey: apiKey ?? null })
   }
 
-  testConnection(): Promise<ConnectionReport> {
-    return call('test_connection')
+  testConnection(ai: AiSettings, apiKey?: string): Promise<ConnectionReport> {
+    return call('test_connection', { ai, apiKey: apiKey ?? null })
   }
 }
