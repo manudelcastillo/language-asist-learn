@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
@@ -19,6 +19,8 @@ interface Props {
   rebuild: ExerciseAction
   onRequestReview(): void
   reviewBusy: boolean
+  /** "Ejecutar" o "Comprobar" pasan a estar (o dejan de estar) pedidos y aún sin operación. */
+  onStartingChange?(starting: boolean): void
 }
 
 /**
@@ -26,7 +28,15 @@ interface Props {
  * se está ejecutando, el resultado del último intento y el historial. Se
  * pliega a una sola barra.
  */
-export default function OutputPanel({ exercise, save, onReload, rebuild, onRequestReview, reviewBusy }: Props) {
+export default function OutputPanel({
+  exercise,
+  save,
+  onReload,
+  rebuild,
+  onRequestReview,
+  reviewBusy,
+  onStartingChange,
+}: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const [expanded, setExpanded] = useState(true)
@@ -45,6 +55,10 @@ export default function OutputPanel({ exercise, save, onReload, rebuild, onReque
   const run = useExerciseAction({ exerciseId: exercise.id, kind: 'run', save, onFinished })
   const check = useExerciseAction({ exerciseId: exercise.id, kind: 'check', save, onFinished })
   const tested = exercise.kind === 'tested'
+  const startingPractice = run.starting || check.starting
+  useEffect(() => {
+    onStartingChange?.(startingPractice)
+  }, [startingPractice, onStartingChange])
   const actions = [run, check, rebuild]
   const busy = actions.some((a) => a.busy) || !run.loaded
   const current = actions.find((a) => a.running)

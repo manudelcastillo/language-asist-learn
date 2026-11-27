@@ -17,6 +17,8 @@ interface Props {
   onLoadFromDisk(): void
   onSaveAgain(): void
   onDiscard(): void
+  /** No se puede escribir (p. ej. mientras se restablecen los archivos). */
+  locked?: boolean
 }
 
 /** Lo que muestra el editor: un archivo y su texto, siempre juntos. */
@@ -51,6 +53,7 @@ export default function FileEditor({
   onLoadFromDisk,
   onSaveAgain,
   onDiscard,
+  locked = false,
 }: Props) {
   const { t } = useTranslation()
   const editable = isEditable(file)
@@ -102,9 +105,9 @@ export default function FileEditor({
             key={epoch}
             path={shown.path}
             value={shown.value}
-            readOnly={!editable}
+            readOnly={!editable || locked}
             onChange={(text) => {
-              if (editable) onEdit(shown.path, text)
+              if (editable && !locked) onEdit(shown.path, text)
             }}
             onSave={onSave}
           />

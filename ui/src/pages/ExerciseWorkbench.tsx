@@ -81,16 +81,29 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
   const runOperation = useOperation({ kind: 'run', exerciseId: exercise.id })
   const checkOperation = useOperation({ kind: 'check', exerciseId: exercise.id })
   const hintOperation = useOperation({ kind: 'hint', exerciseId: exercise.id })
-  const practiceRunning = [runOperation, checkOperation, rebuild.operation].some(isRunning)
+  // "Ejecutar" o "Comprobar" pedidos y aún sin operación: tampoco se restablece.
+  const [practiceStarting, setPracticeStarting] = useState(false)
+  const practiceRunning =
+    [runOperation, checkOperation, rebuild.operation].some(isRunning) || practiceStarting || rebuild.starting
   const hintRunning = isRunning(hintOperation)
 
-  /** "Restablecer archivos" (ya confirmado y con lo pendiente guardado si hacía falta). */
+  /**
+   * "Restablecer archivos" (ya confirmado y con lo pendiente guardado si
+   * hacía falta). Mientras dura, el editor es de solo lectura y el menú está
+   * deshabilitado: lo tecleado entonces se perdería sin copia.
+   */
+  const [resetting, setResetting] = useState(false)
   const resetFiles = useCallback(async () => {
-    const folder = await api.resetExercise(exercise.id)
-    toast.success(
-      folder === null ? t('exercise.menu.resetRecreated') : t('exercise.menu.resetDone', { folder }),
-    )
-    await restart()
+    setResetting(true)
+    try {
+      const folder = await api.resetExercise(exercise.id)
+      toast.success(
+        folder === null ? t('exercise.menu.resetRecreated') : t('exercise.menu.resetDone', { folder }),
+      )
+      await restart()
+    } finally {
+      setResetting(false)
+    }
   }, [api, exercise.id, restart, t])
   // Si el usuario movió o borró la carpeta, el árbol da `notFound`: se ofrece recrearla.
   const folderMissing = files.treeError !== null && AppError.from(files.treeError).kind === 'notFound'
@@ -108,6 +121,7 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
       save={save}
       operationRunning={practiceRunning || hintRunning || review.running}
       practiceRunning={practiceRunning}
+      resetting={resetting}
       rebuild={rebuild}
       onSolutionRevealed={() => {
         void refresh()
@@ -174,6 +188,7 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
               onLoadFromDisk={onActive(files.loadFromDisk)}
               onSaveAgain={onActive(files.saveAgain)}
               onDiscard={onActive(files.discard)}
+              locked={resetting}
             />
           </div>
           <OutputPanel
@@ -183,6 +198,7 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
             rebuild={rebuild}
             onRequestReview={requestReview}
             reviewBusy={review.busy || !review.loaded}
+            onStartingChange={setPracticeStarting}
           />
         </div>
         <ExercisePanel

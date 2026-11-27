@@ -15,8 +15,10 @@ interface Props {
   save(): Promise<string[]>
   /** Hay una operación del ejercicio en curso (cualquiera). */
   operationRunning: boolean
-  /** Preparar, ejecutar o comprobar en curso: no se puede restablecer. */
+  /** Preparar, ejecutar o comprobar en curso o arrancando: no se puede restablecer. */
   practiceRunning: boolean
+  /** Se están restableciendo los archivos: el menú entero queda deshabilitado. */
+  resetting: boolean
   rebuild: ExerciseAction
   /** Tras "Ver solución": vuelve a leer el árbol y el ejercicio. */
   onSolutionRevealed(): void
@@ -87,7 +89,7 @@ export default function ExerciseMenu(props: Props) {
 
   return (
     <div className="exercise-menu">
-      <RowMenu label={t('exercise.menu.label')}>
+      <RowMenu label={t('exercise.menu.label')} disabled={props.resetting}>
         {(close) => {
           const then = (action: () => Promise<void>) => () => {
             close()
@@ -123,7 +125,11 @@ export default function ExerciseMenu(props: Props) {
               </button>
               <ConfirmButton
                 label={t('exercise.menu.delete')}
-                message={t('exercise.menu.deleteConfirm', { path: exercise.workspacePath ?? '' })}
+                message={
+                  exercise.workspacePath === null
+                    ? t('exercise.menu.deleteConfirmNoFolder')
+                    : t('exercise.menu.deleteConfirm', { path: exercise.workspacePath })
+                }
                 disabled={working}
                 onConfirm={then(remove)}
               />

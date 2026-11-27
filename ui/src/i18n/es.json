@@ -544,6 +544,7 @@
       "openFolder": "Abrir carpeta",
       "delete": "Borrar ejercicio",
       "deleteConfirm": "Se borra el ejercicio de la app. La carpeta de archivos se conserva en {{path}}.",
+      "deleteConfirmNoFolder": "Se borra el ejercicio de la app. Sus archivos, si los tiene, no se tocan.",
       "deleted": "Ejercicio borrado",
       "resetRecreated": "La carpeta del ejercicio no estaba: se ha creado de nuevo con el código de partida (no había nada que copiar)."
     },

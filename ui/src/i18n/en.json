@@ -544,6 +544,7 @@
       "openFolder": "Open folder",
       "delete": "Delete exercise",
       "deleteConfirm": "The exercise is deleted from the app. Its files folder is kept at {{path}}.",
+      "deleteConfirmNoFolder": "The exercise is deleted from the app. Its files, if any, are not touched.",
       "deleted": "Exercise deleted",
       "resetRecreated": "The exercise folder was missing: it has been created again with the starter code (there was nothing to back up)."
     },

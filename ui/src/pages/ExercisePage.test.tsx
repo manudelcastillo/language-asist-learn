@@ -533,6 +533,43 @@ describe('ExercisePage: practicar', () => {
     expect(button('Reconstruir entorno').disabled).toBe(true)
   })
 
+  test('mientras se restablece, el editor es de solo lectura y el menú está deshabilitado', async () => {
+    const { client } = await ready()
+    let finish: () => void = () => {}
+    const realReset = client.resetExercise.bind(client)
+    vi.spyOn(client, 'resetExercise').mockImplementation(
+      (id) => new Promise((resolve, reject) => (finish = () => void realReset(id).then(resolve, reject))),
+    )
+    await confirmMenu('Restablecer archivos')
+    expect(editor('src/main.py').readOnly).toBe(true)
+    expect(button('Más').disabled).toBe(true)
+    await act(async () => finish())
+    await vi.waitFor(() => expect(button('Más').disabled).toBe(false))
+    expect(((await screen.findByRole('textbox', { name: 'src/main.py' })) as HTMLTextAreaElement).readOnly).toBe(false)
+  })
+
+  test('"Restablecer archivos" está deshabilitado mientras arranca una comprobación', async () => {
+    const { client } = await ready()
+    let respond: () => void = () => {}
+    const realCheck = client.startCheck.bind(client)
+    vi.spyOn(client, 'startCheck').mockImplementation(
+      (id) => new Promise((resolve, reject) => (respond = () => void realCheck(id).then(resolve, reject))),
+    )
+    await act(async () => user.click(button('Comprobar')))
+    expect((await menuItem('Restablecer archivos')).disabled).toBe(true)
+    await act(async () => respond())
+  })
+
+  test('la confirmación de borrar no nombra una carpeta que no tiene', async () => {
+    const { client, exercise } = setup({ workspacePath: null })
+    await renderPage(client, exercise.id)
+    await act(async () => {})
+    await act(async () => user.click(await menuItem('Borrar ejercicio')))
+    const group = screen.getByRole('group', { name: 'Borrar ejercicio' })
+    expect(group.textContent).toContain('Se borra el ejercicio de la app.')
+    expect(group.textContent).not.toContain('se conserva en')
+  })
+
   test('"Reconstruir entorno" y "Abrir carpeta" llaman a su método', async () => {
     const { client, exercise } = await ready()
     const rebuild = vi.spyOn(client, 'startRebuild')
