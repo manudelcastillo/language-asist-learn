@@ -150,7 +150,11 @@ async fn request_plan(
 ) -> Result<(PlanDraft, Usage)> {
     let req = ChatRequest {
         model: ai.model.clone(),
-        system: Some(prompts::plan_system(&ai.profile, lang)),
+        system: Some(prompts::plan_system(
+            &ai.profile,
+            lang,
+            repo_notes.is_some(),
+        )),
         messages: vec![ChatMessage {
             role: Role::User,
             content: prompts::plan_task(technology, repo_notes),
