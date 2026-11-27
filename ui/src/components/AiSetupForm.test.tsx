@@ -419,6 +419,42 @@ describe('AiSetupForm', () => {
     expect(screen.getByText(KEY_MISSING)).toBeTruthy()
   })
 
+  test.each(['localhost:11434', 'ftp://x.test', 'api.openai.com/v1'])(
+    'rechaza la URL base %s sin http(s) al guardar, cargar o probar',
+    async (url) => {
+      const { client, onDone } = await renderForm({
+        settings: aiSettings({ provider: 'openai' }),
+        apiKeys: { openai: 'sk-oa' },
+      })
+      const saveSettings = vi.spyOn(client, 'saveSettings')
+      const listModels = vi.spyOn(client, 'listModels')
+      const testConnection = vi.spyOn(client, 'testConnection')
+      fireEvent.change(screen.getByLabelText('URL base'), { target: { value: url } })
+
+      for (const button of ['Guardar configuración de IA', 'Cargar modelos', 'Probar conexión']) {
+        click(button)
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toContain('La URL base debe empezar por http:// o https://.')
+      }
+      expect(saveSettings).not.toHaveBeenCalled()
+      expect(listModels).not.toHaveBeenCalled()
+      expect(testConnection).not.toHaveBeenCalled()
+      expect(onDone).not.toHaveBeenCalled()
+    },
+  )
+
+  test('acepta URL base http y https (sin distinguir mayúsculas)', async () => {
+    const { client, onDone } = await renderForm({
+      settings: aiSettings({ provider: 'ollama' }),
+    })
+    fireEvent.change(screen.getByLabelText('URL base'), {
+      target: { value: 'HTTP://192.168.1.10:11434' },
+    })
+    click('Guardar configuración de IA')
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect((await client.getSettings()).ai.ollamaBaseUrl).toBe('HTTP://192.168.1.10:11434')
+  })
+
   describe('allowDeleteKey', () => {
     test('sin la prop no hay botón de borrar', async () => {
       await renderForm({ apiKeys: { anthropic: 'sk-ant' } })

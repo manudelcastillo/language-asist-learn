@@ -62,7 +62,8 @@
     "save": "Guardar configuración de IA",
     "deleteKey": "Borrar API key",
     "errors": {
-      "emptyBaseUrl": "La URL base no puede estar vacía."
+      "emptyBaseUrl": "La URL base no puede estar vacía.",
+      "invalidBaseUrl": "La URL base debe empezar por http:// o https://."
     }
   },
   "home": {

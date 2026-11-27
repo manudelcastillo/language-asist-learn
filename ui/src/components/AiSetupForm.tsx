@@ -89,8 +89,12 @@ export default function AiSetupForm({ onDone, allowDeleteKey = false }: Props) {
    * URL base del proveedor elegido antes de usarlos.
    */
   function formAi(): AiSettings {
-    if (baseUrls[BASE_URL_FIELD[provider]].trim() === '') {
+    const baseUrl = baseUrls[BASE_URL_FIELD[provider]].trim()
+    if (baseUrl === '') {
       throw new AppError('invalidInput', t('aiSetup.errors.emptyBaseUrl'))
+    }
+    if (!/^https?:\/\//i.test(baseUrl)) {
+      throw new AppError('invalidInput', t('aiSetup.errors.invalidBaseUrl'))
     }
     return {
       provider,

@@ -62,7 +62,8 @@
     "save": "Save AI settings",
     "deleteKey": "Delete API key",
     "errors": {
-      "emptyBaseUrl": "The base URL cannot be empty."
+      "emptyBaseUrl": "The base URL cannot be empty.",
+      "invalidBaseUrl": "The base URL must start with http:// or https://."
     }
   },
   "home": {

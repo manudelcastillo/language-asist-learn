@@ -448,3 +448,58 @@ fn secret_store_unavailable_surfaces_error() {
     drop(app);
     assert!(!contains(&db_bytes(&db), b"SECRET123"));
 }
+
+#[test]
+fn build_provider_rejects_base_url_without_http_scheme() {
+    let secrets = MemorySecretStore::default();
+    secrets.set("anthropic", "sk").unwrap();
+    secrets.set("openai", "sk").unwrap();
+    let bad = [
+        "localhost:11434",
+        "ftp://x.test",
+        "api.openai.com/v1",
+        "",
+        "file:///etc",
+    ];
+    for kind in [
+        ProviderKind::Anthropic,
+        ProviderKind::OpenAi,
+        ProviderKind::Ollama,
+    ] {
+        for url in bad {
+            let settings = AiSettings {
+                provider: kind,
+                anthropic_base_url: url.into(),
+                openai_base_url: url.into(),
+                ollama_base_url: url.into(),
+                ..AiSettings::default()
+            };
+            match build_provider(&settings, None, &secrets, http_client()) {
+                Err(Error::InvalidInput(msg)) => assert!(msg.contains("http"), "{msg}"),
+                Err(other) => panic!("inesperado para {kind:?} {url:?}: {other:?}"),
+                Ok(_) => panic!("{kind:?} con {url:?} no debería construirse"),
+            }
+        }
+    }
+}
+
+#[test]
+fn build_provider_accepts_http_and_https_base_urls() {
+    let secrets = MemorySecretStore::default();
+    secrets.set("openai", "sk").unwrap();
+    for url in [
+        "http://localhost:8080/v1",
+        "https://llm.example/v1",
+        "HTTPS://LLM.EXAMPLE",
+    ] {
+        let settings = AiSettings {
+            provider: ProviderKind::OpenAi,
+            openai_base_url: url.into(),
+            ..AiSettings::default()
+        };
+        assert!(
+            build_provider(&settings, None, &secrets, http_client()).is_ok(),
+            "{url}"
+        );
+    }
+}
