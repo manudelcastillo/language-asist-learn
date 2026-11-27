@@ -214,7 +214,7 @@ pub async fn get_learning(app: State<'_, App>, id: Uuid) -> Result<LearningDetai
 
 #[tauri::command]
 pub async fn delete_learning(app: State<'_, App>, id: Uuid) -> Result<(), Error> {
-    app.delete_learning(id)
+    app.delete_learning(id).await
 }
 
 #[tauri::command]

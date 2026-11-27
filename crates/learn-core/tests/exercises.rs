@@ -365,3 +365,33 @@ fn add_outlines_for_a_missing_section_is_not_found() {
             .is_empty()
     );
 }
+
+/// Una operación que termina después de borrar su ejercicio no puede
+/// escribir: cada escritura tardía es `NotFound`, no un error de la base.
+#[test]
+fn late_writes_on_a_deleted_exercise_are_not_found() {
+    let store = Store::open_in_memory().unwrap();
+    let (_, id) = one(&store);
+    ExerciseRepo::delete(&store, id).unwrap();
+    let not_found = |r: learn_core::Result<()>| matches!(r, Err(Error::NotFound(_)));
+    assert!(not_found(
+        ExerciseRepo::add_attempt(&store, id, attempt(AttemptKind::Check, Some(true), "o"))
+            .map(|_| ())
+    ));
+    assert!(not_found(
+        ExerciseRepo::add_message(&store, id, MessageRole::Assistant, "m").map(|_| ())
+    ));
+    assert!(not_found(
+        ExerciseRepo::add_review(&store, id, "r").map(|_| ())
+    ));
+    assert!(not_found(ExerciseRepo::set_prepared(
+        &store,
+        id,
+        &prepared(true)
+    )));
+    assert!(not_found(ExerciseRepo::set_env_ready(&store, id, false)));
+    assert!(not_found(ExerciseRepo::set_solution_revealed(&store, id)));
+    for table in ["exercise_attempts", "exercise_messages", "exercise_reviews"] {
+        assert_eq!(count(&store, &format!("SELECT COUNT(*) FROM {table}")), 0);
+    }
+}

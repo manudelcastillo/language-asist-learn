@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::lenient;
+use crate::repos::{TooBroad, too_broad};
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -128,23 +129,116 @@ impl AppSettings {
     /// La carpeta de trabajo: `~/language-asist-learn` si no hay valor, con
     /// `~/` expandido a la carpeta personal. No toca el disco.
     pub fn effective_workspace_dir(&self) -> PathBuf {
-        let home = || {
-            directories::BaseDirs::new()
-                .map(|dirs| dirs.home_dir().to_path_buf())
-                .unwrap_or_default()
-        };
         match self.workspace_dir.as_deref().map(str::trim) {
-            None | Some("") => home().join("language-asist-learn"),
-            Some(value) => match value.strip_prefix("~/") {
-                Some(rest) => home().join(rest),
-                None => PathBuf::from(value),
-            },
+            None | Some("") => home_dir().join("language-asist-learn"),
+            Some(value) => expand_home(value),
         }
+    }
+
+    /// Los ajustes listos para guardar: una carpeta de trabajo en blanco
+    /// pasa a `None`; si no, se valida y se crea (ver
+    /// [`validate_workspace_dir`]).
+    pub(crate) fn validated(mut self, data_dir: Option<&Path>) -> Result<AppSettings> {
+        let value = self.workspace_dir.as_deref().map(str::trim).unwrap_or("");
+        if value.is_empty() {
+            self.workspace_dir = None;
+        } else {
+            validate_workspace_dir(value, data_dir)?;
+            self.workspace_dir = Some(value.to_owned());
+        }
+        Ok(self)
     }
 
     pub fn effective_content_language(&self) -> UiLanguage {
         self.content_language.unwrap_or(self.ui_language)
     }
+}
+
+fn home_dir() -> PathBuf {
+    directories::BaseDirs::new()
+        .map(|dirs| dirs.home_dir().to_path_buf())
+        .unwrap_or_default()
+}
+
+/// `~` y `~/…` en la carpeta personal; lo demás, tal cual.
+fn expand_home(value: &str) -> PathBuf {
+    if value == "~" {
+        return home_dir();
+    }
+    match value.strip_prefix("~/") {
+        Some(rest) => home_dir().join(rest),
+        None => PathBuf::from(value),
+    }
+}
+
+/// `path` con su parte existente más larga resuelta (enlaces incluidos) y
+/// el resto añadido tal cual.
+fn resolve_existing_prefix(path: &Path) -> Result<PathBuf> {
+    let mut missing = Vec::new();
+    let mut current = path;
+    loop {
+        match current.canonicalize() {
+            Ok(real) => {
+                return Ok(missing.iter().rev().fold(real, |acc, part| acc.join(part)));
+            }
+            Err(_) => match (current.parent(), current.file_name()) {
+                (Some(parent), Some(name)) => {
+                    missing.push(name.to_owned());
+                    current = parent;
+                }
+                _ => {
+                    return Err(Error::InvalidInput(format!(
+                        "carpeta de trabajo no válida: {}",
+                        path.display()
+                    )));
+                }
+            },
+        }
+    }
+}
+
+/// Comprueba la carpeta de trabajo que escribe el usuario y la crea si no
+/// existe: tras expandir `~` debe ser absoluta y sin `..`, no ser la raíz
+/// ni la carpeta personal en sí, y no estar dentro de la carpeta de datos
+/// de la app (`data_dir`), donde viven las soluciones y los tests ocultos.
+pub(crate) fn validate_workspace_dir(value: &str, data_dir: Option<&Path>) -> Result<()> {
+    let path = expand_home(value);
+    let invalid = |reason: &str| {
+        Error::InvalidInput(format!("carpeta de trabajo no válida ({value}): {reason}"))
+    };
+    if !path.is_absolute() {
+        return Err(invalid("escribe una ruta absoluta o que empiece por «~/»"));
+    }
+    if path.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid("no puede contener «..»"));
+    }
+    let resolved = resolve_existing_prefix(&path)?;
+    match too_broad(&resolved) {
+        Some(TooBroad::Root) => {
+            return Err(invalid(
+                "es la raíz del sistema de archivos; elige una subcarpeta",
+            ));
+        }
+        Some(TooBroad::Home) => {
+            return Err(invalid(
+                "es la carpeta personal entera; elige una subcarpeta",
+            ));
+        }
+        None => {}
+    }
+    if let Some(data_dir) = data_dir {
+        let data_dir = data_dir
+            .canonicalize()
+            .unwrap_or_else(|_| data_dir.to_path_buf());
+        if resolved.starts_with(&data_dir) {
+            return Err(invalid("está dentro de la carpeta de datos de la app"));
+        }
+    }
+    std::fs::create_dir_all(&path).map_err(|e| invalid(&format!("no se puede crear: {e}")))?;
+    if !path.is_dir() {
+        return Err(invalid("no es una carpeta"));
+    }
+    Ok(())
 }
 
 pub struct SettingsRepo;

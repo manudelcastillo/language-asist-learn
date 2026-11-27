@@ -5,12 +5,14 @@
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
 //! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
 //! [`section`] (contenido de una sección), [`exercises`] (propuesta de
-//! ejercicios), [`prepare`] (preparación de un ejercicio) y [`practice`]
-//! (ejecutar, comprobar y reconstruir un ejercicio preparado) y [`tutor`]
-//! (pistas y revisión de un ejercicio).
+//! ejercicios), [`prepare`] (preparación de un ejercicio), [`practice`]
+//! (ejecutar, comprobar y reconstruir un ejercicio preparado), [`tutor`]
+//! (pistas y revisión de un ejercicio) y [`lifecycle`] (archivos, solución,
+//! restablecer y borrar un ejercicio; imágenes y estado de Docker).
 
 mod detect;
 mod exercises;
+mod lifecycle;
 mod plan;
 mod practice;
 mod prepare;
@@ -37,9 +39,13 @@ use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
 pub(crate) use exercises::propose_exercises;
+pub(crate) use lifecycle::{
+    delete_exercise, delete_learning, docker_status, env_images_usage, remove_env_images,
+    reset_exercise, reveal_solution, with_exercise_files,
+};
 pub(crate) use plan::{
     PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
-    regenerate_plan, run_focused_plan, run_reexploration,
+    regenerate_plan, require_no_exercise_operation, run_focused_plan, run_reexploration,
 };
 pub(crate) use practice::{Practice, prepare_practice, run_practice};
 #[cfg(any(test, feature = "test-util"))]
@@ -206,6 +212,22 @@ fn require_not_exploring(operations: &Operations, learning_id: Uuid) -> Result<(
         ));
     }
     Ok(())
+}
+
+/// `InvalidInput` si el plan se está regenerando o explorando: entonces no
+/// se proponen ni se preparan ejercicios suyos.
+fn require_plan_idle(
+    operations: &Operations,
+    regenerations: &Regenerations,
+    learning_id: Uuid,
+) -> Result<()> {
+    regenerations.require_idle(learning_id)?;
+    require_not_exploring(operations, learning_id)
+}
+
+/// Pide cancelar todas las operaciones en curso del ejercicio.
+pub(crate) fn cancel_exercise_operations(operations: &Operations, exercise_id: Uuid) {
+    cancel_running(operations, |op| op.exercise_id == Some(exercise_id));
 }
 
 /// Pide cancelar todas las operaciones en curso del repo.

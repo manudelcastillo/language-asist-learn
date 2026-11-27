@@ -1134,3 +1134,130 @@ async fn cancel_while_installing_cleans_up() {
     h.assert_no_user_folder();
     assert_eq!(h.usage_rows().len(), 1);
 }
+
+/// Borrar el ejercicio mientras se prepara (con su carpeta ya escrita y la
+/// imagen construida): la preparación, ya cancelada, recoge lo suyo, y no
+/// queda carpeta interna, imagen ni carpeta del usuario.
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_during_preparation_leaves_nothing_behind() {
+    let h = harness().await;
+    let files = user_content(&h);
+    script(&h.server, vec![turn(&spec())]).await;
+    verification_passes(&h);
+    let app = h.t.app.clone();
+    let id = h.exercise.id;
+    let folder = h.expected_dir();
+    let internal = h.internal_dir();
+    h.t.app.set_prepare_commit_hook(move |_| {
+        assert!(folder.join("README.md").is_file());
+        assert!(internal.is_dir());
+        let app = app.clone();
+        // La tarea de la preparación espera aquí a que termine el borrado.
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(app.delete_exercise(id))
+        })
+        .join()
+        .unwrap()
+        .unwrap();
+    });
+    let op = h.prepare().await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(ExerciseRepo::get(&h.store(), id).is_err());
+    assert!(!h.internal_dir().exists());
+    assert!(!h.t.runtime.has_image(&h.tag()));
+    assert!(!h.expected_dir().exists());
+    assert_user_content_intact(&h, &files);
+}
+
+/// Borrar mientras se instala: lo mismo, sin llegar a crear la carpeta.
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_while_installing_leaves_nothing_behind() {
+    let h = harness().await;
+    script(&h.server, vec![turn(&spec())]).await;
+    h.t.runtime.push_build_env(Scripted::BlockUntilCancelled);
+    let id = h.t.app.start_exercise(h.exercise.id).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while h.builds().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    h.t.app.delete_exercise(h.exercise.id).await.unwrap();
+    let op = finished(&h.t, id).await;
+    assert_eq!(op.status, OperationStatus::Cancelled);
+    assert!(!h.internal_dir().exists());
+    assert!(!h.t.runtime.has_image(&h.tag()));
+    h.assert_no_user_folder();
+}
+
+/// Un plan de seis secciones como respuesta de la IA a una regeneración.
+fn plan_turn() -> ResponseTemplate {
+    let sections: Vec<Value> = (1..=6)
+        .map(|i| json!({"title": format!("Nueva {i}"), "goal": "g", "concepts": []}))
+        .collect();
+    turn(&json!({ "sections": sections }))
+}
+
+/// Mientras el plan se regenera no se puede preparar un ejercicio suyo
+/// (antes de comprobar nada más: ni Docker ni la IA).
+#[tokio::test(flavor = "multi_thread")]
+async fn start_exercise_refused_while_regenerating() {
+    let h = harness().await;
+    script(
+        &h.server,
+        vec![plan_turn().set_delay(Duration::from_millis(300))],
+    )
+    .await;
+
+    let meanwhile = async {
+        while h.server.received_requests().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        h.t.app.start_exercise(h.exercise.id).await
+    };
+    let (regenerated, started) = tokio::join!(h.t.app.regenerate_plan(h.learning_id), meanwhile);
+
+    let detail = regenerated.unwrap();
+    assert!(
+        matches!(&started, Err(Error::InvalidInput(m)) if m.contains("regenerando")),
+        "{started:?}"
+    );
+    assert!(h.t.app.operations().is_empty());
+    assert!(h.t.runtime.calls().is_empty());
+    // El ejercicio sigue en el plan, ya sin sección.
+    assert_eq!(detail.exercises.len(), 1);
+    assert_eq!(detail.exercises[0].section_id, None);
+}
+
+/// Mientras se vuelve a explorar el repo del plan, tampoco.
+#[tokio::test(flavor = "multi_thread")]
+async fn start_exercise_refused_while_exploring() {
+    let h = harness().await;
+    h.t.app.grant_repo_permission(h.repo_id).unwrap();
+    let finish = ResponseTemplate::new(200)
+        .set_body_json(json!({
+            "content": [{"type": "tool_use", "id": "toolu_f", "name": "finish",
+                "input": {"notes": "nuevas", "sections": (1..=5)
+                    .map(|i| json!({"title": format!("Explorada {i}"), "goal": "g", "concepts": []}))
+                    .collect::<Vec<_>>()}}],
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+        }))
+        .set_delay(Duration::from_millis(300));
+    script(&h.server, vec![finish]).await;
+    let op_id = h.t.app.reexplore_learning(h.learning_id).unwrap();
+
+    let started = h.t.app.start_exercise(h.exercise.id).await;
+    assert!(
+        matches!(&started, Err(Error::InvalidInput(m)) if m.contains("explorando")),
+        "{started:?}"
+    );
+    assert!(h.t.runtime.calls().is_empty());
+    let op = finished(&h.t, op_id).await;
+    assert_eq!(op.status, OperationStatus::Done, "{:?}", op.error);
+    assert_eq!(h.t.app.operations().len(), 1);
+}

@@ -374,15 +374,23 @@ impl ExerciseRepo {
     /// Los ejercicios del plan: por sección y posición; los que no tienen
     /// sección, al final.
     pub fn list_for_learning(store: &Store, learning_id: Uuid) -> Result<Vec<Exercise>> {
-        store.with_conn(|conn| {
-            let mut stmt = conn.prepare(&format!(
-                "SELECT {EXERCISE_COLUMNS} FROM exercises e LEFT JOIN sections s ON s.id = e.section_id
-                 WHERE e.learning_id = ?1
-                 ORDER BY s.id IS NULL, s.position, e.position, e.rowid"
-            ))?;
-            stmt.query_map([learning_id.to_string()], exercise_from_row)?
-                .collect()
-        })
+        store.with_conn(|conn| Ok(Self::list_for_learning_in(conn, learning_id)))?
+    }
+
+    /// [`ExerciseRepo::list_for_learning`] sobre una conexión dada.
+    pub(crate) fn list_for_learning_in(
+        conn: &Connection,
+        learning_id: Uuid,
+    ) -> Result<Vec<Exercise>> {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {EXERCISE_COLUMNS} FROM exercises e LEFT JOIN sections s ON s.id = e.section_id
+             WHERE e.learning_id = ?1
+             ORDER BY s.id IS NULL, s.position, e.position, e.rowid"
+        ))?;
+        let exercises = stmt
+            .query_map([learning_id.to_string()], exercise_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(exercises)
     }
 
     /// Guarda la preparación y deja el ejercicio listo. `env_ready` solo si
@@ -465,6 +473,19 @@ impl ExerciseRepo {
         require_changed(changed, id)
     }
 
+    /// Ningún ejercicio tiene ya su entorno listo (se borraron todas las
+    /// imágenes de entorno). Una sola sentencia.
+    pub fn clear_env_ready(store: &Store) -> Result<()> {
+        let ts = now()?;
+        store.with_conn(|conn| {
+            conn.execute(
+                "UPDATE exercises SET env_ready = 0, updated_at = ?1 WHERE env_ready <> 0",
+                [ts],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn set_solution_revealed(store: &Store, id: Uuid) -> Result<()> {
         store.with_tx(|conn| {
             let changed = conn.execute(
@@ -487,6 +508,7 @@ impl ExerciseRepo {
         exercise_id: Uuid,
         attempt: NewAttempt,
     ) -> Result<Attempt> {
+        require_exercise(conn, exercise_id)?;
         let id = Uuid::new_v4();
         let ts = now()?;
         let duration = i64::try_from(attempt.duration_ms).unwrap_or(i64::MAX);
@@ -538,6 +560,7 @@ impl ExerciseRepo {
         role: MessageRole,
         content: &str,
     ) -> Result<ChatMessage> {
+        require_exercise(conn, exercise_id)?;
         let id = Uuid::new_v4();
         let ts = now()?;
         conn.execute(
@@ -569,6 +592,7 @@ impl ExerciseRepo {
         exercise_id: Uuid,
         content: &str,
     ) -> Result<Review> {
+        require_exercise(conn, exercise_id)?;
         let id = Uuid::new_v4();
         let ts = now()?;
         conn.execute(
@@ -586,11 +610,30 @@ impl ExerciseRepo {
 
     /// Borra el ejercicio con sus intentos, mensajes y revisiones.
     pub fn delete(store: &Store, id: Uuid) -> Result<()> {
-        let changed = store.with_conn(|conn| {
-            conn.execute("DELETE FROM exercises WHERE id = ?1", [id.to_string()])
-        })?;
+        store.with_tx(|conn| Self::delete_in(conn, id))
+    }
+
+    pub(crate) fn delete_in(conn: &Connection, id: Uuid) -> Result<()> {
+        let changed = conn.execute("DELETE FROM exercises WHERE id = ?1", [id.to_string()])?;
         require_changed(changed, id)
     }
+}
+
+/// `NotFound` si el ejercicio no existe: una escritura tardía de una
+/// operación cuyo ejercicio se borró no es un error de la base.
+fn require_exercise(conn: &Connection, id: Uuid) -> Result<()> {
+    let exists = conn
+        .query_row(
+            "SELECT 1 FROM exercises WHERE id = ?1",
+            [id.to_string()],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some();
+    if !exists {
+        return Err(not_found(id));
+    }
+    Ok(())
 }
 
 fn message_from_row(r: &Row) -> rusqlite::Result<ChatMessage> {

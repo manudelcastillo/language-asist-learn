@@ -37,6 +37,12 @@ pub enum OperationKind {
 }
 
 impl OperationKind {
+    /// Si trabaja sobre un ejercicio (`Prepare`, `Run`, `Check`, `Hint`,
+    /// `Review`).
+    pub fn is_exercise(self) -> bool {
+        self.exercise_class().is_some()
+    }
+
     /// Clase de exclusión sobre un mismo ejercicio: `Prepare`, `Run` y
     /// `Check` comparten una; `Hint` y `Review` tienen una cada una. `None`
     /// para los tipos que no trabajan sobre un ejercicio.

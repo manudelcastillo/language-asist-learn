@@ -58,6 +58,14 @@ pub struct DockerReport {
     pub commands: Vec<String>,
 }
 
+/// Cuántas imágenes de entorno de ejercicios hay y cuánto ocupan.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImagesUsage {
+    pub count: u32,
+    pub bytes: u64,
+}
+
 const ENABLE_SERVICE: &str = "sudo systemctl enable --now docker";
 const JOIN_GROUP: &str = "sudo usermod -aG docker $USER";
 

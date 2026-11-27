@@ -497,6 +497,25 @@ async fn run_requires_run_command() {
     assert!(h.runs().is_empty());
 }
 
+/// Un comando en blanco "pasaría" (sale con 0): se rechaza antes de nada.
+#[tokio::test(flavor = "multi_thread")]
+async fn blank_commands_are_rejected() {
+    for test_command in [None, Some("  ")] {
+        let mut no_tests = env(Some(RUN_COMMAND));
+        no_tests.test_command = test_command.map(str::to_owned);
+        let h = harness_with(ExerciseKind::Tested, Some(no_tests), UiLanguage::Es);
+        let err = h.t.app.start_check(h.exercise_id).await.unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+        assert!(err.to_string().contains("comando de tests"), "{err}");
+        assert!(h.t.app.operations().is_empty());
+        assert!(h.runs().is_empty());
+    }
+    let h = harness_with(ExerciseKind::Tested, Some(env(Some(" "))), UiLanguage::Es);
+    let err = h.t.app.start_run(h.exercise_id).await.unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert!(h.runs().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn run_saves_attempt_without_verdict() {
     let h = harness();

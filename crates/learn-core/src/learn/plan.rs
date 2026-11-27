@@ -19,7 +19,7 @@ use crate::learnings::{
     LearningDetail, LearningRepo, PlanDraft, SectionDraft, StartLearning, StartedLearning,
     focused_schema, parse_focused, parse_plan, plan_output_schema,
 };
-use crate::ops::{OperationKind, OperationStatus, OperationTarget, Operations};
+use crate::ops::{OperationKind, OperationTarget, Operations};
 use crate::prompts;
 use crate::repo_fs::RepoFs;
 use crate::repos::{Repo, RepoRepo};
@@ -565,13 +565,32 @@ fn busy_learning() -> Error {
 
 /// `InvalidInput` si el plan tiene una exploración o una sección en curso.
 fn require_no_operation(operations: &Operations, learning_id: Uuid) -> Result<()> {
-    let busy = operations.list().iter().any(|op| {
-        op.learning_id == Some(learning_id)
-            && op.status == OperationStatus::Running
-            && matches!(op.kind, OperationKind::Explore | OperationKind::Section)
-    });
+    let busy = operations
+        .running_for_learning(learning_id)
+        .iter()
+        .any(|op| matches!(op.kind, OperationKind::Explore | OperationKind::Section));
     if busy {
         return Err(busy_learning());
+    }
+    Ok(())
+}
+
+/// `InvalidInput` si algún ejercicio del plan tiene una operación en curso
+/// (preparar, ejecutar, comprobar, pista o revisión): ni se regenera ni se
+/// vuelve a explorar el plan mientras tanto.
+pub(crate) fn require_no_exercise_operation(
+    operations: &Operations,
+    learning_id: Uuid,
+) -> Result<()> {
+    let busy = operations
+        .running_for_learning(learning_id)
+        .iter()
+        .any(|op| op.kind.is_exercise());
+    if busy {
+        return Err(Error::InvalidInput(
+            "un ejercicio del plan tiene una operación en curso: espera a que termine o cancélala"
+                .into(),
+        ));
     }
     Ok(())
 }
@@ -579,7 +598,8 @@ fn require_no_operation(operations: &Operations, learning_id: Uuid) -> Result<()
 /// Pide un plan directo nuevo para el plan existente (con sus notas del
 /// repo, si las tiene, y en su idioma) y sustituye sus secciones. Se niega
 /// mientras el plan tenga una exploración, una sección u otra regeneración
-/// en curso, y marca el plan mientras espera a la IA para que no empiecen.
+/// en curso, o un ejercicio suyo con una operación en curso, y marca el plan
+/// mientras espera a la IA para que no empiecen.
 /// Si aun así empezó una exploración o una sección (pasó su comprobación
 /// justo antes), al confirmar descarta el plan nuevo y devuelve
 /// `InvalidInput`, registrando solo el uso. Si la IA falla, las secciones
@@ -595,6 +615,7 @@ pub(crate) async fn regenerate_plan(
     let learning = LearningRepo::get(store, learning_id)?;
     let _regenerating = regenerations.begin(learning_id)?;
     require_no_operation(operations, learning_id)?;
+    require_no_exercise_operation(operations, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?;
     let ai = ai_context(store, secrets, http)?;
     let scope = UsageScope {

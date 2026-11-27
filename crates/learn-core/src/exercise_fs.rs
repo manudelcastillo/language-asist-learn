@@ -174,7 +174,7 @@ fn io_error(e: io::Error) -> FsError {
 }
 
 /// Un [`FsError`] con la ruta que lo causó en el mensaje.
-fn at_path(path: &str, e: FsError) -> Error {
+pub(crate) fn at_path(path: &str, e: FsError) -> Error {
     match Error::from(e) {
         Error::NotFound(msg) => Error::NotFound(format!("«{path}»: {msg}")),
         Error::Io(msg) => Error::Io(format!("«{path}»: {msg}")),

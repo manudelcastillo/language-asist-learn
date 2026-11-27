@@ -1,8 +1,12 @@
 //! Contrato del IPC con la UI: nombres exactos de las claves JSON que espera
 //! `ui/src/api/types.ts`. Si este test falla, hay que cambiar también la UI.
 
-use learn_core::ConnectionReport;
-use learn_core::ai::{ModelInfo, Usage};
+use learn_core::ai::{AiError, ModelInfo, Usage};
+use learn_core::exercise_fs::{FileContent, FileNode, NodeKind};
+use learn_core::exercises::{
+    Attempt, AttemptKind, ChatMessage, Difficulty, Exercise, ExerciseDetail, ExerciseKind,
+    ExerciseStatus, MessageRole, Review,
+};
 use learn_core::explore::ExploreProgress;
 use learn_core::learnings::{
     Direction, Learning, LearningDetail, Section, StartLearning, StartedLearning,
@@ -12,8 +16,10 @@ use learn_core::ops::{
 };
 use learn_core::profile::{KnownLanguage, LearnerProfile, LearnerProfileInput, Level};
 use learn_core::repos::{FileRead, Repo};
+use learn_core::runner::{DockerReport, DockerStatus, ImagesUsage};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind, UiLanguage};
 use learn_core::technologies::{Confidence, TechKind, TechOrigin, TechStatus, Technology};
+use learn_core::{ConnectionReport, Error};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -313,6 +319,7 @@ fn learning_and_section_keys_match_ui_types() {
     let detail = LearningDetail {
         learning,
         sections: vec![section],
+        exercises: vec![exercise()],
         usage: Usage {
             input_tokens: 1,
             cached_input_tokens: 2,
@@ -321,6 +328,7 @@ fn learning_and_section_keys_match_ui_types() {
     };
     let mut detail_json = learning_json;
     detail_json["sections"] = json!([section_json]);
+    detail_json["exercises"] = json!([exercise_json()]);
     detail_json["usage"] = json!({"inputTokens": 1, "cachedInputTokens": 2, "outputTokens": 3});
     assert_eq!(serde_json::to_value(&detail).unwrap(), detail_json);
 
@@ -493,4 +501,225 @@ fn unset_exercise_keys_are_null_and_text_delta_shape() {
             "delta": "pista"
         })
     );
+}
+
+fn exercise() -> Exercise {
+    Exercise {
+        id: uuid(5),
+        learning_id: uuid(1),
+        section_id: Some(uuid(4)),
+        position: 2,
+        title: "Suma".into(),
+        goal: "Sumar".into(),
+        difficulty: Difficulty::Medium,
+        status: ExerciseStatus::Ready,
+        kind: Some(ExerciseKind::ReviewOnly),
+        note: Some("sin tests".into()),
+        statement: Some("# Suma".into()),
+        can_run: true,
+        workspace_path: Some("/home/ana/language-asist-learn/python/01-a/02-suma".into()),
+        env_ready: false,
+        solution_revealed: true,
+        updated_at: "2026-01-01T00:00:00Z".into(),
+    }
+}
+
+fn exercise_json() -> serde_json::Value {
+    json!({
+        "id": "55555555-5555-4555-8555-555555555555",
+        "learningId": "11111111-1111-4111-8111-111111111111",
+        "sectionId": "44444444-4444-4444-8444-444444444444",
+        "position": 2,
+        "title": "Suma",
+        "goal": "Sumar",
+        "difficulty": "medium",
+        "status": "ready",
+        "kind": "reviewOnly",
+        "note": "sin tests",
+        "statement": "# Suma",
+        "canRun": true,
+        "workspacePath": "/home/ana/language-asist-learn/python/01-a/02-suma",
+        "envReady": false,
+        "solutionRevealed": true,
+        "updatedAt": "2026-01-01T00:00:00Z"
+    })
+}
+
+#[test]
+fn exercise_keys_match_ui_types() {
+    assert_eq!(serde_json::to_value(exercise()).unwrap(), exercise_json());
+    for (difficulty, id) in [
+        (Difficulty::Easy, "easy"),
+        (Difficulty::Medium, "medium"),
+        (Difficulty::Hard, "hard"),
+    ] {
+        assert_eq!(serde_json::to_value(difficulty).unwrap(), json!(id));
+    }
+    for (status, id) in [
+        (ExerciseStatus::Outlined, "outlined"),
+        (ExerciseStatus::Ready, "ready"),
+        (ExerciseStatus::Passed, "passed"),
+        (ExerciseStatus::Failed, "failed"),
+    ] {
+        assert_eq!(serde_json::to_value(status).unwrap(), json!(id));
+    }
+    assert_eq!(
+        serde_json::to_value(ExerciseKind::Tested).unwrap(),
+        json!("tested")
+    );
+}
+
+#[test]
+fn exercise_detail_keys_match_ui_types() {
+    let detail = ExerciseDetail {
+        exercise: exercise(),
+        attempts: vec![Attempt {
+            id: uuid(6),
+            kind: AttemptKind::Check,
+            passed: Some(false),
+            exit_code: None,
+            timed_out: true,
+            duration_ms: 120_000,
+            output: "salida".into(),
+            created_at: "2026-01-02T00:00:00Z".into(),
+        }],
+        messages: vec![ChatMessage {
+            id: uuid(7),
+            role: MessageRole::Assistant,
+            content: "pista".into(),
+            created_at: "2026-01-03T00:00:00Z".into(),
+        }],
+        review: Some(Review {
+            id: uuid(8),
+            content: "revisión".into(),
+            created_at: "2026-01-04T00:00:00Z".into(),
+        }),
+    };
+    // El ejercicio va aplanado junto a intentos, mensajes y revisión.
+    let mut expected = exercise_json();
+    expected["attempts"] = json!([{
+        "id": "66666666-6666-4666-8666-666666666666",
+        "kind": "check",
+        "passed": false,
+        "exitCode": null,
+        "timedOut": true,
+        "durationMs": 120000,
+        "output": "salida",
+        "createdAt": "2026-01-02T00:00:00Z"
+    }]);
+    expected["messages"] = json!([{
+        "id": "77777777-7777-4777-8777-777777777777",
+        "role": "assistant",
+        "content": "pista",
+        "createdAt": "2026-01-03T00:00:00Z"
+    }]);
+    expected["review"] = json!({
+        "id": "88888888-8888-4888-8888-888888888888",
+        "content": "revisión",
+        "createdAt": "2026-01-04T00:00:00Z"
+    });
+    assert_eq!(serde_json::to_value(&detail).unwrap(), expected);
+    let empty = ExerciseDetail {
+        review: None,
+        ..detail
+    };
+    assert_eq!(serde_json::to_value(&empty).unwrap()["review"], json!(null));
+    assert_eq!(
+        serde_json::to_value(AttemptKind::Run).unwrap(),
+        json!("run")
+    );
+    assert_eq!(
+        serde_json::to_value(MessageRole::User).unwrap(),
+        json!("user")
+    );
+}
+
+#[test]
+fn file_keys_match_ui_types() {
+    let nodes = vec![
+        FileNode {
+            path: "src".into(),
+            kind: NodeKind::Dir,
+            size: None,
+        },
+        FileNode {
+            path: "src/main.py".into(),
+            kind: NodeKind::File,
+            size: Some(12),
+        },
+    ];
+    assert_eq!(
+        serde_json::to_value(&nodes).unwrap(),
+        json!([
+            {"path": "src", "kind": "dir", "size": null},
+            {"path": "src/main.py", "kind": "file", "size": 12}
+        ])
+    );
+    let content = FileContent {
+        path: "src/main.py".into(),
+        text: "print(1)".into(),
+        modified_at: "2026-01-01T00:00:00.123Z".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&content).unwrap(),
+        json!({"path": "src/main.py", "text": "print(1)", "modifiedAt": "2026-01-01T00:00:00.123Z"})
+    );
+}
+
+#[test]
+fn docker_keys_match_ui_types() {
+    let report = DockerReport {
+        status: DockerStatus::Ready {
+            version: "29.1".into(),
+        },
+        commands: vec![],
+    };
+    assert_eq!(
+        serde_json::to_value(&report).unwrap(),
+        json!({"state": "ready", "version": "29.1", "commands": []})
+    );
+    let report = DockerReport {
+        status: DockerStatus::PermissionDenied,
+        commands: vec!["sudo usermod -aG docker $USER".into()],
+    };
+    assert_eq!(
+        serde_json::to_value(&report).unwrap(),
+        json!({"state": "permissionDenied", "commands": ["sudo usermod -aG docker $USER"]})
+    );
+    for (status, state) in [
+        (DockerStatus::NotInstalled, "notInstalled"),
+        (DockerStatus::NotRunning, "notRunning"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&status).unwrap(),
+            json!({"state": state})
+        );
+    }
+    let usage = ImagesUsage {
+        count: 3,
+        bytes: 5_000_000_000,
+    };
+    assert_eq!(
+        serde_json::to_value(usage).unwrap(),
+        json!({"count": 3, "bytes": 5_000_000_000u64})
+    );
+}
+
+#[test]
+fn practice_error_kinds_match_ui_types() {
+    let cases = [
+        (Error::DockerUnavailable("x".into()), "dockerUnavailable"),
+        (Error::Docker("x".into()), "docker"),
+        (
+            Error::ExerciseUnverifiable("x".into()),
+            "exerciseUnverifiable",
+        ),
+        (Error::Ai(AiError::Truncated), "ai.truncated"),
+    ];
+    for (error, kind) in cases {
+        let value = serde_json::to_value(&error).unwrap();
+        assert_eq!(value["kind"], kind);
+        let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["kind", "message"]);
+    }
 }

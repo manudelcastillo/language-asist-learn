@@ -96,24 +96,39 @@ fn optional<T>(r: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
     }
 }
 
+/// Una carpeta demasiado amplia para darle acceso a la app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TooBroad {
+    /// La raíz del sistema de archivos.
+    Root,
+    /// La carpeta personal en sí (sus subcarpetas sí valen).
+    Home,
+}
+
+/// Si `path` (ya canónica) es la raíz o la carpeta personal.
+pub(crate) fn too_broad(path: &Path) -> Option<TooBroad> {
+    if path.parent().is_none() {
+        return Some(TooBroad::Root);
+    }
+    let home = directories::BaseDirs::new().and_then(|dirs| dirs.home_dir().canonicalize().ok());
+    (home.as_deref() == Some(path)).then_some(TooBroad::Home)
+}
+
 /// Rechaza la raíz del sistema de archivos y la carpeta personal: dar
 /// permiso de lectura sobre ellas expondría todo lo del usuario (sus
 /// subcarpetas sí valen). `path` ya es canónica.
 fn refuse_too_broad(path: &Path) -> Result<()> {
-    if path.parent().is_none() {
-        return Err(Error::InvalidInput(format!(
+    match too_broad(path) {
+        None => Ok(()),
+        Some(TooBroad::Root) => Err(Error::InvalidInput(format!(
             "no se puede añadir la raíz del sistema de archivos ({}): elige la carpeta del proyecto",
             path.display()
-        )));
-    }
-    let home = directories::BaseDirs::new().and_then(|dirs| dirs.home_dir().canonicalize().ok());
-    if home.as_deref() == Some(path) {
-        return Err(Error::InvalidInput(format!(
+        ))),
+        Some(TooBroad::Home) => Err(Error::InvalidInput(format!(
             "no se puede añadir la carpeta personal entera ({}): elige la carpeta del proyecto",
             path.display()
-        )));
+        ))),
     }
-    Ok(())
 }
 
 impl RepoRepo {

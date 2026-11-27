@@ -14,8 +14,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    NO_PROFILE, cancellable, configured_provider, not_cancelled, profile_block,
-    record_usage_separately,
+    NO_PROFILE, Regenerations, cancellable, configured_provider, not_cancelled, profile_block,
+    record_usage_separately, require_plan_idle,
 };
 use crate::ai::json::complete_json;
 use crate::ai::{AiProvider, ChatMessage, ChatRequest, Role, Usage};
@@ -86,17 +86,22 @@ fn require_preparable(exercise: &Exercise) -> Result<()> {
 }
 
 /// Comprueba, antes de crear la operación, el ejercicio (existe y está por
-/// preparar), el modelo y su key, y que Docker esté listo.
+/// preparar, y su plan no se está regenerando ni explorando), el modelo y
+/// su key, y que Docker esté listo.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn prepare_exercise(
     store: &Store,
     secrets: &dyn SecretStore,
     http: crate::ai::HttpClients,
+    operations: &Operations,
+    regenerations: &Regenerations,
     runtime: &dyn ContainerRuntime,
     paths: &AppPaths,
     exercise_id: Uuid,
 ) -> Result<PrepareJob> {
     let exercise = ExerciseRepo::get(store, exercise_id)?;
     require_preparable(&exercise)?;
+    require_plan_idle(operations, regenerations, exercise.learning_id)?;
     let settings = SettingsRepo::load(store)?;
     let (provider, model) = configured_provider(&settings, secrets, http)?;
     match runtime.status().await {

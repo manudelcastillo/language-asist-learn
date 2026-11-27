@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use learn_core::ai::AiError;
+use learn_core::exercises::{Difficulty, ExerciseRepo, OutlineDraft};
 use learn_core::learnings::{LearningRepo, SectionDraft, StartLearning, StartedLearning};
 use learn_core::ops::{AppEvent, EventSink, Operation, OperationKind, OperationStatus};
 use learn_core::profile::{KnownLanguage, LearnerProfileInput, Level};
@@ -961,7 +962,7 @@ async fn section_management_through_app() {
     let detail = h.app.remove_section(sections[4].id).unwrap();
     assert_eq!(detail.sections.len(), 4);
 
-    h.app.delete_learning(id).unwrap();
+    h.app.delete_learning(id).await.unwrap();
     assert!(matches!(h.app.learning(id), Err(Error::NotFound(_))));
     assert!(h.app.learnings().unwrap().is_empty());
 }
@@ -1007,4 +1008,58 @@ async fn direct_plan_records_summed_usage_when_json_is_unparseable() {
         })
         .unwrap();
     assert_eq!((input, output), (200, 20));
+}
+
+impl Harness {
+    /// Un ejercicio sin preparar en la primera sección del plan.
+    fn exercise_in(&self, learning_id: Uuid) -> Uuid {
+        let section = self.app.learning(learning_id).unwrap().sections[0].id;
+        ExerciseRepo::add_outlines(
+            &self.store(),
+            learning_id,
+            Some(section),
+            vec![OutlineDraft {
+                title: "Suma".into(),
+                goal: "g".into(),
+                difficulty: Difficulty::Easy,
+            }],
+        )
+        .unwrap()
+        .remove(0)
+        .id
+    }
+}
+
+/// Regenerar el plan no borra sus ejercicios: quedan sin sección.
+#[tokio::test(flavor = "multi_thread")]
+async fn regenerate_plan_orphans_exercises() {
+    let h = harness().await;
+    let id = h.repo_plan(None);
+    let exercise = h.exercise_in(id);
+    script(&h.server, vec![plan_turn(6)]).await;
+
+    let detail = h.app.regenerate_plan(id).await.unwrap();
+
+    assert_eq!(detail.sections.len(), 6);
+    assert_eq!(detail.exercises.len(), 1);
+    assert_eq!(detail.exercises[0].id, exercise);
+    assert_eq!(detail.exercises[0].section_id, None);
+}
+
+/// Volver a explorar tampoco: quedan sin sección.
+#[tokio::test(flavor = "multi_thread")]
+async fn reexplore_orphans_exercises() {
+    let mut h = harness().await;
+    let id = h.repo_plan(Some("notas"));
+    let exercise = h.exercise_in(id);
+    script(&h.server, vec![finish_turn("nuevas", 5)]).await;
+
+    let op_id = h.app.reexplore_learning(id).unwrap();
+    let op = h.finished(op_id).await;
+    assert_eq!(op.status, OperationStatus::Done, "{:?}", op.error);
+
+    let detail = h.app.learning(id).unwrap();
+    assert_eq!(detail.exercises.len(), 1);
+    assert_eq!(detail.exercises[0].id, exercise);
+    assert_eq!(detail.exercises[0].section_id, None);
 }

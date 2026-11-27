@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, ModelInfo, http_clients};
-use crate::exercises::Exercise;
+use crate::exercise_fs::{FileContent, FileNode, at_path};
+use crate::exercises::{Exercise, ExerciseDetail, ExerciseRepo};
 use crate::learn::{self, PlanStart, Regenerations};
 use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
@@ -22,7 +23,7 @@ use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget,
 use crate::paths::AppPaths;
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
 use crate::repos::{FileRead, Repo, RepoRepo};
-use crate::runner::{ContainerRuntime, DockerRuntime};
+use crate::runner::{ContainerRuntime, DockerReport, DockerRuntime, ImagesUsage};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, AppSettings, ProviderKind, SettingsRepo};
 use crate::store::Store;
@@ -204,8 +205,15 @@ impl App {
         SettingsRepo::load(&self.inner.store)
     }
 
+    /// Guarda los ajustes. Una carpeta de trabajo en blanco se guarda como
+    /// `None` (la de por defecto); si no, tras expandir `~` debe ser absoluta,
+    /// no ser la raíz, la carpeta personal en sí ni estar dentro de la
+    /// carpeta de datos de la app, y existir o poder crearse (se crea). Si no
+    /// vale es `InvalidInput` y no se guarda nada. Los ejercicios ya
+    /// preparados conservan su carpeta.
     pub fn save_settings(&self, settings: AppSettings) -> Result<()> {
-        SettingsRepo::save(&self.inner.store, &settings)
+        let data_dir = self.inner.paths.as_ref().map(|p| p.data_dir.as_path());
+        SettingsRepo::save(&self.inner.store, &settings.validated(data_dir)?)
     }
 
     pub fn profile(&self) -> Result<Option<LearnerProfile>> {
@@ -420,11 +428,20 @@ impl App {
         LearningRepo::detail(&self.inner.store, id)
     }
 
-    /// Borra el plan con sus secciones y cancela sus operaciones en curso.
-    pub fn delete_learning(&self, id: Uuid) -> Result<()> {
-        LearningRepo::delete(&self.inner.store, id)?;
-        learn::cancel_learning_operations(&self.inner.operations, id);
-        Ok(())
+    /// Borra el plan con sus secciones y sus ejercicios: cancela sus
+    /// operaciones en curso, borra las filas y después las carpetas internas
+    /// y las imágenes de entorno de sus ejercicios (sin Docker, sigue
+    /// adelante). Las carpetas de trabajo del usuario no se tocan.
+    pub async fn delete_learning(&self, id: Uuid) -> Result<()> {
+        let inner = &self.inner;
+        learn::delete_learning(
+            &inner.store,
+            &inner.operations,
+            self.runtime().as_ref(),
+            inner.paths.as_ref(),
+            id,
+        )
+        .await
     }
 
     pub fn set_section_done(&self, section_id: Uuid, done: bool) -> Result<LearningDetail> {
@@ -435,16 +452,19 @@ impl App {
         LearningRepo::move_section(&self.inner.store, section_id, direction)
     }
 
-    /// Quita la sección; quitar la última que queda es `InvalidInput`.
+    /// Quita la sección (sus ejercicios se quedan, sin sección); quitar la
+    /// última que queda es `InvalidInput`.
     pub fn remove_section(&self, section_id: Uuid) -> Result<LearningDetail> {
         LearningRepo::remove_section(&self.inner.store, section_id)
     }
 
     /// Pide un plan directo nuevo (con las notas del repo guardadas, si las
     /// hay, sin volver a explorar) y sustituye las secciones. Espera a la IA;
-    /// si falla, las secciones anteriores se conservan. Se niega
-    /// (`InvalidInput`) si el plan tiene una exploración, una sección u otra
-    /// regeneración en curso; mientras espera, el plan no admite ninguna.
+    /// si falla, las secciones anteriores se conservan, y los ejercicios se
+    /// quedan siempre (sin sección si la suya desaparece). Se niega
+    /// (`InvalidInput`) si el plan tiene una exploración, una sección, otra
+    /// regeneración o una operación de ejercicio en curso; mientras espera,
+    /// el plan no admite exploraciones, secciones ni preparar ejercicios.
     pub async fn regenerate_plan(&self, learning_id: Uuid) -> Result<LearningDetail> {
         let inner = &self.inner;
         learn::regenerate_plan(
@@ -521,8 +541,9 @@ impl App {
     /// y no queda nada de lo creado.
     ///
     /// Los fallos previos salen aquí sin crear la operación: sin carpeta de
-    /// datos (`Io`), ejercicio inexistente, ya preparado (`InvalidInput`),
-    /// sin modelo o key, o Docker no disponible (`DockerUnavailable`).
+    /// datos (`Io`), ejercicio inexistente, ya preparado o con su plan
+    /// regenerándose o explorándose (`InvalidInput`), sin modelo o key, o
+    /// Docker no disponible (`DockerUnavailable`).
     ///
     /// Debe llamarse desde dentro del runtime de tokio (multihilo).
     pub async fn start_exercise(&self, exercise_id: Uuid) -> Result<Uuid> {
@@ -532,6 +553,8 @@ impl App {
             &inner.store,
             inner.secrets.as_ref(),
             inner.http.clone(),
+            &inner.operations,
+            &inner.regenerations,
             self.runtime().as_ref(),
             self.paths()?,
             exercise_id,
@@ -671,6 +694,111 @@ impl App {
         learn::mark_passed(&self.inner.store, exercise_id)
     }
 
+    /// El ejercicio con sus últimos intentos, su conversación y su última
+    /// revisión.
+    pub fn exercise(&self, id: Uuid) -> Result<ExerciseDetail> {
+        ExerciseRepo::detail(&self.inner.store, id)
+    }
+
+    /// El árbol de la carpeta del ejercicio. Los métodos de archivos solo
+    /// valen para ejercicios preparados (`InvalidInput` si no), trabajan con
+    /// rutas relativas confinadas a su carpeta (que nunca se vuelve a crear:
+    /// si el usuario la movió es `NotFound` con su ruta) y se pueden usar
+    /// mientras corre un "Ejecutar" o un "Comprobar".
+    pub fn exercise_tree(&self, id: Uuid) -> Result<Vec<FileNode>> {
+        self.with_files(id, |files| files.tree())
+    }
+
+    pub fn read_exercise_file(&self, id: Uuid, path: String) -> Result<FileContent> {
+        self.with_files(id, |files| files.read(&path).map_err(|e| at_path(&path, e)))
+    }
+
+    /// Guarda un archivo de texto (como mucho 1 MB), creando las carpetas
+    /// que falten.
+    pub fn write_exercise_file(&self, id: Uuid, path: String, text: String) -> Result<FileContent> {
+        self.with_files(id, |files| {
+            files.write(&path, &text).map_err(|e| at_path(&path, e))
+        })
+    }
+
+    pub fn create_exercise_dir(&self, id: Uuid, path: String) -> Result<()> {
+        self.with_files(id, |files| {
+            files.create_dir(&path).map_err(|e| at_path(&path, e))
+        })
+    }
+
+    /// Mueve un archivo o carpeta; el destino no debe existir.
+    pub fn rename_exercise_entry(&self, id: Uuid, from: String, to: String) -> Result<()> {
+        self.with_files(id, |files| {
+            files
+                .rename(&from, &to)
+                .map_err(|e| at_path(&format!("{from} → {to}"), e))
+        })
+    }
+
+    /// Borra un archivo o una carpeta entera dentro de la del ejercicio.
+    pub fn delete_exercise_entry(&self, id: Uuid, path: String) -> Result<()> {
+        self.with_files(id, |files| {
+            files.delete(&path).map_err(|e| at_path(&path, e))
+        })
+    }
+
+    fn with_files<T>(
+        &self,
+        id: Uuid,
+        action: impl FnOnce(&crate::exercise_fs::ExerciseFiles) -> Result<T>,
+    ) -> Result<T> {
+        learn::with_exercise_files(&self.inner.store, self.paths()?, id, action)
+    }
+
+    /// "Ver solución": copia la solución de referencia a `_solucion/` en la
+    /// carpeta del ejercicio y lo marca. Exige un ejercicio preparado con
+    /// solución; repetirlo vuelve a copiarla.
+    pub fn reveal_solution(&self, id: Uuid) -> Result<Exercise> {
+        learn::reveal_solution(&self.inner.store, self.paths()?, id)
+    }
+
+    /// "Restablecer archivos": mueve lo del usuario a `_copia-<fecha>/`,
+    /// vuelve a poner el código de partida y devuelve el nombre de la copia.
+    /// `InvalidInput` mientras el ejercicio se prepara, se ejecuta o se
+    /// comprueba.
+    pub fn reset_exercise(&self, id: Uuid) -> Result<String> {
+        learn::reset_exercise(&self.inner.store, &self.inner.operations, self.paths()?, id)
+    }
+
+    /// Borra el ejercicio: cancela sus operaciones, borra sus filas y
+    /// después su carpeta interna y su imagen de entorno (sin Docker, sigue
+    /// adelante). La carpeta de trabajo del usuario no se toca.
+    pub async fn delete_exercise(&self, id: Uuid) -> Result<()> {
+        let inner = &self.inner;
+        learn::delete_exercise(
+            &inner.store,
+            &inner.operations,
+            self.runtime().as_ref(),
+            inner.paths.as_ref(),
+            id,
+        )
+        .await
+    }
+
+    /// El estado de Docker y los comandos que lo arreglan en esta
+    /// distribución. Nunca falla.
+    pub async fn docker_status(&self) -> DockerReport {
+        learn::docker_status(self.runtime().as_ref()).await
+    }
+
+    /// Cuántas imágenes de entorno hay y cuánto ocupan; sin Docker, ninguna.
+    pub async fn env_images_usage(&self) -> ImagesUsage {
+        learn::env_images_usage(self.runtime().as_ref()).await
+    }
+
+    /// Borra todas las imágenes de entorno (los ejercicios quedan con el
+    /// entorno por reconstruir) y devuelve cuántas. Sin Docker es
+    /// `DockerUnavailable`.
+    pub async fn remove_env_images(&self) -> Result<u32> {
+        learn::remove_env_images(&self.inner.store, self.runtime().as_ref()).await
+    }
+
     /// Elimina los contenedores de la app que hayan quedado (y sus imágenes
     /// sin etiqueta) y devuelve cuántos contenedores. Se llama al arrancar;
     /// sin Docker no hay nada que limpiar: devuelve 0, nunca un error.
@@ -680,14 +808,16 @@ impl App {
 
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
-    /// secciones. Devuelve el id de la operación. Con una regeneración del
-    /// plan en curso es `InvalidInput`.
+    /// secciones (los ejercicios se quedan, sin sección). Devuelve el id de
+    /// la operación. Con una regeneración del plan o una operación de un
+    /// ejercicio suyo en curso es `InvalidInput`.
     ///
     /// Debe llamarse desde dentro del runtime de tokio (multihilo); fuera de
     /// él devuelve `Error::Internal` sin registrar nada.
     pub fn reexplore_learning(&self, learning_id: Uuid) -> Result<Uuid> {
         let inner = &self.inner;
         inner.regenerations.require_idle(learning_id)?;
+        learn::require_no_exercise_operation(&inner.operations, learning_id)?;
         let job = learn::prepare_reexploration(
             &inner.store,
             inner.secrets.as_ref(),

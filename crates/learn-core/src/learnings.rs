@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::ai::{AiError, Usage};
+use crate::exercises::{Exercise, ExerciseRepo};
 use crate::settings::UiLanguage;
 use crate::store::Store;
 use crate::usage::{UsageScope, record_usage};
@@ -62,6 +63,9 @@ pub struct LearningDetail {
     #[serde(flatten)]
     pub learning: Learning,
     pub sections: Vec<Section>,
+    /// Todos los ejercicios del plan: por sección y posición; los que no
+    /// tienen sección (se quitó o se regeneró el plan), al final.
+    pub exercises: Vec<Exercise>,
     /// Suma del uso de IA guardado para el plan.
     pub usage: Usage,
 }
@@ -487,9 +491,11 @@ impl LearningRepo {
                 })
             },
         )?;
+        let exercises = ExerciseRepo::list_for_learning_in(conn, id)?;
         Ok(LearningDetail {
             learning,
             sections,
+            exercises,
             usage,
         })
     }
@@ -527,11 +533,14 @@ impl LearningRepo {
             .optional()?)
     }
 
-    /// Borra el plan con sus secciones. Su uso de IA se conserva.
+    /// Borra el plan con sus secciones y sus ejercicios. Su uso de IA se
+    /// conserva.
     pub fn delete(store: &Store, id: Uuid) -> Result<()> {
-        let changed = store.with_conn(|conn| {
-            conn.execute("DELETE FROM learnings WHERE id = ?1", [id.to_string()])
-        })?;
+        store.with_tx(|conn| Self::delete_in(conn, id))
+    }
+
+    pub(crate) fn delete_in(conn: &Connection, id: Uuid) -> Result<()> {
+        let changed = conn.execute("DELETE FROM learnings WHERE id = ?1", [id.to_string()])?;
         if changed == 0 {
             return Err(not_found_learning(id));
         }

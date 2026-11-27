@@ -2,7 +2,7 @@
 //! resultados guionizados, por orden, para cada método.
 
 use super::*;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 
 /// Una llamada recibida por el `FakeRuntime`.
@@ -35,7 +35,8 @@ struct State {
     build_env: Queue<RunOutput>,
     run: Queue<RunOutput>,
     sweep: Queue<u32>,
-    images: BTreeSet<String>,
+    /// Imágenes existentes y su tamaño.
+    images: BTreeMap<String, u64>,
     /// Llamadas guionizadas con `BlockUntilCancelled` que vieron la
     /// cancelación.
     cancellations: usize,
@@ -43,7 +44,8 @@ struct State {
 
 /// Sin guion: Docker listo, las descargas funcionan, `build_env`/`run`
 /// salen con 0 sin salida y `sweep` no encuentra nada. `run` sobre una
-/// imagen que no existe da `ImageNotFound`.
+/// imagen que no existe da `ImageNotFound`. Con un estado distinto de
+/// `Ready`, `remove_image` y `env_images` dan `Unavailable`.
 pub struct FakeRuntime {
     state: Mutex<State>,
 }
@@ -66,7 +68,7 @@ impl FakeRuntime {
                 build_env: VecDeque::new(),
                 run: VecDeque::new(),
                 sweep: VecDeque::new(),
-                images: BTreeSet::new(),
+                images: BTreeMap::new(),
                 cancellations: 0,
             }),
         }
@@ -104,11 +106,24 @@ impl FakeRuntime {
 
     /// Da por existente una imagen.
     pub fn add_image(&self, tag: &str) {
-        self.state().images.insert(tag.to_owned());
+        self.add_image_sized(tag, 0);
+    }
+
+    /// Da por existente una imagen de `size_bytes`.
+    pub fn add_image_sized(&self, tag: &str, size_bytes: u64) {
+        self.state().images.insert(tag.to_owned(), size_bytes);
     }
 
     pub fn has_image(&self, tag: &str) -> bool {
-        self.state().images.contains(tag)
+        self.state().images.contains_key(tag)
+    }
+
+    /// `Unavailable` si el estado guionizado no es `Ready`.
+    fn require_ready(&self) -> Result<(), RunnerError> {
+        match &self.state().status {
+            DockerStatus::Ready { .. } => Ok(()),
+            status => Err(RunnerError::Unavailable(status.clone())),
+        }
     }
 
     /// Las llamadas recibidas, en orden.
@@ -197,20 +212,22 @@ impl ContainerRuntime for FakeRuntime {
 
     async fn remove_image(&self, tag: &str) -> Result<(), RunnerError> {
         self.record(FakeCall::RemoveImage(tag.to_owned()));
+        self.require_ready()?;
         self.state().images.remove(tag);
         Ok(())
     }
 
     async fn env_images(&self) -> Result<Vec<EnvImage>, RunnerError> {
         self.record(FakeCall::EnvImages);
+        self.require_ready()?;
         Ok(self
             .state()
             .images
             .iter()
-            .filter(|tag| tag.starts_with(ENV_IMAGE_PREFIX))
-            .map(|tag| EnvImage {
+            .filter(|(tag, _)| tag.starts_with(ENV_IMAGE_PREFIX))
+            .map(|(tag, size_bytes)| EnvImage {
                 tag: tag.clone(),
-                size_bytes: 0,
+                size_bytes: *size_bytes,
             })
             .collect())
     }

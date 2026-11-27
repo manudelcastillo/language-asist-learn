@@ -34,6 +34,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(60);
 const NOT_PREPARED: &str = "el ejercicio aún no está preparado";
 const REVIEW_ONLY: &str = "este ejercicio es solo de revisión: no tiene tests ni entorno";
 const NO_RUN_COMMAND: &str = "este ejercicio no tiene un comando para ejecutar";
+const NO_TEST_COMMAND: &str = "este ejercicio no tiene un comando de tests";
 const ENV_NOT_READY: &str = "el entorno del ejercicio no está listo: reconstrúyelo";
 const IMAGE_MISSING: &str =
     "la imagen del entorno del ejercicio ya no existe: reconstruye el entorno";
@@ -100,8 +101,13 @@ fn require_practicable(
         return Err(Error::InvalidInput(message.into()));
     }
     let env = ExerciseRepo::env(store, exercise.id)?;
-    if practice == Practice::Run && env.run_command.is_none() {
+    // Un comando en blanco "pasaría": el contenedor saldría con 0.
+    let blank = |command: &Option<String>| command.as_deref().is_none_or(|c| c.trim().is_empty());
+    if practice == Practice::Run && blank(&env.run_command) {
         return Err(Error::InvalidInput(NO_RUN_COMMAND.into()));
+    }
+    if practice == Practice::Check && blank(&env.test_command) {
+        return Err(Error::InvalidInput(NO_TEST_COMMAND.into()));
     }
     if practice != Practice::Rebuild && !exercise.env_ready {
         return Err(Error::InvalidInput(ENV_NOT_READY.into()));

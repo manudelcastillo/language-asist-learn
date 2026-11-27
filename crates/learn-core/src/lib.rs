@@ -23,3 +23,8 @@ mod usage;
 
 pub use app::{App, ConnectionReport};
 pub use error::{Error, Result};
+// Los tipos de las firmas de la fachada de ejercicios, para la capa de
+// comandos.
+pub use exercise_fs::{FileContent, FileNode, NodeKind};
+pub use exercises::{Exercise, ExerciseDetail};
+pub use runner::{DockerReport, DockerStatus, ImagesUsage};

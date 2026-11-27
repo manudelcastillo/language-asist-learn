@@ -3,7 +3,7 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Regenerations, ai_context, record_usage_separately, require_not_exploring};
+use super::{Regenerations, ai_context, record_usage_separately, require_plan_idle};
 use crate::ai::json::complete_json;
 use crate::ai::{AiError, ChatMessage, ChatRequest, Role, Usage};
 use crate::exercise_spec::{outline_output_schema, parse_difficulty};
@@ -82,8 +82,7 @@ pub(crate) async fn propose_exercises(
         ));
     }
     let learning_id = section.learning_id;
-    regenerations.require_idle(learning_id)?;
-    require_not_exploring(operations, learning_id)?;
+    require_plan_idle(operations, regenerations, learning_id)?;
     let learning = LearningRepo::get(store, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?.filter(|n| !n.trim().is_empty());
     let existing: Vec<String> = ExerciseRepo::list_for_learning(store, learning_id)?
