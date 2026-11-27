@@ -1,4 +1,5 @@
 import { AppError, type ApiClient } from './client'
+import { FakeWorkspace, slug, type FileMap, type StoredExercise } from './fakeExercises'
 import { effectiveModel } from './models'
 import type {
   AiSettings,
@@ -156,12 +157,6 @@ const EXERCISE_CLASS: Partial<Record<OperationKind, number>> = {
 const NOT_PREPARED = 'entrada no válida: el ejercicio aún no está preparado'
 const BUSY =
   'entrada no válida: el ejercicio tiene una operación en curso (preparar, ejecutar o comprobar): espera a que termine o cancélala'
-const INVALID_PATH =
-  'ruta no válida: relativa, separada por «/», sin «.», «..» ni partes vacías'
-/** Carpeta, en la raíz de trabajo, donde "Ver solución" deja la solución. */
-const SOLUTION_DIR = '_solucion'
-/** Prefijo de las copias que hace "Restablecer archivos". */
-const BACKUP_PREFIX = '_copia-'
 
 /** Código de partida por defecto de un ejercicio preparado. */
 const DEFAULT_STARTER: FileMap = { 'src/main.py': 'def suma(a, b):\n    pass\n' }
@@ -191,8 +186,7 @@ export interface LearningSeed
   usage?: Usage
 }
 
-/** Archivos de texto por ruta relativa (con `/`). */
-export type FileMap = Record<string, string>
+export type { FileMap } from './fakeExercises'
 
 /**
  * Un ejercicio para `seedExercise`. Por defecto está preparado (`ready`,
@@ -272,22 +266,6 @@ type StoredLearning = Omit<
   'sectionsTotal' | 'sectionsDone' | 'repoName' | 'exercises'
 >
 
-/** Una entrada de la carpeta de trabajo en memoria. */
-type WorkspaceEntry = { kind: 'dir' } | { kind: 'file'; text: string; modifiedAt: string }
-
-/** Ejercicio guardado, con lo que en el core está en otras tablas y en disco. */
-interface StoredExercise {
-  exercise: Exercise
-  /** El más reciente primero. */
-  attempts: Attempt[]
-  messages: ChatMessage[]
-  review: Review | null
-  /** Carpeta de trabajo por ruta; vacía hasta que se prepara. */
-  workspace: Map<string, WorkspaceEntry>
-  starter: FileMap
-  solution: FileMap
-}
-
 type OperationTarget = Pick<
   Operation,
   'repoId' | 'learningId' | 'sectionId' | 'technologyId' | 'exerciseId'
@@ -299,90 +277,6 @@ const NO_TARGET: OperationTarget = {
   sectionId: null,
   technologyId: null,
   exerciseId: null,
-}
-
-/** `exercise_fs::parse`: los componentes de una ruta relativa válida. */
-function parsePath(path: string): string[] {
-  const parts = path.split('/')
-  const valid =
-    path !== '' &&
-    !path.startsWith('/') &&
-    !/[\\\0]/.test(path) &&
-    parts.every((part) => part !== '' && part !== '.' && part !== '..')
-  if (!valid) throw invalidPath(path)
-  return parts
-}
-
-function invalidPath(path: string): AppError {
-  return new AppError('invalidInput', `entrada no válida: «${path}»: ${INVALID_PATH}`)
-}
-
-function pathError(path: string, kind: 'notFound' | 'exists' | 'notAFile'): AppError {
-  switch (kind) {
-    case 'notFound':
-      return new AppError('notFound', `no encontrado: «${path}»: no existe ese archivo o carpeta`)
-    case 'exists':
-      return new AppError(
-        'invalidInput',
-        `entrada no válida: «${path}»: ya existe un archivo o carpeta con ese nombre`,
-      )
-    case 'notAFile':
-      return new AppError('invalidInput', `entrada no válida: «${path}»: no es un archivo`)
-  }
-}
-
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf('/')
-  return slash === -1 ? '' : path.slice(0, slash)
-}
-
-/** `path` o algo dentro de `path`. */
-function isWithin(candidate: string, path: string): boolean {
-  return candidate === path || candidate.startsWith(`${path}/`)
-}
-
-/** Como `exercise_fs::tree`: carpetas antes que archivos en cada nivel, y por nombre. */
-function treeOf(workspace: Map<string, WorkspaceEntry>): FileNode[] {
-  const out: FileNode[] = []
-  const bytes = new TextEncoder()
-  const visit = (dir: string) => {
-    const children = [...workspace.entries()]
-      .filter(([path]) => parentOf(path) === dir)
-      .sort(([a, ea], [b, eb]) => {
-        if (ea.kind !== eb.kind) return ea.kind === 'dir' ? -1 : 1
-        return a < b ? -1 : a > b ? 1 : 0
-      })
-    for (const [path, entry] of children) {
-      if (entry.kind === 'dir') {
-        out.push({ path, kind: 'dir', size: null })
-        visit(path)
-      } else {
-        out.push({ path, kind: 'file', size: bytes.encode(entry.text).length })
-      }
-    }
-  }
-  visit('')
-  return out
-}
-
-/** `_copia-AAAAMMDD-HHMMSS` en UTC. */
-function backupBase(date: Date): string {
-  const two = (n: number) => String(n).padStart(2, '0')
-  return (
-    `${BACKUP_PREFIX}${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCDate())}` +
-    `-${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`
-  )
-}
-
-/** Un nombre de carpeta a partir de un título (`exercise_fs::slug`, simplificado). */
-function slug(text: string): string {
-  const clean = text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  return clean.slice(0, 60) || 'ejercicio'
 }
 
 const DEFAULT_MODELS: Record<ProviderKind, ModelInfo[]> = {
@@ -434,8 +328,6 @@ export class FakeClient implements ApiClient {
   private learnings: StoredLearning[] = []
   private exercises: StoredExercise[] = []
   private docker: DockerReport
-  /** Último `modifiedAt` dado, para que cada escritura tenga uno distinto. */
-  private lastModified = 0
   /** En orden de inicio. */
   private readonly operations: Operation[] = []
   private readonly listeners = new Set<(event: AppEvent) => void>()
@@ -629,7 +521,7 @@ export class FakeClient implements ApiClient {
       attempts: structuredClone(attempts ?? []),
       messages: structuredClone(messages ?? []),
       review: structuredClone(review ?? null),
-      workspace: new Map(),
+      workspace: new FakeWorkspace(),
       starter: { ...(files ?? DEFAULT_STARTER) },
       solution: { ...(solution ?? DEFAULT_SOLUTION) },
     }
@@ -648,7 +540,7 @@ export class FakeClient implements ApiClient {
    * trabajo (lo crea si no existe): cambia su `modifiedAt`.
    */
   touchFile(exerciseId: string, path: string, text: string): void {
-    this.putFile(this.findExercise(exerciseId), path, text)
+    this.findExercise(exerciseId).workspace.write(path, text)
   }
 
   /**
@@ -1056,56 +948,32 @@ export class FakeClient implements ApiClient {
 
   async exerciseTree(id: string): Promise<FileNode[]> {
     this.check('exerciseTree')
-    return treeOf(this.preparedExercise(id).workspace)
+    return this.preparedExercise(id).workspace.tree()
   }
 
   async readExerciseFile(id: string, path: string): Promise<FileContent> {
     this.check('readExerciseFile')
-    const stored = this.preparedExercise(id)
-    parsePath(path)
-    const entry = stored.workspace.get(path)
-    if (!entry) throw pathError(path, 'notFound')
-    if (entry.kind !== 'file') throw pathError(path, 'notAFile')
-    return { path, text: entry.text, modifiedAt: entry.modifiedAt }
+    return this.preparedExercise(id).workspace.read(path)
   }
 
   async writeExerciseFile(id: string, path: string, text: string): Promise<FileContent> {
     this.check('writeExerciseFile')
-    return this.putFile(this.preparedExercise(id), path, text)
+    return this.preparedExercise(id).workspace.write(path, text)
   }
 
   async createExerciseDir(id: string, path: string): Promise<void> {
     this.check('createExerciseDir')
-    const stored = this.preparedExercise(id)
-    parsePath(path)
-    if (stored.workspace.has(path)) throw pathError(path, 'exists')
-    this.ensureParents(stored, path)
-    stored.workspace.set(path, { kind: 'dir' })
+    this.preparedExercise(id).workspace.createDir(path)
   }
 
   async renameExerciseEntry(id: string, from: string, to: string): Promise<void> {
     this.check('renameExerciseEntry')
-    const stored = this.preparedExercise(id)
-    const label = `${from} → ${to}`
-    parsePath(from)
-    parsePath(to)
-    if (to !== from && isWithin(to, from)) throw invalidPath(label)
-    if (!stored.workspace.has(from)) throw pathError(label, 'notFound')
-    if (stored.workspace.has(to)) throw pathError(label, 'exists')
-    this.ensureParents(stored, to)
-    for (const [path, entry] of [...stored.workspace]) {
-      if (!isWithin(path, from)) continue
-      stored.workspace.delete(path)
-      stored.workspace.set(to + path.slice(from.length), entry)
-    }
+    this.preparedExercise(id).workspace.rename(from, to)
   }
 
   async deleteExerciseEntry(id: string, path: string): Promise<void> {
     this.check('deleteExerciseEntry')
-    const stored = this.preparedExercise(id)
-    parsePath(path)
-    if (!stored.workspace.has(path)) throw pathError(path, 'notFound')
-    this.removeTree(stored, path)
+    this.preparedExercise(id).workspace.delete(path)
   }
 
   async startRun(exerciseId: string): Promise<string> {
@@ -1173,11 +1041,7 @@ export class FakeClient implements ApiClient {
         'entrada no válida: este ejercicio no tiene solución de referencia',
       )
     }
-    this.removeTree(stored, SOLUTION_DIR)
-    stored.workspace.set(SOLUTION_DIR, { kind: 'dir' })
-    for (const [path, text] of Object.entries(stored.solution)) {
-      this.putFile(stored, `${SOLUTION_DIR}/${path}`, text)
-    }
+    stored.workspace.revealSolution(stored.solution)
     Object.assign(stored.exercise, { solutionRevealed: true, updatedAt: now() })
     return structuredClone(stored.exercise)
   }
@@ -1189,19 +1053,7 @@ export class FakeClient implements ApiClient {
     )
     if (busy) throw new AppError('invalidInput', BUSY)
     const stored = this.preparedExercise(exerciseId)
-    const base = backupBase(new Date())
-    let backup = base
-    for (let n = 2; stored.workspace.has(backup); n++) backup = `${base}-${n}`
-    const isAppDir = (path: string) => {
-      const root = path.split('/')[0]
-      return root === SOLUTION_DIR || root.startsWith(BACKUP_PREFIX)
-    }
-    const moved = [...stored.workspace].filter(([path]) => !isAppDir(path))
-    for (const [path] of moved) stored.workspace.delete(path)
-    stored.workspace.set(backup, { kind: 'dir' })
-    for (const [path, entry] of moved) stored.workspace.set(`${backup}/${path}`, entry)
-    this.restoreStarter(stored)
-    return backup
+    return stored.workspace.reset(stored.starter, stored.exercise.statement ?? '')
   }
 
   async deleteExercise(exerciseId: string): Promise<void> {
@@ -1557,45 +1409,9 @@ export class FakeClient implements ApiClient {
     })
   }
 
-  /** Un `modifiedAt` posterior a todos los anteriores. */
-  private nextModifiedAt(): string {
-    this.lastModified = Math.max(Date.now(), this.lastModified + 1)
-    return new Date(this.lastModified).toISOString()
-  }
-
-  /** Crea las carpetas que faltan hasta el padre de `path`. */
-  private ensureParents(stored: StoredExercise, path: string): void {
-    const parts = path.split('/')
-    for (let i = 1; i < parts.length; i++) {
-      const dir = parts.slice(0, i).join('/')
-      const entry = stored.workspace.get(dir)
-      if (entry?.kind === 'file') {
-        throw new AppError('io', `error de E/S: «${path}»: «${dir}» no es una carpeta`)
-      }
-      if (!entry) stored.workspace.set(dir, { kind: 'dir' })
-    }
-  }
-
-  /** Crea o sustituye un archivo (y sus carpetas) con un `modifiedAt` nuevo. */
-  private putFile(stored: StoredExercise, path: string, text: string): FileContent {
-    parsePath(path)
-    if (stored.workspace.get(path)?.kind === 'dir') throw pathError(path, 'notAFile')
-    this.ensureParents(stored, path)
-    const modifiedAt = this.nextModifiedAt()
-    stored.workspace.set(path, { kind: 'file', text, modifiedAt })
-    return { path, text, modifiedAt }
-  }
-
-  private removeTree(stored: StoredExercise, path: string): void {
-    for (const entry of [...stored.workspace.keys()]) {
-      if (isWithin(entry, path)) stored.workspace.delete(entry)
-    }
-  }
-
   /** Escribe el código de partida y el `README.md` con el enunciado. */
   private restoreStarter(stored: StoredExercise): void {
-    for (const [path, text] of Object.entries(stored.starter)) this.putFile(stored, path, text)
-    this.putFile(stored, 'README.md', stored.exercise.statement ?? '')
+    stored.workspace.restore(stored.starter, stored.exercise.statement ?? '')
   }
 
   /** Una preparación terminada (o, si ya estaba preparado, una reconstrucción). */
