@@ -36,10 +36,16 @@ Docker, con editor en la app, tutor y revisión.
 4. "Ejecutar" lanza el programa y "Comprobar" pasa los tests ocultos; el veredicto es solo
    pasa / no pasa por código de salida.
 5. Puedes pedir pistas al tutor, ver la solución, restablecer los archivos (antes se guarda
-   una copia en `_copia-<fecha>/`) y pedir una revisión del código. Hay ejercicios "solo
-   revisión", sin tests.
+   una copia en `_copia-<fecha>/`; si moviste o borraste la carpeta, la vuelve a crear con
+   el código de partida) y pedir una revisión del código. Hay ejercicios "solo revisión",
+   sin tests ni entorno: no se ejecutan; se pide la revisión y se marcan como superados a
+   mano.
 
 Los ejercicios sobreviven a regenerar el plan, volver a explorar o quitar su sección.
+
+La app es de una sola instancia: abrirla otra vez enfoca la ventana que ya está abierta. Al
+cerrarla se cancelan las operaciones en curso y se eliminan sus contenedores (espera como
+mucho unos 5 s si Docker no responde).
 
 ## Docker
 
@@ -53,6 +59,16 @@ comandos de ayuda para tu distribución; el resto de la app sigue funcionando.
 - No se monta ninguna carpeta del equipo en los contenedores: los archivos entran copiados
   y la salida se lee por la API. No se copian `_solucion/`, `_copia-*/` ni archivos de más
   de 1 MB.
+- Tampoco se copian las carpetas de dependencias y de compilación, a cualquier profundidad:
+  `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.gradle`, `build`, `dist`,
+  `.next`, `.turbo`, `.cache`, `.pytest_cache`, `.mypy_cache` y `vendor/bundle` (la imagen
+  del entorno ya tiene las dependencias). El explorador las muestra plegadas y atenuadas
+  ("no se copia al contenedor"), y no se envían al tutor. Si haces `npm install` en tu
+  equipo, no afecta a "Comprobar".
+- Nombres prohibidos en la carpeta del ejercicio, a cualquier profundidad y sin distinguir
+  mayúsculas: `.git`, `.envrc`, `.husky`, `.vscode`, `.idea` y `.devcontainer` (tus
+  herramientas podrían ejecutar lo que contengan al abrir la carpeta). La IA no puede
+  generarlos y el editor de la app no los crea.
 - Sin red al ejecutar código o tests. Solo la instalación de dependencias tiene red.
 - Por contenedor: 2 CPU, 2 GB de memoria, 512 procesos, sin privilegios, sin capacidades
   y con `no-new-privileges`.

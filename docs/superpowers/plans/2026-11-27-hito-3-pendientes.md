@@ -34,7 +34,47 @@ reales, una carpeta de ejercicios de prueba (Ajustes), una API key real y Docker
       `lal=1` (`docker ps -a --filter label=lal=1`) ni el ejercicio en estado inconsistente.
 - [ ] Regenerar el plan o quitar la sección: los ejercicios siguen ahí.
 - [ ] Cambiar la carpeta de ejercicios en Ajustes y preparar otro: se crea en la nueva.
+- [ ] Abrir la carpeta de un ejercicio de Node en VS Code y hacer `npm install` en el equipo;
+      después "Comprobar", pedir una pista y mirar el explorador (`node_modules` plegada y
+      atenuada, sin errores de tope).
+- [ ] Cerrar la app mientras se instala un ejercicio y comprobar con
+      `docker ps --filter label=lal=1` que no queda ningún contenedor.
+- [ ] Preparar un ejercicio con un modelo limitado a 16 000 tokens de salida: se reintenta
+      con un tope menor y termina bien.
+- [ ] Preparar un ejercicio cuya imagen tiene un usuario por defecto que no es root (por
+      ejemplo Deno) y ejecutarlo y comprobarlo.
+- [ ] Pedir una pista justo después de cancelar otra.
+- [ ] Comparar el espacio de Ajustes con `docker system df`.
 
 ## Pendientes de código
 
-Se completa tras la revisión final.
+- Leer un entorno de ejercicio de la base de datos ignora los errores de sus columnas.
+- Añadir un intento, un mensaje o una revisión a un ejercicio que no existe da un error de base de datos en vez de `NotFound`.
+- Guardar esquemas de ejercicios no comprueba que la sección sea del plan.
+- Sin carpeta personal, la carpeta de ejercicios por defecto es relativa.
+- Quedan carreras de comprobar y usar en leer y renombrar archivos (documentadas en `exercise_fs`).
+- Una operación que falla puede dejar carpetas vacías en la carpeta de ejercicios.
+- No hay límite de disco por contenedor.
+- Las imágenes con usuario por defecto que no es root no se han probado.
+- Las instalaciones con `apt` no se han probado con Docker real (con `npm`, sí).
+- `runner/docker.rs` pasa de 1 000 líneas.
+- Cancelar mientras se pide un plan no registra el uso.
+- `RecordingSink` está duplicado entre `tests/ops.rs` y `tests/common`.
+- Tras salir el proceso, la salida que queda solo se lee durante 200 ms.
+- Si falla listar las imágenes, el barrido descarta el recuento de contenedores que sí quitó.
+- Sin tests: el tiempo agotado de "Ejecutar", un fallo genérico de Docker y cancelar "Ejecutar".
+- El mensaje de una reconstrucción fallida no distingue el tiempo agotado.
+- Los mensajes de usuario seguidos no se han probado contra OpenAI ni Ollama reales.
+- Hay una ventana estética entre empezar una preparación y confirmar una regeneración (el ejercicio queda sin sección).
+- Los tests de las guardas del plan siguen en `exercise_prepare.rs`.
+- "Abrir carpeta" no se ha probado con una ventana real.
+- El barrido al arrancar corre a la vez que la UI.
+- Nunca se ha visto arrancar el worker del editor ni se ha probado el editor en el webview real de Tauri.
+- En el editor: lecturas fuera de orden sin escritura entre medias, volver a mirar una pestaña reabierta mientras carga y volver a mirar durante un renombrado.
+- `useExerciseFiles.ts` pasa de 340 líneas.
+- Deshacer entre pestañas y la maquetación solo se pueden comprobar en la app real.
+- `useExerciseAction` no tiene test de una operación ya terminada al montar.
+- Un error antiguo reaparece tras un inicio bloqueado.
+- La respuesta parpadea entre el fin de la operación y la recarga.
+- Pueden abrirse dos avisos de IA a la vez.
+- Al reconstruir el entorno, el chip dice "Preparando…".
