@@ -26,6 +26,40 @@ pub enum OperationKind {
     Detect,
     Explore,
     Section,
+    /// Prepara el entorno de un ejercicio.
+    Prepare,
+    /// Ejecuta el código del ejercicio.
+    Run,
+    /// Comprueba el ejercicio con sus tests.
+    Check,
+    Hint,
+    Review,
+}
+
+impl OperationKind {
+    /// Clase de exclusión sobre un mismo ejercicio: `Prepare`, `Run` y
+    /// `Check` comparten una; `Hint` y `Review` tienen una cada una. `None`
+    /// para los tipos que no trabajan sobre un ejercicio.
+    fn exercise_class(self) -> Option<u8> {
+        match self {
+            OperationKind::Prepare | OperationKind::Run | OperationKind::Check => Some(0),
+            OperationKind::Hint => Some(1),
+            OperationKind::Review => Some(2),
+            OperationKind::Detect | OperationKind::Explore | OperationKind::Section => None,
+        }
+    }
+}
+
+/// Fase de una operación larga de ejercicio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OperationStage {
+    Generating,
+    PullingImage,
+    Installing,
+    Verifying,
+    Repairing,
+    Running,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,8 +100,13 @@ pub struct Operation {
     /// Tecnología de la que la operación crea un plan (exploración enfocada
     /// de `App::start_learning`); `None` en las demás.
     pub technology_id: Option<Uuid>,
+    pub exercise_id: Option<Uuid>,
     pub status: OperationStatus,
     pub progress: Option<ExploreProgress>,
+    /// Fase actual de las operaciones de ejercicio.
+    pub stage: Option<OperationStage>,
+    /// Avance (0 a 100) de la fase actual, si se conoce.
+    pub percent: Option<u8>,
     pub error: Option<OperationError>,
     pub usage: Usage,
 }
@@ -79,6 +118,7 @@ impl Operation {
             learning_id: self.learning_id,
             section_id: self.section_id,
             technology_id: self.technology_id,
+            exercise_id: self.exercise_id,
         }
     }
 }
@@ -99,6 +139,9 @@ pub enum AppEvent {
         section_id: Uuid,
         delta: String,
     },
+    /// Fragmento de texto generado por una operación de ejercicio (pista,
+    /// revisión).
+    TextDelta { operation_id: Uuid, delta: String },
 }
 
 /// Destino de los eventos (en la app, la ventana de Tauri).
@@ -121,6 +164,7 @@ pub struct OperationTarget {
     pub learning_id: Option<Uuid>,
     pub section_id: Option<Uuid>,
     pub technology_id: Option<Uuid>,
+    pub exercise_id: Option<Uuid>,
 }
 
 /// Fuente de la hora para la retención; inyectable en los tests.
@@ -169,7 +213,7 @@ impl Operations {
                 repo_id,
                 learning_id,
                 section_id,
-                technology_id: None,
+                ..OperationTarget::default()
             },
         )
     }
@@ -189,8 +233,11 @@ impl Operations {
             learning_id: target.learning_id,
             section_id: target.section_id,
             technology_id: target.technology_id,
+            exercise_id: target.exercise_id,
             status: OperationStatus::Running,
             progress: None,
+            stage: None,
+            percent: None,
             error: None,
             usage: Usage::default(),
         };
@@ -199,8 +246,13 @@ impl Operations {
             let mut entries = self.lock_pruned();
             let duplicate = entries.iter().any(|entry| {
                 entry.op.status == OperationStatus::Running
-                    && entry.op.kind == kind
-                    && entry.op.target() == target
+                    && match kind.exercise_class() {
+                        Some(class) => {
+                            entry.op.kind.exercise_class() == Some(class)
+                                && entry.op.exercise_id == target.exercise_id
+                        }
+                        None => entry.op.kind == kind && entry.op.target() == target,
+                    }
             });
             if duplicate {
                 return Err(Error::InvalidInput(
@@ -232,8 +284,35 @@ impl Operations {
             .map(|entry| entry.op.id)
     }
 
+    /// Las operaciones en curso sobre el ejercicio, en orden de inicio.
+    pub fn running_for_exercise(&self, exercise_id: Uuid) -> Vec<Operation> {
+        self.running_where(|op| op.exercise_id == Some(exercise_id))
+    }
+
+    /// Las operaciones en curso del plan, en orden de inicio.
+    pub fn running_for_learning(&self, learning_id: Uuid) -> Vec<Operation> {
+        self.running_where(|op| op.learning_id == Some(learning_id))
+    }
+
+    fn running_where(&self, matches: impl Fn(&Operation) -> bool) -> Vec<Operation> {
+        self.lock_pruned()
+            .iter()
+            .filter(|entry| entry.op.status == OperationStatus::Running && matches(&entry.op))
+            .map(|entry| entry.op.clone())
+            .collect()
+    }
+
     pub fn progress(&self, id: Uuid, progress: ExploreProgress) {
         self.update_running(id, |op| op.progress = Some(progress));
+    }
+
+    /// Cambia la fase; `percent` (recortado a 0..=100) sustituye al anterior,
+    /// y `None` lo borra.
+    pub fn set_stage(&self, id: Uuid, stage: OperationStage, percent: Option<u8>) {
+        self.update_running(id, |op| {
+            op.stage = Some(stage);
+            op.percent = percent.map(|p| p.min(100));
+        });
     }
 
     pub fn add_usage(&self, id: Uuid, usage: Usage) {
@@ -255,6 +334,20 @@ impl Operations {
             self.sink.emit(AppEvent::SectionDelta {
                 operation_id: id,
                 section_id,
+                delta: delta.to_owned(),
+            });
+        }
+    }
+
+    /// Emite un fragmento de texto de la operación si sigue en curso.
+    pub fn text_delta(&self, id: Uuid, delta: &str) {
+        let running = self
+            .lock()
+            .iter()
+            .any(|entry| entry.op.id == id && entry.op.status == OperationStatus::Running);
+        if running {
+            self.sink.emit(AppEvent::TextDelta {
+                operation_id: id,
                 delta: delta.to_owned(),
             });
         }

@@ -3,11 +3,13 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod common;
+
 use learn_core::ai::{AiError, Usage};
 use learn_core::explore::ExploreProgress;
 use learn_core::ops::{
-    AppEvent, EventSink, NullSink, Operation, OperationKind, OperationStatus, OperationTarget,
-    Operations,
+    AppEvent, EventSink, NullSink, Operation, OperationKind, OperationStage, OperationStatus,
+    OperationTarget, Operations,
 };
 use learn_core::{App, Error};
 use serde_json::json;
@@ -410,6 +412,9 @@ fn operation_event_shape() {
             "learningId": null,
             "sectionId": null,
             "technologyId": null,
+            "exerciseId": null,
+            "stage": null,
+            "percent": null,
             "status": "failed",
             "progress": {
                 "steps": 2,
@@ -495,4 +500,187 @@ fn app_lists_and_cancels_operations() {
     assert!(app.operations().is_empty());
     let err = app.cancel_operation(Uuid::new_v4()).unwrap_err();
     assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+}
+
+fn exercise(id: Uuid) -> OperationTarget {
+    OperationTarget {
+        exercise_id: Some(id),
+        ..OperationTarget::default()
+    }
+}
+
+#[test]
+fn new_kinds_serialize_lowercase() {
+    for (kind, id) in [
+        (OperationKind::Prepare, "prepare"),
+        (OperationKind::Run, "run"),
+        (OperationKind::Check, "check"),
+        (OperationKind::Hint, "hint"),
+        (OperationKind::Review, "review"),
+    ] {
+        assert_eq!(serde_json::to_value(kind).unwrap(), json!(id));
+    }
+}
+
+#[test]
+fn stage_and_percent_are_emitted() {
+    let (sink, ops) = recording();
+    let ex = Uuid::new_v4();
+    let (id, _) = ops
+        .start_target(OperationKind::Prepare, exercise(ex))
+        .unwrap();
+    assert_eq!(sink.last_operation().exercise_id, Some(ex));
+    assert_eq!(sink.last_operation().stage, None);
+
+    ops.set_stage(id, OperationStage::PullingImage, Some(30));
+    let op = sink.last_operation();
+    assert_eq!(op.stage, Some(OperationStage::PullingImage));
+    assert_eq!(op.percent, Some(30));
+
+    ops.set_stage(id, OperationStage::Installing, Some(250));
+    assert_eq!(sink.last_operation().percent, Some(100));
+
+    ops.set_stage(id, OperationStage::Verifying, None);
+    let op = sink.last_operation();
+    assert_eq!(op.stage, Some(OperationStage::Verifying));
+    assert_eq!(op.percent, None);
+    assert_eq!(ops.get(id), Some(op));
+}
+
+#[test]
+fn set_stage_and_text_delta_ignore_unknown_and_finished() {
+    let (sink, ops) = recording();
+    ops.set_stage(Uuid::new_v4(), OperationStage::Running, Some(1));
+    ops.text_delta(Uuid::new_v4(), "x");
+    assert!(sink.events().is_empty());
+
+    let (id, _) = ops
+        .start_target(OperationKind::Run, exercise(Uuid::new_v4()))
+        .unwrap();
+    ops.finish(id, Ok(()));
+    let before = sink.events().len();
+    ops.set_stage(id, OperationStage::Running, Some(1));
+    ops.text_delta(id, "x");
+    assert_eq!(sink.events().len(), before);
+    assert_eq!(ops.get(id).unwrap().stage, None);
+}
+
+#[test]
+fn text_delta_event_shape() {
+    let (sink, ops) = recording();
+    let (id, _) = ops
+        .start_target(OperationKind::Hint, exercise(Uuid::new_v4()))
+        .unwrap();
+    ops.text_delta(id, "mira");
+    assert_eq!(
+        sink.events().last(),
+        Some(&AppEvent::TextDelta {
+            operation_id: id,
+            delta: "mira".into()
+        })
+    );
+}
+
+#[test]
+fn prepare_run_check_exclude_each_other_per_exercise() {
+    let (_, ops) = recording();
+    let ex = Uuid::new_v4();
+    let kinds = [
+        OperationKind::Prepare,
+        OperationKind::Run,
+        OperationKind::Check,
+    ];
+    for first in kinds {
+        let (id, _) = ops.start_target(first, exercise(ex)).unwrap();
+        for second in kinds {
+            let err = ops.start_target(second, exercise(ex)).unwrap_err();
+            assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+        }
+        ops.finish(id, Ok(()));
+    }
+    ops.start_target(OperationKind::Run, exercise(ex)).unwrap();
+}
+
+#[test]
+fn hint_does_not_block_check() {
+    let (_, ops) = recording();
+    let ex = Uuid::new_v4();
+    ops.start_target(OperationKind::Hint, exercise(ex)).unwrap();
+    ops.start_target(OperationKind::Check, exercise(ex))
+        .unwrap();
+    ops.start_target(OperationKind::Review, exercise(ex))
+        .unwrap();
+    assert_eq!(ops.running_for_exercise(ex).len(), 3);
+}
+
+#[test]
+fn two_hints_same_exercise_are_rejected() {
+    let (_, ops) = recording();
+    let ex = Uuid::new_v4();
+    ops.start_target(OperationKind::Hint, exercise(ex)).unwrap();
+    let err = ops
+        .start_target(OperationKind::Hint, exercise(ex))
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    ops.start_target(OperationKind::Review, exercise(ex))
+        .unwrap();
+    let err = ops
+        .start_target(OperationKind::Review, exercise(ex))
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+}
+
+#[test]
+fn different_exercises_do_not_block() {
+    let (_, ops) = recording();
+    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+    ops.start_target(OperationKind::Check, exercise(a)).unwrap();
+    ops.start_target(OperationKind::Check, exercise(b)).unwrap();
+    assert_eq!(ops.running_for_exercise(a).len(), 1);
+    assert_eq!(ops.running_for_exercise(b).len(), 1);
+}
+
+#[test]
+fn running_for_learning_lists_only_running_ones() {
+    let (_, ops) = recording();
+    let learning = Uuid::new_v4();
+    let (done, _) = ops
+        .start(
+            OperationKind::Section,
+            None,
+            Some(learning),
+            Some(Uuid::new_v4()),
+        )
+        .unwrap();
+    let (running, _) = ops
+        .start(
+            OperationKind::Section,
+            None,
+            Some(learning),
+            Some(Uuid::new_v4()),
+        )
+        .unwrap();
+    ops.start(
+        OperationKind::Section,
+        None,
+        Some(Uuid::new_v4()),
+        Some(Uuid::new_v4()),
+    )
+    .unwrap();
+    ops.finish(done, Ok(()));
+    let ids: Vec<Uuid> = ops
+        .running_for_learning(learning)
+        .iter()
+        .map(|op| op.id)
+        .collect();
+    assert_eq!(ids, vec![running]);
+}
+
+#[test]
+fn app_with_runtime_exposes_shared_state() {
+    let t = common::test_app();
+    assert!(t.paths.data_dir.is_dir());
+    assert!(t.app.operations().is_empty());
+    assert!(t.sink.events().is_empty());
+    assert!(t.runtime.calls().is_empty());
 }

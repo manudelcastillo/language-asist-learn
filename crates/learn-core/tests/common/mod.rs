@@ -127,3 +127,55 @@ impl AiProvider for ScriptedToolProvider {
             .expect("el guion del proveedor se ha agotado")
     }
 }
+
+/// Sumidero de test: guarda cada evento emitido.
+#[derive(Default)]
+pub struct RecordingSink {
+    events: Mutex<Vec<learn_core::ops::AppEvent>>,
+}
+
+impl RecordingSink {
+    pub fn events(&self) -> Vec<learn_core::ops::AppEvent> {
+        self.events.lock().unwrap().clone()
+    }
+}
+
+impl learn_core::ops::EventSink for RecordingSink {
+    fn emit(&self, event: learn_core::ops::AppEvent) {
+        self.events.lock().unwrap().push(event);
+    }
+}
+
+/// `App` de test sobre una base en memoria, llavero en memoria, un
+/// `FakeRuntime` y una carpeta de datos temporal (que vive lo que viva el
+/// valor devuelto).
+pub struct TestApp {
+    pub app: learn_core::App,
+    pub sink: std::sync::Arc<RecordingSink>,
+    pub runtime: std::sync::Arc<learn_core::runner::FakeRuntime>,
+    pub paths: learn_core::paths::AppPaths,
+    pub dir: tempfile::TempDir,
+}
+
+pub fn test_app() -> TestApp {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = learn_core::paths::AppPaths::at(dir.path().join("data"));
+    paths.ensure_dirs().unwrap();
+    let store = learn_core::store::Store::open(&paths.db_path).unwrap();
+    let sink = std::sync::Arc::new(RecordingSink::default());
+    let runtime = std::sync::Arc::new(learn_core::runner::FakeRuntime::new());
+    let app = learn_core::App::with_runtime(
+        store,
+        std::sync::Arc::new(learn_core::secrets::MemorySecretStore::default()),
+        sink.clone(),
+        runtime.clone(),
+        paths.clone(),
+    );
+    TestApp {
+        app,
+        sink,
+        runtime,
+        paths,
+        dir,
+    }
+}

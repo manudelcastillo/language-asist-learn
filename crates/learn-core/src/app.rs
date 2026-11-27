@@ -19,8 +19,10 @@ use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
 };
 use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget, Operations};
+use crate::paths::AppPaths;
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
 use crate::repos::{FileRead, Repo, RepoRepo};
+use crate::runner::{ContainerRuntime, DockerRuntime};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, AppSettings, ProviderKind, SettingsRepo};
 use crate::store::Store;
@@ -51,6 +53,11 @@ struct AppInner {
     operations: Operations,
     /// Planes con una regeneración esperando a la IA.
     regenerations: Regenerations,
+    /// Motor de contenedores (Docker, o un doble en los tests).
+    #[allow(dead_code)] // lo usan los casos de uso de ejercicios (siguientes tareas)
+    runtime: Arc<dyn ContainerRuntime>,
+    #[allow(dead_code)]
+    paths: AppPaths,
 }
 
 impl App {
@@ -65,6 +72,30 @@ impl App {
         secrets: Arc<dyn SecretStore>,
         sink: Arc<dyn EventSink>,
     ) -> App {
+        // `for_user` solo falla si el sistema no da un directorio de datos;
+        // `new` no devuelve `Result`, así que se cae a una carpeta temporal
+        // (solo se usa para los datos de los ejercicios).
+        let paths = AppPaths::for_user()
+            .unwrap_or_else(|_| AppPaths::at(std::env::temp_dir().join("language-asist-learn")));
+        App::with_runtime(
+            store,
+            secrets,
+            sink,
+            Arc::new(DockerRuntime::connect()),
+            paths,
+        )
+    }
+
+    /// `App` con el motor de contenedores y las rutas de datos dados (los
+    /// tests usan un doble y una carpeta temporal; la app, las rutas con las
+    /// que abrió la base).
+    pub fn with_runtime(
+        store: Store,
+        secrets: Arc<dyn SecretStore>,
+        sink: Arc<dyn EventSink>,
+        runtime: Arc<dyn ContainerRuntime>,
+        paths: AppPaths,
+    ) -> App {
         App {
             inner: Arc::new(AppInner {
                 store,
@@ -72,8 +103,20 @@ impl App {
                 http: http_clients(),
                 operations: Operations::new(sink),
                 regenerations: Regenerations::default(),
+                runtime,
+                paths,
             }),
         }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn runtime(&self) -> &Arc<dyn ContainerRuntime> {
+        &self.inner.runtime
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn paths(&self) -> &AppPaths {
+        &self.inner.paths
     }
 
     /// Operaciones en curso y las terminadas hace menos de 10 minutos.

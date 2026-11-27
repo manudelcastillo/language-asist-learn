@@ -7,6 +7,7 @@ mod events;
 use std::sync::Arc;
 
 use learn_core::paths::AppPaths;
+use learn_core::runner::DockerRuntime;
 use learn_core::secrets::KeyringSecretStore;
 use learn_core::store::Store;
 use learn_core::{App, Error};
@@ -17,10 +18,12 @@ fn open_app(sink: Arc<TauriSink>) -> Result<App, Error> {
     let paths = AppPaths::for_user()?;
     paths.ensure_dirs()?;
     let store = Store::open(&paths.db_path)?;
-    Ok(App::with_events(
+    Ok(App::with_runtime(
         store,
         Arc::new(KeyringSecretStore::new("language-asist-learn")),
         sink,
+        Arc::new(DockerRuntime::connect()),
+        paths,
     ))
 }
 

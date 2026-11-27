@@ -7,7 +7,9 @@ use learn_core::explore::ExploreProgress;
 use learn_core::learnings::{
     Direction, Learning, LearningDetail, Section, StartLearning, StartedLearning,
 };
-use learn_core::ops::{AppEvent, Operation, OperationError, OperationKind, OperationStatus};
+use learn_core::ops::{
+    AppEvent, Operation, OperationError, OperationKind, OperationStage, OperationStatus,
+};
 use learn_core::profile::{KnownLanguage, LearnerProfile, LearnerProfileInput, Level};
 use learn_core::repos::{FileRead, Repo};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind, UiLanguage};
@@ -362,6 +364,7 @@ fn operation() -> Operation {
         learning_id: None,
         section_id: None,
         technology_id: Some(uuid(3)),
+        exercise_id: Some(uuid(5)),
         status: OperationStatus::Failed,
         progress: Some(ExploreProgress {
             steps: 9,
@@ -370,6 +373,8 @@ fn operation() -> Operation {
             max_bytes: 204800,
             activity: Some("read_file src/main.rs".into()),
         }),
+        stage: Some(OperationStage::PullingImage),
+        percent: Some(40),
         error: Some(OperationError {
             kind: "ai.toolsUnsupported".into(),
             message: "sin herramientas".into(),
@@ -390,6 +395,7 @@ fn operation_json() -> serde_json::Value {
         "learningId": null,
         "sectionId": null,
         "technologyId": "33333333-3333-4333-8333-333333333333",
+        "exerciseId": "55555555-5555-4555-8555-555555555555",
         "status": "failed",
         "progress": {
             "steps": 9,
@@ -398,6 +404,8 @@ fn operation_json() -> serde_json::Value {
             "maxBytes": 204800,
             "activity": "read_file src/main.rs"
         },
+        "stage": "pullingImage",
+        "percent": 40,
         "error": {"kind": "ai.toolsUnsupported", "message": "sin herramientas"},
         "usage": {"inputTokens": 1, "cachedInputTokens": 2, "outputTokens": 3}
     })
@@ -410,8 +418,23 @@ fn operation_keys_match_ui_types() {
         (OperationKind::Detect, "detect"),
         (OperationKind::Explore, "explore"),
         (OperationKind::Section, "section"),
+        (OperationKind::Prepare, "prepare"),
+        (OperationKind::Run, "run"),
+        (OperationKind::Check, "check"),
+        (OperationKind::Hint, "hint"),
+        (OperationKind::Review, "review"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), json!(id));
+    }
+    for (stage, id) in [
+        (OperationStage::Generating, "generating"),
+        (OperationStage::PullingImage, "pullingImage"),
+        (OperationStage::Installing, "installing"),
+        (OperationStage::Verifying, "verifying"),
+        (OperationStage::Repairing, "repairing"),
+        (OperationStage::Running, "running"),
+    ] {
+        assert_eq!(serde_json::to_value(stage).unwrap(), json!(id));
     }
     for (status, id) in [
         (OperationStatus::Running, "running"),
@@ -444,6 +467,30 @@ fn app_events_match_ui_types() {
             "operationId": "11111111-1111-4111-8111-111111111111",
             "sectionId": "44444444-4444-4444-8444-444444444444",
             "delta": "# Hola"
+        })
+    );
+}
+
+#[test]
+fn unset_exercise_keys_are_null_and_text_delta_shape() {
+    let mut op = operation();
+    op.exercise_id = None;
+    op.stage = None;
+    op.percent = None;
+    let json = serde_json::to_value(op).unwrap();
+    assert_eq!(json["exerciseId"], json!(null));
+    assert_eq!(json["stage"], json!(null));
+    assert_eq!(json["percent"], json!(null));
+    let delta = AppEvent::TextDelta {
+        operation_id: uuid(1),
+        delta: "pista".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(delta).unwrap(),
+        json!({
+            "type": "textDelta",
+            "operationId": "11111111-1111-4111-8111-111111111111",
+            "delta": "pista"
         })
     );
 }
