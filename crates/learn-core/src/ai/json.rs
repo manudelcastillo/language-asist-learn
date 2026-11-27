@@ -9,12 +9,42 @@ pub fn parse_json_lenient<T: DeserializeOwned>(text: &str) -> Result<T, AiError>
     parse_lenient(text).map_err(AiError::InvalidResponse)
 }
 
+/// Fallo de [`complete_json`], con los tokens que se gastaron antes de
+/// fallar (cero si la primera llamada ya falló): quien lo recibe los registra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsonFailure {
+    pub error: AiError,
+    pub usage: Usage,
+}
+
+impl From<AiError> for JsonFailure {
+    fn from(error: AiError) -> Self {
+        Self {
+            error,
+            usage: Usage::default(),
+        }
+    }
+}
+
+impl From<JsonFailure> for AiError {
+    fn from(failure: JsonFailure) -> Self {
+        failure.error
+    }
+}
+
+impl From<JsonFailure> for crate::Error {
+    fn from(failure: JsonFailure) -> Self {
+        failure.error.into()
+    }
+}
+
 /// Pide una respuesta JSON y, si no se puede parsear, reintenta una sola vez
-/// pidiendo al modelo que la corrija. El `Usage` suma ambos intentos.
+/// pidiendo al modelo que la corrija. El `Usage` suma ambos intentos, también
+/// en el fallo ([`JsonFailure::usage`]).
 pub async fn complete_json<T: DeserializeOwned>(
     p: &dyn AiProvider,
     req: ChatRequest,
-) -> Result<(T, Usage), AiError> {
+) -> Result<(T, Usage), JsonFailure> {
     let first = p.complete(req.clone()).await?;
     let error = match parse_lenient(&first.text) {
         Ok(value) => return Ok((value, first.usage)),
@@ -30,9 +60,19 @@ pub async fn complete_json<T: DeserializeOwned>(
         role: Role::User,
         content: format!("Tu respuesta no era JSON válido: {error}. Responde solo con el JSON."),
     });
-    let second = p.complete(retry).await?;
-    let value = parse_lenient(&second.text).map_err(AiError::InvalidResponse)?;
-    Ok((value, first.usage + second.usage))
+    let spent = first.usage;
+    let second = p.complete(retry).await.map_err(|error| JsonFailure {
+        error,
+        usage: spent,
+    })?;
+    let usage = spent + second.usage;
+    match parse_lenient(&second.text) {
+        Ok(value) => Ok((value, usage)),
+        Err(error) => Err(JsonFailure {
+            error: AiError::InvalidResponse(error),
+            usage,
+        }),
+    }
 }
 
 fn parse_lenient<T: DeserializeOwned>(text: &str) -> Result<T, String> {
@@ -216,8 +256,19 @@ mod tests {
     #[tokio::test]
     async fn complete_json_gives_up_after_retry() {
         let provider = ScriptedProvider::new(&["nope", "tampoco"]);
-        let err = complete_json::<A>(&provider, request()).await.unwrap_err();
-        assert!(matches!(err, AiError::InvalidResponse(_)), "{err:?}");
+        let failure = complete_json::<A>(&provider, request()).await.unwrap_err();
+        assert!(
+            matches!(failure.error, AiError::InvalidResponse(_)),
+            "{failure:?}"
+        );
+        assert_eq!(
+            failure.usage,
+            Usage {
+                input_tokens: 20,
+                cached_input_tokens: 0,
+                output_tokens: 10
+            }
+        );
         assert_eq!(provider.calls.lock().unwrap().len(), 2);
     }
 }

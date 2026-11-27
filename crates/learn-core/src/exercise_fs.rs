@@ -343,6 +343,12 @@ fn parse(rel: &str) -> FsResult<Vec<&str>> {
     Ok(parts)
 }
 
+/// Si el primer componente de una ruta es un nombre reservado de la app
+/// (`_solucion`, `_copia-*`).
+pub(crate) fn is_reserved_root(first_component: &str) -> bool {
+    first_component == SOLUTION_DIR || first_component.starts_with(BACKUP_PREFIX)
+}
+
 /// Si `rel` pasa el rechazo léxico de rutas relativas (regla 1 de la
 /// cabecera). Lo usa la validación de las especificaciones generadas.
 pub(crate) fn is_valid_relative_path(rel: &str) -> bool {
@@ -670,7 +676,7 @@ fn validate_layout<'a>(paths: impl Iterator<Item = &'a str>) -> Result<()> {
     let mut dirs = BTreeSet::new();
     for path in paths {
         let parts = parse(path).map_err(|e| at_path(path, e))?;
-        if parts[0] == SOLUTION_DIR || parts[0].starts_with(BACKUP_PREFIX) {
+        if is_reserved_root(parts[0]) {
             return Err(at_path(path, FsError::InvalidPath));
         }
         for depth in 1..parts.len() {

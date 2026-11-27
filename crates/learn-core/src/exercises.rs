@@ -223,6 +223,19 @@ impl ExerciseRepo {
     ) -> Result<Vec<Exercise>> {
         store.with_tx(|conn| {
             LearningRepo::require_in(conn, learning_id)?;
+            if let Some(section_id) = section_id {
+                let exists = conn
+                    .query_row(
+                        "SELECT 1 FROM sections WHERE id = ?1 AND learning_id = ?2",
+                        params![section_id.to_string(), learning_id.to_string()],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some();
+                if !exists {
+                    return Err(Error::NotFound(format!("sección {section_id}")));
+                }
+            }
             let section = section_id.map(|s| s.to_string());
             let last: i64 = conn.query_row(
                 "SELECT COALESCE(MAX(position), 0) FROM exercises

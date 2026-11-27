@@ -114,11 +114,18 @@ fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
     Ok(())
 }
 
-/// Registra, en una transacción propia, el uso de una operación que falló o
-/// se canceló: la transacción que guardaba su resultado no se confirmó, pero
-/// los tokens se gastaron. Sin tokens no hay fila. Si falla el registro se
+/// Registra, en una transacción propia, el uso de una llamada a la IA cuyo
+/// resultado no se guarda en la misma transacción: porque la operación falló
+/// o se canceló (los tokens se gastaron igualmente) o porque el resultado se
+/// guarda aparte. Sin tokens no hay fila. Si falla el registro se
 /// ignora: el error que importa es el de la operación.
-fn record_lost_usage(store: &Store, operation: &str, model: &str, scope: UsageScope, usage: Usage) {
+fn record_usage_separately(
+    store: &Store,
+    operation: &str,
+    model: &str,
+    scope: UsageScope,
+    usage: Usage,
+) {
     if usage == Usage::default() {
         return;
     }

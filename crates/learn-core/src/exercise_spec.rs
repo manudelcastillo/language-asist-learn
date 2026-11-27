@@ -13,7 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
-use crate::exercise_fs::{BACKUP_PREFIX, FileSpec, SOLUTION_DIR, is_valid_relative_path};
+use crate::exercise_fs::{
+    BACKUP_PREFIX, FileSpec, SOLUTION_DIR, is_reserved_root, is_valid_relative_path,
+};
 use crate::exercises::{Difficulty, ExerciseEnv, ExerciseKind};
 
 /// Repositorios de imagen permitidos como base de un ejercicio.
@@ -49,8 +51,26 @@ pub const MAX_WORKDIR_CHARS: usize = 200;
 pub const DEFAULT_TIMEOUT_SECONDS: u32 = 120;
 /// Tiempo máximo de los tests.
 pub const MAX_TIMEOUT_SECONDS: u32 = 300;
-/// Carpeta de trabajo del contenedor si la especificación no la indica.
+/// Carpeta de trabajo del contenedor: la de la especificación es esta o una
+/// carpeta dentro de ella.
 pub const DEFAULT_WORKDIR: &str = "/work";
+/// Bytes como mucho del enunciado.
+pub const MAX_STATEMENT_BYTES: usize = 50 * 1024;
+/// Caracteres como mucho del motivo de un ejercicio solo de revisión.
+pub const MAX_REASON_CHARS: usize = 2_000;
+/// Bytes como mucho de la ruta de un archivo.
+pub const MAX_PATH_BYTES: usize = 300;
+/// Primeros componentes que no se admiten: los editores y herramientas del
+/// equipo del usuario pueden ejecutarlos o fiarse de ellos al abrir la
+/// carpeta del ejercicio.
+const TOOLING_ROOTS: [&str; 6] = [
+    ".git",
+    ".vscode",
+    ".idea",
+    ".devcontainer",
+    ".envrc",
+    ".husky",
+];
 
 const MAX_TAG_CHARS: usize = 128;
 const LISTS: [&str; 3] = ["starterFiles", "testFiles", "solutionFiles"];
@@ -143,7 +163,7 @@ pub fn exercise_schema() -> Value {
                  Repository is one of: {}.",
                 ALLOWED_IMAGES.join(", ")
             )),
-            "workdir": nullable_string("Absolute working directory inside the container; defaults to /work."),
+            "workdir": nullable_string("Working directory inside the container: `/work` or a folder under it such as `/work/app`; defaults to /work."),
             "installCommand": nullable_string("Shell command that installs dependencies (the only step with network); optional."),
             "testCommand": nullable_string("Shell command that exits 0 only when the tests pass (tested only)."),
             "runCommand": nullable_string("Shell command that runs the learner's program; optional."),
@@ -277,24 +297,18 @@ fn check_command(name: &str, command: Option<&str>, problems: &mut Vec<String>) 
 }
 
 fn check_workdir(workdir: &str, problems: &mut Vec<String>) {
-    let bad = |why: &str| format!("workdir `{workdir}` {why}");
-    if workdir.chars().count() > MAX_WORKDIR_CHARS {
-        problems.push(bad(&format!(
-            "is longer than {MAX_WORKDIR_CHARS} characters"
-        )));
-    }
-    if !workdir.starts_with('/') {
-        problems.push(bad("must be an absolute path (start with `/`)"));
-    } else if workdir.trim_end_matches('/').is_empty() {
-        problems.push(bad(
-            "must not be `/` itself; use a subdirectory such as `/work`",
+    let under_work = workdir == DEFAULT_WORKDIR
+        || workdir
+            .strip_prefix("/work/")
+            .is_some_and(is_valid_relative_path);
+    let clean = workdir.chars().count() <= MAX_WORKDIR_CHARS
+        && !workdir.chars().any(|c| c.is_whitespace() || c.is_control());
+    if !(under_work && clean) {
+        problems.push(format!(
+            "workdir `{workdir}` is not valid: workdir must be /work or a folder under it \
+             (for example `/work/app`), at most {MAX_WORKDIR_CHARS} characters, without \
+             whitespace, `.`, `..` or empty parts"
         ));
-    }
-    if workdir.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        problems.push(bad("must not contain whitespace or control characters"));
-    }
-    if workdir.split('/').any(|part| part == "..") {
-        problems.push(bad("must not contain `..`"));
     }
 }
 
@@ -314,6 +328,19 @@ fn check_list<'a>(
     let mut seen = BTreeSet::new();
     for file in files {
         let path = file.path.as_str();
+        if path.chars().any(char::is_control) {
+            problems.push(format!(
+                "{list}: path `{}` contains control characters; use plain visible characters",
+                path.escape_debug()
+            ));
+            continue;
+        }
+        if path.len() > MAX_PATH_BYTES {
+            problems.push(format!(
+                "{list}: a path is longer than {MAX_PATH_BYTES} bytes; use a shorter path"
+            ));
+            continue;
+        }
         if !is_valid_relative_path(path) {
             problems.push(format!(
                 "{list}: path `{path}` is not valid; use a relative path with `/` separators, \
@@ -322,9 +349,16 @@ fn check_list<'a>(
             continue;
         }
         let first = path.split('/').next().unwrap_or_default();
-        if first == SOLUTION_DIR || first.starts_with(BACKUP_PREFIX) {
+        if is_reserved_root(first) {
             problems.push(format!(
                 "{list}: path `{path}` is reserved; do not start paths with `{SOLUTION_DIR}/` or `{BACKUP_PREFIX}`"
+            ));
+            continue;
+        }
+        if TOOLING_ROOTS.contains(&first) {
+            problems.push(format!(
+                "{list}: path `{path}` starts with `{first}`, which editors and tools on the \
+                 learner's machine may execute or trust; do not use it"
             ));
             continue;
         }
@@ -363,6 +397,11 @@ pub fn validate_spec(spec: &ExerciseSpec) -> Result<(), Vec<String>> {
     if spec.statement.trim().is_empty() {
         problems.push("statement is empty; write the exercise statement".to_owned());
     }
+    if spec.statement.len() > MAX_STATEMENT_BYTES {
+        problems.push(format!(
+            "statement is longer than {MAX_STATEMENT_BYTES} bytes; make it shorter"
+        ));
+    }
     let starter = check_list(LISTS[0], &spec.starter_files, &mut problems);
     let tests = check_list(LISTS[1], &spec.test_files, &mut problems);
     let solution = check_list(LISTS[2], &spec.solution_files, &mut problems);
@@ -400,11 +439,13 @@ pub fn validate_spec(spec: &ExerciseSpec) -> Result<(), Vec<String>> {
 
     match spec.kind {
         ExerciseKind::ReviewOnly => {
-            if spec
-                .review_only_reason
-                .as_deref()
-                .is_none_or(|r| r.trim().is_empty())
-            {
+            let reason = spec.review_only_reason.as_deref().map(str::trim);
+            if reason.is_some_and(|r| r.chars().count() > MAX_REASON_CHARS) {
+                problems.push(format!(
+                    "reviewOnlyReason is longer than {MAX_REASON_CHARS} characters; shorten it"
+                ));
+            }
+            if reason.is_none_or(str::is_empty) {
                 problems.push(
                     "reviewOnlyReason is empty; explain why the exercise cannot be tested automatically"
                         .to_owned(),
@@ -747,14 +788,25 @@ mod tests {
     }
 
     #[test]
-    fn spec_rejects_relative_workdir() {
+    fn spec_rejects_workdir_outside_work() {
         for bad in [
             "work",
             "/",
             "//",
-            "/a/../b",
-            "/a b",
-            &format!("/{}", "a".repeat(200)),
+            "/.",
+            "/./",
+            "//.",
+            "/etc",
+            "/proc",
+            "/usr",
+            "/work/../etc",
+            "/work/./a",
+            "/work//a",
+            "/work/",
+            "/workspace",
+            "/work a",
+            "/work/a\\b",
+            &format!("/work/{}", "a".repeat(200)),
             "",
         ] {
             let spec = ExerciseSpec {
@@ -763,11 +815,87 @@ mod tests {
             };
             assert_mentions(&spec, "workdir");
         }
+        let msg = &problems(&ExerciseSpec {
+            workdir: Some("/etc".into()),
+            ..tested()
+        })[0];
+        assert!(msg.contains("must be /work or a folder under it"), "{msg}");
+        for ok in ["/work", "/work/app", "/work/a/b-c_d.e"] {
+            let spec = ExerciseSpec {
+                workdir: Some(ok.into()),
+                ..tested()
+            };
+            assert_eq!(validate_spec(&spec), Ok(()), "{ok}");
+        }
+    }
+
+    #[test]
+    fn spec_rejects_oversize_texts() {
         let spec = ExerciseSpec {
-            workdir: Some("/app/src".into()),
+            statement: "x".repeat(50 * 1024 + 1),
+            ..tested()
+        };
+        assert_mentions(&spec, "statement is longer");
+        let spec = ExerciseSpec {
+            statement: "x".repeat(50 * 1024),
             ..tested()
         };
         assert_eq!(validate_spec(&spec), Ok(()));
+        let spec = ExerciseSpec {
+            kind: ExerciseKind::ReviewOnly,
+            review_only_reason: Some("x".repeat(2_001)),
+            ..tested()
+        };
+        assert_mentions(&spec, "reviewOnlyReason is longer");
+    }
+
+    #[test]
+    fn spec_rejects_long_or_control_paths_and_editor_folders() {
+        let long = format!("{}/{}/a.py", "d".repeat(200), "e".repeat(100));
+        let spec = ExerciseSpec {
+            starter_files: vec![file(&long, "x")],
+            ..tested()
+        };
+        assert_mentions(&spec, "longer than 300 bytes");
+        let spec = ExerciseSpec {
+            starter_files: vec![file(&vec!["a".repeat(59); 5].join("/"), "x")],
+            ..tested()
+        };
+        assert_eq!(validate_spec(&spec), Ok(()));
+        for bad in ["a\u{7}b.py", "a\nb.py", "a\u{85}b.py"] {
+            let spec = ExerciseSpec {
+                starter_files: vec![file(bad, "x")],
+                ..tested()
+            };
+            assert_mentions(&spec, "control characters");
+        }
+        for bad in [
+            ".git/config",
+            ".vscode/tasks.json",
+            ".idea/x.xml",
+            ".devcontainer/devcontainer.json",
+            ".envrc",
+            ".husky/pre-commit",
+        ] {
+            let spec = ExerciseSpec {
+                test_files: vec![file(bad, "x")],
+                ..tested()
+            };
+            assert_mentions(&spec, "editors and tools");
+        }
+        for ok in [
+            ".gitignore",
+            ".eslintrc",
+            ".storybook/main.js",
+            "src/.git/x",
+        ] {
+            let spec = ExerciseSpec {
+                starter_files: vec![file(ok, "x")],
+                solution_files: vec![file(ok, "y")],
+                ..tested()
+            };
+            assert_eq!(validate_spec(&spec), Ok(()), "{ok}");
+        }
     }
 
     #[test]

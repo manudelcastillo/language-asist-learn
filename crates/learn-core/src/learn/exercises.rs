@@ -3,7 +3,7 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Regenerations, ai_context, record_lost_usage, require_not_exploring};
+use super::{Regenerations, ai_context, record_usage_separately, require_not_exploring};
 use crate::ai::json::complete_json;
 use crate::ai::{AiError, ChatMessage, ChatRequest, Role, Usage};
 use crate::exercise_spec::{outline_output_schema, parse_difficulty};
@@ -112,20 +112,26 @@ pub(crate) async fn propose_exercises(
         max_tokens: None,
         json_schema: Some(outline_output_schema()),
     };
-    let (value, usage): (Value, Usage) = complete_json(ai.provider.as_ref(), req).await?;
     let scope = UsageScope {
         repo_id: learning.repo_id,
         learning_id: Some(learning_id),
     };
+    let (value, usage): (Value, Usage) =
+        complete_json(ai.provider.as_ref(), req)
+            .await
+            .map_err(|failure| {
+                record_usage_separately(store, EXERCISES, &ai.model, scope, failure.usage);
+                failure.error
+            })?;
     let drafts = match parse_outlines(&value) {
         Ok(drafts) => drafts,
         Err(err) => {
-            record_lost_usage(store, EXERCISES, &ai.model, scope, usage);
+            record_usage_separately(store, EXERCISES, &ai.model, scope, usage);
             return Err(err);
         }
     };
     // El uso se guarda aparte: los tokens se gastaron aunque el plan o la
     // sección desaparezcan mientras se esperaba a la IA.
-    record_lost_usage(store, EXERCISES, &ai.model, scope, usage);
+    record_usage_separately(store, EXERCISES, &ai.model, scope, usage);
     ExerciseRepo::add_outlines(store, learning_id, Some(section_id), drafts)
 }

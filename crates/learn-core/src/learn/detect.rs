@@ -6,7 +6,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{
-    AiContext, ai_context, not_cancelled, readable_repo, record_lost_usage, require_permission,
+    AiContext, ai_context, not_cancelled, readable_repo, record_usage_separately,
+    require_permission,
 };
 use crate::Result;
 use crate::explore::{ExploreLimits, explore};
@@ -90,7 +91,7 @@ pub(crate) async fn run_detection(
         Ok(outcome) => outcome,
         Err(err) => {
             operations.add_usage(op_id, err.usage);
-            record_lost_usage(store, DETECT, model, scope, err.usage);
+            record_usage_separately(store, DETECT, model, scope, err.usage);
             return Err(err.into());
         }
     };
@@ -104,5 +105,5 @@ pub(crate) async fn run_detection(
                 record_usage(conn, DETECT, model, scope, outcome.usage)
             })
         })
-        .inspect_err(|_| record_lost_usage(store, DETECT, model, scope, outcome.usage))
+        .inspect_err(|_| record_usage_separately(store, DETECT, model, scope, outcome.usage))
 }

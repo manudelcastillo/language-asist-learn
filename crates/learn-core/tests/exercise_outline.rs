@@ -325,7 +325,7 @@ async fn propose_records_usage() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn propose_refused_while_regenerating_or_exploring() {
+async fn propose_refused_while_regenerating() {
     let h = harness().await;
     let (learning, section) = h.plan();
     let plan = json!({"sections": (1..=5)
@@ -368,4 +368,31 @@ async fn propose_refused_while_exploring() {
     {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn propose_records_summed_usage_when_json_is_unparseable() {
+    let h = harness().await;
+    let (learning, section) = h.plan();
+    let bad = |text: &str| {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+        }))
+    };
+    script(&h.server, vec![bad("no json"), bad("tampoco")]).await;
+    let result = h.app.propose_exercises(section).await;
+    assert!(
+        matches!(
+            result,
+            Err(Error::Ai(learn_core::ai::AiError::InvalidResponse(_)))
+        ),
+        "{result:?}"
+    );
+    let rows = usage_rows(&h.store());
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].0, "exercises");
+    assert_eq!(rows[0].1, Some(learning.to_string()));
+    assert_eq!(rows[0].3, 200);
 }

@@ -351,3 +351,17 @@ fn exercise_data_dir_is_under_data_dir() {
         std::path::PathBuf::from(format!("/d/exercises/{id}"))
     );
 }
+
+#[test]
+fn add_outlines_for_a_missing_section_is_not_found() {
+    let store = Store::open_in_memory().unwrap();
+    let (learning, _) = plan(&store);
+    let result =
+        ExerciseRepo::add_outlines(&store, learning, Some(Uuid::new_v4()), vec![outline("A")]);
+    assert!(matches!(result, Err(Error::NotFound(_))), "{result:?}");
+    assert!(
+        ExerciseRepo::list_for_learning(&store, learning)
+            .unwrap()
+            .is_empty()
+    );
+}

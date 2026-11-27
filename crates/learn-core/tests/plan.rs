@@ -379,7 +379,8 @@ async fn plan_with_four_sections_is_invalid_response() {
         "{result:?}"
     );
     assert!(h.app.learnings().unwrap().is_empty());
-    assert_eq!(count(&h.store(), "SELECT COUNT(*) FROM ai_usage"), 0);
+    // Un plan inservible también gastó tokens.
+    assert_eq!(usage_rows(&h.store()), [("plan".into(), None, None)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -725,7 +726,11 @@ async fn regenerate_failure_keeps_sections() {
         matches!(result, Err(Error::Ai(AiError::InvalidResponse(_)))),
         "{result:?}"
     );
-    assert_eq!(h.app.learning(id).unwrap(), before);
+    let after = h.app.learning(id).unwrap();
+    assert_eq!(after.sections, before.sections);
+    assert_eq!(after.learning, before.learning);
+    // Los tokens del intento fallido se registran en el plan.
+    assert_eq!(after.usage.input_tokens, before.usage.input_tokens + 100);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -969,4 +974,37 @@ async fn removing_repo_keeps_its_plans() {
     let learning = h.app.learning(id).unwrap().learning;
     assert_eq!((learning.repo_id, learning.repo_name), (None, None));
     assert!(RepoRepo::get(&h.store(), h.repo.id).is_err());
+}
+
+fn text_turn(text: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn",
+        "usage": usage(),
+    }))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn direct_plan_records_summed_usage_when_json_is_unparseable() {
+    let h = harness().await;
+    script(&h.server, vec![text_turn("no json"), text_turn("tampoco")]).await;
+
+    let result = h.app.start_learning(keyword("docker")).await;
+    assert!(
+        matches!(result, Err(Error::Ai(AiError::InvalidResponse(_)))),
+        "{result:?}"
+    );
+    assert!(h.app.learnings().unwrap().is_empty());
+    let (input, output): (i64, i64) = h
+        .store()
+        .with_conn(|c| {
+            c.query_row(
+                "SELECT COALESCE(SUM(input_tokens), 0), COALESCE(SUM(output_tokens), 0)
+                 FROM ai_usage WHERE operation = 'plan'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .unwrap();
+    assert_eq!((input, output), (200, 20));
 }

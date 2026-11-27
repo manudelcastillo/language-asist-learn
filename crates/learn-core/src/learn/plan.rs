@@ -9,7 +9,9 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{AiContext, ai_context, cancellable, not_cancelled, readable_repo, record_lost_usage};
+use super::{
+    AiContext, ai_context, cancellable, not_cancelled, readable_repo, record_usage_separately,
+};
 use crate::ai::json::complete_json;
 use crate::ai::{ChatMessage, ChatRequest, Role, Usage};
 use crate::explore::{ExploreError, ExploreErrorKind, ExploreLimits, ExploreOutcome, explore};
@@ -141,8 +143,12 @@ pub(crate) fn prepare_learning(
 }
 
 /// Pide un plan directo de `technology` en `lang`, con las notas del repo si
-/// las hay.
+/// las hay. Si la respuesta no sirve (el JSON no se puede leer en ninguno de
+/// los dos intentos, o no es un plan), registra aparte los tokens gastados
+/// en `scope`: no habrá transacción que los guarde.
 async fn request_plan(
+    store: &Store,
+    scope: UsageScope,
     ai: &AiContext,
     lang: UiLanguage,
     technology: &str,
@@ -162,8 +168,16 @@ async fn request_plan(
         max_tokens: None,
         json_schema: Some(plan_output_schema()),
     };
-    let (value, usage): (Value, Usage) = complete_json(ai.provider.as_ref(), req).await?;
-    Ok((parse_plan(&value)?, usage))
+    let (value, usage): (Value, Usage) =
+        complete_json(ai.provider.as_ref(), req)
+            .await
+            .map_err(|failure| {
+                record_usage_separately(store, PLAN, &ai.model, scope, failure.usage);
+                failure.error
+            })?;
+    parse_plan(&value)
+        .map(|draft| (draft, usage))
+        .inspect_err(|_| record_usage_separately(store, PLAN, &ai.model, scope, usage))
 }
 
 /// Un plan nuevo listo para guardar, con sus lecturas y su uso.
@@ -239,7 +253,7 @@ fn save_new_plan(store: &Store, cancel: Option<&CancellationToken>, plan: NewPla
         })
         .inspect_err(|_| {
             for (operation, usage) in lost_usage {
-                record_lost_usage(store, operation, plan.model, lost, usage);
+                record_usage_separately(store, operation, plan.model, lost, usage);
             }
         })
 }
@@ -247,7 +261,12 @@ fn save_new_plan(store: &Store, cancel: Option<&CancellationToken>, plan: NewPla
 /// Crea un plan directo: espera a la IA y lo guarda. Si la IA falla no se
 /// guarda nada.
 pub(crate) async fn create_direct_plan(store: &Store, job: DirectPlan) -> Result<Uuid> {
-    let (draft, usage) = request_plan(&job.ai, job.ai.lang, &job.technology, None).await?;
+    let scope = UsageScope {
+        repo_id: job.repo_id,
+        learning_id: None,
+    };
+    let (draft, usage) =
+        request_plan(store, scope, &job.ai, job.ai.lang, &job.technology, None).await?;
     save_new_plan(
         store,
         None,
@@ -357,7 +376,7 @@ pub(crate) async fn run_focused_plan(
                     },
                 )?,
                 Err(err) => {
-                    record_lost_usage(store, EXPLORE, plan.model, lost_scope, outcome.usage);
+                    record_usage_separately(store, EXPLORE, plan.model, lost_scope, outcome.usage);
                     return Err(err);
                 }
             }
@@ -367,10 +386,13 @@ pub(crate) async fn run_focused_plan(
             usage: attempt,
         }) => {
             operations.add_usage(op_id, attempt);
-            let planned =
-                cancellable(cancel, request_plan(&job.ai, lang, &job.technology, None)).await;
+            let planned = cancellable(
+                cancel,
+                request_plan(store, lost_scope, &job.ai, lang, &job.technology, None),
+            )
+            .await;
             let (draft, usage) = planned.inspect_err(|_| {
-                record_lost_usage(store, EXPLORE, plan.model, lost_scope, attempt)
+                record_usage_separately(store, EXPLORE, plan.model, lost_scope, attempt)
             })?;
             operations.add_usage(op_id, usage);
             let plan = NewPlan {
@@ -384,7 +406,7 @@ pub(crate) async fn run_focused_plan(
         }
         Err(err) => {
             operations.add_usage(op_id, err.usage);
-            record_lost_usage(store, EXPLORE, plan.model, lost_scope, err.usage);
+            record_usage_separately(store, EXPLORE, plan.model, lost_scope, err.usage);
             return Err(err.into());
         }
     };
@@ -467,7 +489,7 @@ pub(crate) async fn run_reexploration(
         Ok(outcome) => outcome,
         Err(err) => {
             operations.add_usage(op_id, err.usage);
-            record_lost_usage(store, EXPLORE, model, scope, err.usage);
+            record_usage_separately(store, EXPLORE, model, scope, err.usage);
             return Err(err.into());
         }
     };
@@ -482,7 +504,7 @@ pub(crate) async fn run_reexploration(
                 record_usage(conn, EXPLORE, model, scope, outcome.usage)
             })
         })
-        .inspect_err(|_| record_lost_usage(store, EXPLORE, model, scope, outcome.usage))
+        .inspect_err(|_| record_usage_separately(store, EXPLORE, model, scope, outcome.usage))
 }
 
 /// Los planes con una regeneración esperando a la IA. Vive en el estado de
@@ -575,7 +597,13 @@ pub(crate) async fn regenerate_plan(
     require_no_operation(operations, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?;
     let ai = ai_context(store, secrets, http)?;
+    let scope = UsageScope {
+        repo_id: learning.repo_id,
+        learning_id: Some(learning_id),
+    };
     let (draft, usage) = request_plan(
+        store,
+        scope,
         &ai,
         learning.language,
         &learning.technology,
@@ -587,10 +615,6 @@ pub(crate) async fn regenerate_plan(
         if idle.is_ok() {
             LearningRepo::replace_sections_in(conn, learning_id, &draft.sections)?;
         }
-        let scope = UsageScope {
-            repo_id: learning.repo_id,
-            learning_id: Some(learning_id),
-        };
         record_usage(conn, PLAN, &ai.model, scope, usage)?;
         Ok(idle)
     })?;
