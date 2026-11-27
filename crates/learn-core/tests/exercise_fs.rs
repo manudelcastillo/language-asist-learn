@@ -1160,3 +1160,111 @@ fn init_workspace_writes_statement_and_starter_only() {
         "// tu código\n"
     );
 }
+
+// ------------------------------------------- nombres de herramientas (.git…)
+
+const TOOLING_BAD: [&str; 8] = [
+    ".git/config",
+    "src/.git/config",
+    "a/b/.git/config",
+    ".GIT/config",
+    "pkg/.envrc",
+    "x/.husky/pre-commit",
+    "src/.VSCode/tasks.json",
+    "a/.idea/x.xml",
+];
+const TOOLING_OK: [&str; 4] = [
+    ".gitignore",
+    ".github/x.yml",
+    "src/.gitkeep",
+    ".devcontainerx",
+];
+
+#[test]
+fn init_rejects_tooling_names_at_any_depth() {
+    for bad in TOOLING_BAD {
+        for list in 0..3 {
+            let f = fixture();
+            let mut lists = [vec![spec("ok.txt", "x")], vec![], vec![]];
+            lists[list].push(spec(bad, "x"));
+            let err = f
+                .files
+                .init("# E\n", &lists[0], &lists[1], &lists[2])
+                .unwrap_err();
+            assert!(
+                matches!(&err, Error::InvalidInput(m) if m.contains("herramientas")),
+                "{bad} {list}: {err:?}"
+            );
+            assert_eq!(fs::read_dir(&f.workspace).unwrap().count(), 0);
+            assert_eq!(fs::read_dir(&f.internal).unwrap().count(), 0);
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let err = StagedExercise::write(
+            tmp.path().join("staged"),
+            "# E\n",
+            &[spec(bad, "x")],
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "{bad}: {err:?}");
+    }
+    let f = fixture();
+    let ok: Vec<FileSpec> = TOOLING_OK.iter().map(|p| spec(p, "x")).collect();
+    f.files.init("# E\n", &ok, &ok, &ok).unwrap();
+}
+
+#[test]
+fn editor_cannot_create_tooling_names() {
+    let f = fixture();
+    put(&f.workspace, "a.txt", "A");
+    for bad in TOOLING_BAD {
+        assert!(
+            matches!(f.files.write(bad, "x"), Err(FsError::ToolingName(_))),
+            "{bad}"
+        );
+        assert!(
+            matches!(f.files.create_dir(bad), Err(FsError::ToolingName(_))),
+            "{bad}"
+        );
+        assert!(
+            matches!(f.files.rename("a.txt", bad), Err(FsError::ToolingName(_))),
+            "{bad}"
+        );
+    }
+    let msg = Error::from(FsError::ToolingName(".git".into())).to_string();
+    assert!(msg.contains(".git"), "{msg}");
+    assert_eq!(
+        fs::read_dir(&f.workspace).unwrap().count(),
+        1,
+        "nada creado"
+    );
+    for ok in TOOLING_OK {
+        f.files.write(ok, "x").unwrap();
+    }
+    f.files.create_dir("src/.github").unwrap();
+    f.files.rename("a.txt", "src/.github/a.txt").unwrap();
+    // Leer y borrar algo que ya existe (puesto por otro) sigue funcionando.
+    put(&f.workspace, "viejo/.git/config", "x");
+    assert!(f.files.read("viejo/.git/config").is_ok());
+    f.files.delete("viejo/.git").unwrap();
+}
+
+#[test]
+fn reset_and_reveal_refuse_an_internal_copy_with_tooling_names() {
+    let f = initialised();
+    put(&f.internal, "starter/src/.husky/pre-commit", "x");
+    put(&f.internal, "solution/a/.envrc", "x");
+    put(&f.workspace, "src/main.js", "mi trabajo");
+    assert!(matches!(f.files.reset(), Err(Error::InvalidInput(_))));
+    assert!(backups(&f.workspace).is_empty());
+    assert_eq!(
+        fs::read_to_string(f.workspace.join("src/main.js")).unwrap(),
+        "mi trabajo"
+    );
+    assert!(matches!(
+        f.files.reveal_solution(),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(!f.workspace.join(SOLUTION_DIR).exists());
+}

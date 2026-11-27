@@ -106,6 +106,29 @@ const NO_SECTION_DIR: &str = "00-sin-seccion";
 /// Archivo de la carpeta de trabajo con el enunciado.
 pub(crate) const README: &str = "README.md";
 const GIT_DIR: &str = ".git";
+
+/// Nombres de archivo o carpeta que no se admiten en ningún nivel de la
+/// carpeta del ejercicio (sin distinguir mayúsculas): las herramientas y
+/// editores del equipo del usuario pueden ejecutar lo que contienen al abrir
+/// la carpeta (p. ej. `core.fsmonitor` en un `.git/config`).
+pub const TOOLING_NAMES: [&str; 6] = [
+    ".git",
+    ".envrc",
+    ".husky",
+    ".vscode",
+    ".idea",
+    ".devcontainer",
+];
+
+/// El primer componente de `rel` que es uno de [`TOOLING_NAMES`], sin
+/// distinguir mayúsculas.
+pub fn tooling_component(rel: &str) -> Option<&str> {
+    rel.split('/').find(|part| {
+        TOOLING_NAMES
+            .iter()
+            .any(|name| part.eq_ignore_ascii_case(name))
+    })
+}
 /// Intentos de `-2`, `-3`… al buscar un nombre de carpeta libre.
 const MAX_NAME_ATTEMPTS: u32 = 1_000;
 
@@ -127,6 +150,8 @@ pub enum FsError {
     Binary,
     TooLarge,
     InvalidPath,
+    /// La ruta tiene un componente de [`TOOLING_NAMES`] (va el nombre).
+    ToolingName(String),
     /// Fallo de E/S que no es ninguno de los anteriores (permisos, disco…).
     Io(String),
 }
@@ -144,6 +169,13 @@ impl fmt::Display for FsError {
             Self::TooLarge => "el archivo pasa de 1 MB",
             Self::InvalidPath => {
                 "ruta no válida: relativa, separada por «/», sin «.», «..» ni partes vacías"
+            }
+            Self::ToolingName(name) => {
+                return write!(
+                    f,
+                    "ruta no válida: «{name}» no se permite en la carpeta del ejercicio, porque \
+                     las herramientas y editores del equipo pueden ejecutar lo que contenga"
+                );
             }
             Self::Io(e) => return write!(f, "error de E/S: {e}"),
         };
@@ -342,6 +374,16 @@ fn parse(rel: &str) -> FsResult<Vec<&str>> {
         }
     }
     Ok(parts)
+}
+
+/// Como [`parse`], para una ruta que se va a crear: tampoco admite
+/// componentes de [`TOOLING_NAMES`].
+fn parse_new(rel: &str) -> FsResult<Vec<&str>> {
+    let parts = parse(rel)?;
+    match tooling_component(rel) {
+        Some(name) => Err(FsError::ToolingName(name.to_owned())),
+        None => Ok(parts),
+    }
 }
 
 /// Si el primer componente de una ruta es un nombre reservado de la app
@@ -670,13 +712,14 @@ fn into_run_files(files: BTreeMap<String, Vec<u8>>) -> Vec<RunFile> {
 
 /// Valida las rutas de una lista de archivos que van a la misma carpeta:
 /// todas pasan el rechazo léxico, ninguna empieza por un nombre reservado de
-/// la app (`_solucion`, `_copia-*`), no hay repetidas y ninguna es a la vez
-/// archivo y carpeta de otra.
+/// la app (`_solucion`, `_copia-*`), ninguna tiene un componente de
+/// [`TOOLING_NAMES`], no hay repetidas y ninguna es a la vez archivo y
+/// carpeta de otra.
 fn validate_layout<'a>(paths: impl Iterator<Item = &'a str>) -> Result<()> {
     let mut files = BTreeSet::new();
     let mut dirs = BTreeSet::new();
     for path in paths {
-        let parts = parse(path).map_err(|e| at_path(path, e))?;
+        let parts = parse_new(path).map_err(|e| at_path(path, e))?;
         if is_reserved_root(parts[0]) {
             return Err(at_path(path, FsError::InvalidPath));
         }
@@ -813,7 +856,7 @@ impl ExerciseFiles {
     /// Guarda un archivo (nuevo o existente), creando las carpetas que
     /// falten.
     pub fn write(&self, rel: &str, text: &str) -> FsResult<FileContent> {
-        let parts = parse(rel)?;
+        let parts = parse_new(rel)?;
         if text.len() > MAX_EDIT_BYTES {
             return Err(FsError::TooLarge);
         }
@@ -827,7 +870,7 @@ impl ExerciseFiles {
     }
 
     pub fn create_dir(&self, rel: &str) -> FsResult<()> {
-        let parts = parse(rel)?;
+        let parts = parse_new(rel)?;
         let path = ensure_parent(&self.workspace, &parts)?;
         fs::create_dir(&path).map_err(io_error)
     }
@@ -836,7 +879,7 @@ impl ExerciseFiles {
     /// carpetas faltan, se crean.
     pub fn rename(&self, from: &str, to: &str) -> FsResult<()> {
         let from_parts = parse(from)?;
-        let to_parts = parse(to)?;
+        let to_parts = parse_new(to)?;
         if to_parts.len() > from_parts.len() && to_parts.starts_with(&from_parts) {
             return Err(FsError::InvalidPath);
         }
@@ -917,6 +960,7 @@ impl ExerciseFiles {
         // carpeta de trabajo no se toca.
         let statement = fs::read(self.internal.join(STATEMENT_FILE))?;
         let starter = self.internal_files(STARTER_DIR)?;
+        validate_layout(starter.keys().map(String::as_str))?;
 
         let backup_name = self.create_backup_dir()?;
         let backup = self.workspace.join(&backup_name);
@@ -976,6 +1020,7 @@ impl ExerciseFiles {
     /// carpeta (un archivo o un enlace del usuario), se rechaza.
     pub fn reveal_solution(&self) -> Result<()> {
         let files = self.internal_files(SOLUTION_INTERNAL_DIR)?;
+        validate_layout(files.keys().map(String::as_str))?;
         let target = self.workspace.join(SOLUTION_DIR);
         match leaf_meta(&target).map_err(|e| at_path(SOLUTION_DIR, e))? {
             Some(meta) if meta.is_dir() => fs::remove_dir_all(&target)?,

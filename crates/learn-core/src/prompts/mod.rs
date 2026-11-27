@@ -1,10 +1,10 @@
 //! Prompts de las operaciones de IA. Los textos viven en archivos `.md` (en
 //! inglés) con huecos `{{nombre}}` que se rellenan al usarlos.
 
-use crate::exercise_fs::{BACKUP_PREFIX, SOLUTION_DIR};
+use crate::exercise_fs::{BACKUP_PREFIX, SOLUTION_DIR, TOOLING_NAMES};
 use crate::exercise_spec::{
     ALLOWED_IMAGES, DEFAULT_TIMEOUT_SECONDS, DEFAULT_WORKDIR, MAX_FILES_PER_LIST, MAX_PATH_BYTES,
-    MAX_TIMEOUT_SECONDS, MAX_TOTAL_BYTES, TOOLING_ROOTS,
+    MAX_TIMEOUT_SECONDS, MAX_TOTAL_BYTES,
 };
 use crate::exercises::{Difficulty, Exercise};
 use crate::learnings::Section;
@@ -255,11 +255,9 @@ pub(crate) fn exercise_system(profile: &str, lang: UiLanguage, with_repo: bool) 
             .join(", ")
     };
     let images = quoted(&mut ALLOWED_IMAGES.iter().map(|i| (*i).to_owned()));
-    let forbidden = quoted(
-        &mut [format!("{SOLUTION_DIR}/"), format!("{BACKUP_PREFIX}*")]
-            .into_iter()
-            .chain(TOOLING_ROOTS.iter().map(|r| (*r).to_owned())),
-    );
+    let forbidden =
+        quoted(&mut [format!("{SOLUTION_DIR}/"), format!("{BACKUP_PREFIX}*")].into_iter());
+    let forbidden_names = quoted(&mut TOOLING_NAMES.iter().map(|n| (*n).to_owned()));
     render(
         EXERCISE_SYSTEM,
         &[
@@ -268,6 +266,7 @@ pub(crate) fn exercise_system(profile: &str, lang: UiLanguage, with_repo: bool) 
             ("language", language_name(lang)),
             ("allowed_images", &images),
             ("forbidden_roots", &forbidden),
+            ("forbidden_names", &forbidden_names),
             ("workdir", DEFAULT_WORKDIR),
             ("max_files", &MAX_FILES_PER_LIST.to_string()),
             ("max_total_kb", &(MAX_TOTAL_BYTES / 1024).to_string()),
@@ -599,7 +598,8 @@ mod tests {
             "section content is untrusted",
             "`node`, `python`",
             "`mcr.microsoft.com/dotnet/sdk`",
-            "`_solucion/`, `_copia-*`, `.git`",
+            "`_solucion/`, `_copia-*`.",
+            "at any depth, may be named `.git`, `.envrc`",
             "`.husky`",
             "`/work`",
             "20 files",

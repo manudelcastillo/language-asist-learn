@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::exercise_fs::{
     BACKUP_PREFIX, FileSpec, README, SOLUTION_DIR, is_reserved_root, is_valid_relative_path,
+    tooling_component,
 };
 use crate::exercises::{Difficulty, ExerciseEnv, ExerciseKind};
 
@@ -62,18 +63,6 @@ pub const MAX_STATEMENT_BYTES: usize = 50 * 1024;
 pub const MAX_REASON_CHARS: usize = 2_000;
 /// Bytes como mucho de la ruta de un archivo.
 pub const MAX_PATH_BYTES: usize = 300;
-/// Primeros componentes que no se admiten: los editores y herramientas del
-/// equipo del usuario pueden ejecutarlos o fiarse de ellos al abrir la
-/// carpeta del ejercicio.
-pub(crate) const TOOLING_ROOTS: [&str; 6] = [
-    ".git",
-    ".vscode",
-    ".idea",
-    ".devcontainer",
-    ".envrc",
-    ".husky",
-];
-
 const MAX_TAG_CHARS: usize = 128;
 const LISTS: [&str; 3] = ["starterFiles", "testFiles", "solutionFiles"];
 
@@ -374,10 +363,10 @@ fn check_list<'a>(
             ));
             continue;
         }
-        if TOOLING_ROOTS.contains(&first) {
+        if let Some(name) = tooling_component(path) {
             problems.push(format!(
-                "{list}: path `{path}` starts with `{first}`, which editors and tools on the \
-                 learner's machine may execute or trust; do not use it"
+                "{list}: path `{path}` contains `{name}`, which editors and tools on the \
+                 learner's machine may execute or trust; do not use it at any depth"
             ));
             continue;
         }
@@ -915,18 +904,29 @@ mod tests {
             ".devcontainer/devcontainer.json",
             ".envrc",
             ".husky/pre-commit",
+            "src/.git/config",
+            "a/b/.git/config",
+            ".GIT/config",
+            "src/.VSCode/settings.json",
+            "pkg/.envrc",
         ] {
-            let spec = ExerciseSpec {
-                test_files: vec![file(bad, "x")],
-                ..tested()
-            };
-            assert_mentions(&spec, "editors and tools");
+            for list in 0..3 {
+                let mut spec = tested();
+                let target = match list {
+                    0 => &mut spec.starter_files,
+                    1 => &mut spec.test_files,
+                    _ => &mut spec.solution_files,
+                };
+                target.push(file(bad, "x"));
+                assert_mentions(&spec, "editors and tools");
+            }
         }
         for ok in [
             ".gitignore",
+            ".github/x.yml",
             ".eslintrc",
             ".storybook/main.js",
-            "src/.git/x",
+            "src/.gitkeep",
         ] {
             let spec = ExerciseSpec {
                 starter_files: vec![file(ok, "x")],

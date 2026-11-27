@@ -427,6 +427,36 @@ async fn file_facade_rejects_escape() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn file_facade_rejects_tooling_names() {
+    let h = harness();
+    let (id, workspace) = h.prepared(None, "Suma");
+    let app = &h.t.app;
+    for path in [
+        "src/.git/config",
+        ".GIT/config",
+        "a/.vscode/tasks.json",
+        ".envrc",
+    ] {
+        let message = |r: learn_core::Result<()>| match r {
+            Err(Error::InvalidInput(m)) => m,
+            other => panic!("{path}: {other:?}"),
+        };
+        let m = message(
+            app.write_exercise_file(id, path.into(), "x".into())
+                .map(|_| ()),
+        );
+        assert!(m.contains(path) && m.contains("no se permite"), "{m}");
+        message(app.create_exercise_dir(id, path.into()));
+        message(app.rename_exercise_entry(id, "add.py".into(), path.into()));
+    }
+    assert!(workspace.join("add.py").exists());
+    app.write_exercise_file(id, ".github/ci.yml".into(), "x".into())
+        .unwrap();
+    app.write_exercise_file(id, ".gitignore".into(), "x".into())
+        .unwrap();
+}
+
 // --------------------------------------------- solución y restablecer
 
 #[tokio::test(flavor = "multi_thread")]
