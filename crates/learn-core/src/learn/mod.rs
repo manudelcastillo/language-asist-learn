@@ -111,12 +111,14 @@ fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
     Ok(())
 }
 
-/// Espera a `fut` salvo que se cancele antes.
+/// Espera a `fut` salvo que se cancele antes. Si ambas cosas están listas a
+/// la vez, gana la cancelación.
 async fn cancellable<T>(
     cancel: &CancellationToken,
     fut: impl Future<Output = Result<T>>,
 ) -> Result<T> {
     tokio::select! {
+        biased;
         _ = cancel.cancelled() => Err(Error::Cancelled),
         result = fut => result,
     }

@@ -209,7 +209,13 @@ pub async fn explore(
             max_tokens: Some(TURN_MAX_TOKENS),
             context_tokens: limits.context_tokens,
         };
-        let response = provider.complete_with_tools(request).await?;
+        // Cancelar no espera a que termine el turno en curso: soltar la
+        // petición cierra la conexión.
+        let response = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(ExploreError::Cancelled),
+            response = provider.complete_with_tools(request) => response?,
+        };
         usage = usage + response.usage;
         let calls = response.tool_calls.clone();
         let text = response.text.clone();

@@ -901,3 +901,69 @@ async fn parallel_calls_stop_at_the_byte_cap() {
     assert_eq!(progress[0].bytes_read, results[0].content.len() as u64);
     assert!(results[1].is_error && results[2].is_error);
 }
+
+/// Proveedor cuyo turno con herramientas no termina nunca.
+struct HangingProvider;
+
+#[async_trait::async_trait]
+impl learn_core::ai::AiProvider for HangingProvider {
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Anthropic
+    }
+
+    async fn list_models(&self) -> Result<Vec<learn_core::ai::ModelInfo>, AiError> {
+        unimplemented!()
+    }
+
+    async fn complete(
+        &self,
+        _req: learn_core::ai::ChatRequest,
+    ) -> Result<learn_core::ai::ChatResponse, AiError> {
+        unimplemented!()
+    }
+
+    async fn stream(
+        &self,
+        _req: learn_core::ai::ChatRequest,
+    ) -> Result<
+        futures::stream::BoxStream<'static, Result<learn_core::ai::StreamEvent, AiError>>,
+        AiError,
+    > {
+        unimplemented!()
+    }
+
+    async fn complete_with_tools(
+        &self,
+        _req: ToolRequest,
+    ) -> Result<learn_core::ai::ToolResponse, AiError> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn cancel_interrupts_a_model_turn_in_flight() {
+    let (_tmp, fs) = repo();
+    let cancel = CancellationToken::new();
+    let canceller = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        canceller.cancel();
+    });
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        explore(
+            &HangingProvider,
+            &fs,
+            "modelo",
+            "sistema",
+            "tarea",
+            schema(),
+            limits(),
+            &cancel,
+            &|_| {},
+        ),
+    )
+    .await
+    .expect("la exploración no atendió la cancelación");
+    assert!(matches!(result, Err(ExploreError::Cancelled)));
+}
