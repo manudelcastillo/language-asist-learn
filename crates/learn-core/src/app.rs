@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
 use crate::ai::{AiProvider, ModelInfo, http_client};
-use crate::learn::{self, PlanStart};
+use crate::learn::{self, PlanStart, Regenerations};
 use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
 };
@@ -48,6 +48,8 @@ struct AppInner {
     secrets: Arc<dyn SecretStore>,
     http: reqwest::Client,
     operations: Operations,
+    /// Planes con una regeneración esperando a la IA.
+    regenerations: Regenerations,
 }
 
 impl App {
@@ -68,6 +70,7 @@ impl App {
                 secrets,
                 http: http_client(),
                 operations: Operations::new(sink),
+                regenerations: Regenerations::default(),
             }),
         }
     }
@@ -369,7 +372,9 @@ impl App {
 
     /// Pide un plan directo nuevo (con las notas del repo guardadas, si las
     /// hay, sin volver a explorar) y sustituye las secciones. Espera a la IA;
-    /// si falla, las secciones anteriores se conservan.
+    /// si falla, las secciones anteriores se conservan. Se niega
+    /// (`InvalidInput`) si el plan tiene una exploración, una sección u otra
+    /// regeneración en curso; mientras espera, el plan no admite ninguna.
     pub async fn regenerate_plan(&self, learning_id: Uuid) -> Result<LearningDetail> {
         let inner = &self.inner;
         learn::regenerate_plan(
@@ -377,6 +382,7 @@ impl App {
             inner.secrets.as_ref(),
             inner.http.clone(),
             &inner.operations,
+            &inner.regenerations,
             learning_id,
         )
         .await
@@ -384,12 +390,14 @@ impl App {
 
     /// Vuelve a explorar el repo del plan (exige permiso vigente) en una
     /// operación `Explore` que, al terminar, sustituye las notas y las
-    /// secciones. Devuelve el id de la operación.
+    /// secciones. Devuelve el id de la operación. Con una regeneración del
+    /// plan en curso es `InvalidInput`.
     ///
     /// Debe llamarse desde dentro del runtime de tokio (multihilo); fuera de
     /// él devuelve `Error::Internal` sin registrar nada.
     pub fn reexplore_learning(&self, learning_id: Uuid) -> Result<Uuid> {
         let inner = &self.inner;
+        inner.regenerations.require_idle(learning_id)?;
         let job = learn::prepare_reexploration(
             &inner.store,
             inner.secrets.as_ref(),

@@ -737,6 +737,51 @@ async fn regenerate_refuses_while_exploring() {
     h.finished(op_id).await;
 }
 
+/// Mientras una regeneración espera a la IA, ni otra regeneración ni una
+/// reexploración del mismo plan pueden empezar; al terminar (bien o mal),
+/// el plan vuelve a estar libre.
+#[tokio::test(flavor = "multi_thread")]
+async fn regenerating_plan_blocks_other_changes_until_it_ends() {
+    let mut h = harness().await;
+    let id = h.repo_plan(Some("notas"));
+    script(
+        &h.server,
+        vec![
+            plan_turn(6).set_delay(Duration::from_millis(300)),
+            plan_turn(4),
+            finish_turn("nuevas", 5),
+        ],
+    )
+    .await;
+
+    let meanwhile = async {
+        while h.server.received_requests().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        (
+            h.app.regenerate_plan(id).await,
+            h.app.reexplore_learning(id),
+        )
+    };
+    let (regenerated, (second, reexplore)) = tokio::join!(h.app.regenerate_plan(id), meanwhile);
+
+    assert_eq!(regenerated.unwrap().sections.len(), 6);
+    assert!(matches!(second, Err(Error::InvalidInput(_))), "{second:?}");
+    assert!(
+        matches!(reexplore, Err(Error::InvalidInput(_))),
+        "{reexplore:?}"
+    );
+    assert!(h.app.operations().is_empty());
+    assert_eq!(h.requests().await.len(), 1);
+
+    // Una regeneración fallida también libera el plan.
+    let failed = h.app.regenerate_plan(id).await;
+    assert!(matches!(failed, Err(Error::Ai(_))), "{failed:?}");
+    let op_id = h.app.reexplore_learning(id).unwrap();
+    let op = h.finished(op_id).await;
+    assert_eq!(op.status, OperationStatus::Done, "{:?}", op.error);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn reexplore_requires_permission() {
     let h = harness().await;

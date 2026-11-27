@@ -25,8 +25,8 @@ use crate::{Error, Result};
 
 pub(crate) use detect::{prepare_detection, run_detection};
 pub(crate) use plan::{
-    PlanStart, create_direct_plan, prepare_learning, prepare_reexploration, regenerate_plan,
-    run_focused_plan, run_reexploration,
+    PlanStart, Regenerations, create_direct_plan, prepare_learning, prepare_reexploration,
+    regenerate_plan, run_focused_plan, run_reexploration,
 };
 
 /// Lo que se usa en el bloque de perfil si el usuario aún no tiene perfil.

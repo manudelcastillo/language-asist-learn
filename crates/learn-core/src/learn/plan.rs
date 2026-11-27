@@ -1,7 +1,9 @@
 //! Planes de estudio: plan directo, exploración enfocada en una tecnología
 //! del repo, reexploración y regeneración.
 
+use std::collections::HashSet;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -416,28 +418,94 @@ pub(crate) async fn run_reexploration(
     })
 }
 
-/// Pide un plan directo nuevo para el plan existente (con sus notas del
-/// repo, si las tiene, y en su idioma) y sustituye sus secciones. Se niega
-/// mientras el plan tenga una exploración o una sección en curso; si la IA
-/// falla, las secciones anteriores se conservan.
-pub(crate) async fn regenerate_plan(
-    store: &Store,
-    secrets: &dyn SecretStore,
-    http: reqwest::Client,
-    operations: &Operations,
+/// Los planes con una regeneración esperando a la IA. Vive en el estado de
+/// la app porque la regeneración no es una operación registrada: así
+/// `start_section` y `reexplore_learning` pueden negarse mientras dura.
+#[derive(Default)]
+pub(crate) struct Regenerations {
+    learnings: Mutex<HashSet<Uuid>>,
+}
+
+impl Regenerations {
+    /// Marca el plan como en regeneración hasta que se suelte la guarda
+    /// (también si la regeneración falla, vuelve antes o entra en pánico).
+    /// `InvalidInput` si ya había otra en curso para el plan.
+    fn begin(&self, learning_id: Uuid) -> Result<RegenerationGuard<'_>> {
+        if !self.lock().insert(learning_id) {
+            return Err(busy_learning());
+        }
+        Ok(RegenerationGuard {
+            regenerations: self,
+            learning_id,
+        })
+    }
+
+    /// `InvalidInput` si el plan tiene una regeneración en curso.
+    pub(crate) fn require_idle(&self, learning_id: Uuid) -> Result<()> {
+        if self.lock().contains(&learning_id) {
+            return Err(Error::InvalidInput(
+                "se está regenerando el plan: espera a que termine".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashSet<Uuid>> {
+        // Cada cambio es una inserción o un borrado: un pánico no lo deja a medias.
+        self.learnings.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Suelta la marca de [`Regenerations::begin`] al destruirse.
+struct RegenerationGuard<'a> {
+    regenerations: &'a Regenerations,
     learning_id: Uuid,
-) -> Result<LearningDetail> {
-    let learning = LearningRepo::get(store, learning_id)?;
+}
+
+impl Drop for RegenerationGuard<'_> {
+    fn drop(&mut self) {
+        self.regenerations.lock().remove(&self.learning_id);
+    }
+}
+
+fn busy_learning() -> Error {
+    Error::InvalidInput(
+        "el plan tiene una operación en curso: espera a que termine o cancélala".into(),
+    )
+}
+
+/// `InvalidInput` si el plan tiene una exploración o una sección en curso.
+fn require_no_operation(operations: &Operations, learning_id: Uuid) -> Result<()> {
     let busy = operations.list().iter().any(|op| {
         op.learning_id == Some(learning_id)
             && op.status == OperationStatus::Running
             && matches!(op.kind, OperationKind::Explore | OperationKind::Section)
     });
     if busy {
-        return Err(Error::InvalidInput(
-            "el plan tiene una operación en curso: espera a que termine o cancélala".into(),
-        ));
+        return Err(busy_learning());
     }
+    Ok(())
+}
+
+/// Pide un plan directo nuevo para el plan existente (con sus notas del
+/// repo, si las tiene, y en su idioma) y sustituye sus secciones. Se niega
+/// mientras el plan tenga una exploración, una sección u otra regeneración
+/// en curso, y marca el plan mientras espera a la IA para que no empiecen.
+/// Si aun así empezó una exploración o una sección (pasó su comprobación
+/// justo antes), al confirmar descarta el plan nuevo y devuelve
+/// `InvalidInput`, registrando solo el uso. Si la IA falla, las secciones
+/// anteriores se conservan.
+pub(crate) async fn regenerate_plan(
+    store: &Store,
+    secrets: &dyn SecretStore,
+    http: reqwest::Client,
+    operations: &Operations,
+    regenerations: &Regenerations,
+    learning_id: Uuid,
+) -> Result<LearningDetail> {
+    let learning = LearningRepo::get(store, learning_id)?;
+    let _regenerating = regenerations.begin(learning_id)?;
+    require_no_operation(operations, learning_id)?;
     let notes = LearningRepo::repo_notes(store, learning_id)?;
     let ai = ai_context(store, secrets, http)?;
     let (draft, usage) = request_plan(
@@ -447,13 +515,142 @@ pub(crate) async fn regenerate_plan(
         notes.as_deref(),
     )
     .await?;
-    store.with_tx(|conn| {
-        LearningRepo::replace_sections_in(conn, learning_id, &draft.sections)?;
+    let replaced = store.with_tx(|conn| {
+        let idle = require_no_operation(operations, learning_id);
+        if idle.is_ok() {
+            LearningRepo::replace_sections_in(conn, learning_id, &draft.sections)?;
+        }
         let scope = UsageScope {
             repo_id: learning.repo_id,
             learning_id: Some(learning_id),
         };
-        record_usage(conn, PLAN, &ai.model, scope, usage)
+        record_usage(conn, PLAN, &ai.model, scope, usage)?;
+        Ok(idle)
     })?;
+    replaced?;
     LearningRepo::detail(store, learning_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+    use crate::ops::NullSink;
+    use crate::secrets::MemorySecretStore;
+    use crate::settings::{AiSettings, AppSettings, SettingsRepo};
+
+    fn drafts(n: usize) -> Vec<SectionDraft> {
+        (1..=n)
+            .map(|i| SectionDraft {
+                title: format!("Sección {i}"),
+                goal: format!("Objetivo {i}"),
+                concepts: vec![],
+            })
+            .collect()
+    }
+
+    #[test]
+    fn regeneration_mark_is_released_even_on_panic() {
+        let regenerations = Regenerations::default();
+        let id = Uuid::new_v4();
+        let guard = regenerations.begin(id).unwrap();
+        assert!(regenerations.begin(id).is_err());
+        assert!(regenerations.require_idle(id).is_err());
+        assert!(regenerations.require_idle(Uuid::new_v4()).is_ok());
+        drop(guard);
+        assert!(regenerations.require_idle(id).is_ok());
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = regenerations.begin(id).unwrap();
+            panic!("fallo durante la regeneración");
+        }));
+        assert!(panicked.is_err());
+        assert!(regenerations.require_idle(id).is_ok());
+    }
+
+    /// Una exploración que empieza mientras la regeneración espera a la IA
+    /// (pasó la comprobación previa antes de que esta empezara) hace que la
+    /// regeneración descarte su plan al confirmar.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn regenerate_discards_plan_if_operation_started_meanwhile() {
+        let server = MockServer::start().await;
+        let sections = json!(
+            (1..=7)
+                .map(|i| json!({"title": format!("Nueva {i}"), "goal": "g", "concepts": []}))
+                .collect::<Vec<_>>()
+        );
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({
+                        "content": [{"type": "text", "text": json!({"sections": sections}).to_string()}],
+                        "stop_reason": "end_turn",
+                        "usage": {"input_tokens": 10, "output_tokens": 5},
+                    }))
+                    .set_delay(Duration::from_millis(300)),
+            )
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("app.db")).unwrap();
+        SettingsRepo::save(
+            &store,
+            &AppSettings {
+                ai: AiSettings {
+                    anthropic_base_url: server.uri(),
+                    ..AiSettings::default()
+                },
+                ..AppSettings::default()
+            },
+        )
+        .unwrap();
+        let secrets = MemorySecretStore::default();
+        secrets.set("anthropic", "sk-ant-test").unwrap();
+        let operations = Operations::new(Arc::new(NullSink));
+        let regenerations = Regenerations::default();
+        let learning = LearningRepo::create(
+            &store,
+            "Tauri",
+            None,
+            None,
+            UiLanguage::Es,
+            None,
+            &drafts(5),
+        )
+        .unwrap();
+        let before = LearningRepo::detail(&store, learning.id).unwrap().sections;
+
+        let explore_meanwhile = async {
+            while server.received_requests().await.unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            operations
+                .start(OperationKind::Explore, None, Some(learning.id), None)
+                .unwrap()
+        };
+        let (result, _) = tokio::join!(
+            regenerate_plan(
+                &store,
+                &secrets,
+                crate::ai::http_client(),
+                &operations,
+                &regenerations,
+                learning.id
+            ),
+            explore_meanwhile,
+        );
+
+        assert!(matches!(result, Err(Error::InvalidInput(_))), "{result:?}");
+        assert_eq!(
+            LearningRepo::detail(&store, learning.id).unwrap().sections,
+            before
+        );
+    }
 }
