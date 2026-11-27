@@ -7,8 +7,23 @@ function isKnownKind(kind: string): kind is ErrorKind {
 }
 
 /**
+ * Kinds cuyo texto traducido ya lo dice todo: el `message` del core (en
+ * español) no añade nada y no se muestra.
+ */
+const SELF_EXPLANATORY: ReadonlySet<string> = new Set<ErrorKind>([
+  'ai.auth',
+  'missingApiKey',
+  'secretStoreUnavailable',
+  'ai.refusal',
+  'ai.timeout',
+  'ai.rateLimited',
+  'notFound',
+])
+
+/**
  * Muestra un error: el texto traducido de su `kind` (`errors.<kind>`, o
- * `errors.generic` si no se conoce) y el `message` como detalle.
+ * `errors.generic` si no se conoce) y, si aporta información, el `message`
+ * como detalle.
  */
 export default function ErrorMessage({ error }: { error: unknown }) {
   const { t } = useTranslation()
@@ -17,7 +32,7 @@ export default function ErrorMessage({ error }: { error: unknown }) {
   return (
     <div role="alert" className="error-message">
       <p className="error-message__title">{title}</p>
-      {message && <p className="error-message__detail">{message}</p>}
+      {message && !SELF_EXPLANATORY.has(kind) && <p className="error-message__detail">{message}</p>}
     </div>
   )
 }
