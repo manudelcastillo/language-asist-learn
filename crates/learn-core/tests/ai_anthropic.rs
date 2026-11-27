@@ -2,14 +2,14 @@ use futures::StreamExt;
 use learn_core::ai::anthropic::AnthropicProvider;
 use learn_core::ai::{
     AgentMessage, AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent,
-    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_client,
+    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_clients,
 };
 use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn provider(server: &MockServer) -> AnthropicProvider {
-    AnthropicProvider::new(http_client(), server.uri(), "k".into())
+    AnthropicProvider::new(http_clients(), server.uri(), "k".into())
 }
 
 fn request(messages: Vec<ChatMessage>) -> ChatRequest {
@@ -93,7 +93,7 @@ async fn complete_accepts_base_url_with_trailing_slash() {
         .mount(&server)
         .await;
 
-    let provider = AnthropicProvider::new(http_client(), format!("{}/", server.uri()), "k".into());
+    let provider = AnthropicProvider::new(http_clients(), format!("{}/", server.uri()), "k".into());
     let response = provider
         .complete(request(vec![user("Hola")]))
         .await

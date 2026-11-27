@@ -2,14 +2,14 @@ use futures::StreamExt;
 use learn_core::ai::openai::OpenAiProvider;
 use learn_core::ai::{
     AgentMessage, AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent,
-    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_client,
+    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_clients,
 };
 use serde_json::{Value, json};
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn provider(server: &MockServer) -> OpenAiProvider {
-    OpenAiProvider::new(http_client(), format!("{}/v1", server.uri()), "k".into())
+    OpenAiProvider::new(http_clients(), format!("{}/v1", server.uri()), "k".into())
 }
 
 fn request(messages: Vec<ChatMessage>) -> ChatRequest {
@@ -113,7 +113,7 @@ async fn complete_accepts_base_url_with_trailing_slash() {
         .mount(&server)
         .await;
 
-    let provider = OpenAiProvider::new(http_client(), format!("{}/v1/", server.uri()), "k".into());
+    let provider = OpenAiProvider::new(http_clients(), format!("{}/v1/", server.uri()), "k".into());
     let response = provider
         .complete(request(vec![user("Hola")]))
         .await

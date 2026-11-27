@@ -83,7 +83,7 @@ impl FocusedPlan {
 pub(crate) fn prepare_learning(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     operations: &Operations,
     req: StartLearning,
 ) -> Result<PlanStart> {
@@ -417,7 +417,7 @@ impl Reexploration {
 pub(crate) fn prepare_reexploration(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     learning_id: Uuid,
 ) -> Result<Reexploration> {
     let learning = LearningRepo::get(store, learning_id)?;
@@ -565,7 +565,7 @@ fn require_no_operation(operations: &Operations, learning_id: Uuid) -> Result<()
 pub(crate) async fn regenerate_plan(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     operations: &Operations,
     regenerations: &Regenerations,
     learning_id: Uuid,
@@ -706,7 +706,7 @@ mod tests {
             regenerate_plan(
                 &store,
                 &secrets,
-                crate::ai::http_client(),
+                crate::ai::http_clients(),
                 &operations,
                 &regenerations,
                 learning.id

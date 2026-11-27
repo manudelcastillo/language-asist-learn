@@ -12,7 +12,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 
 use crate::ai::factory::build_provider;
-use crate::ai::{AiProvider, ModelInfo, http_client};
+use crate::ai::{AiProvider, ModelInfo, http_clients};
 use crate::learn::{self, PlanStart, Regenerations};
 use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
@@ -46,7 +46,7 @@ pub struct App {
 struct AppInner {
     store: Store,
     secrets: Arc<dyn SecretStore>,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     operations: Operations,
     /// Planes con una regeneración esperando a la IA.
     regenerations: Regenerations,
@@ -68,7 +68,7 @@ impl App {
             inner: Arc::new(AppInner {
                 store,
                 secrets,
-                http: http_client(),
+                http: http_clients(),
                 operations: Operations::new(sink),
                 regenerations: Regenerations::default(),
             }),

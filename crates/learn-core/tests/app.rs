@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use learn_core::ai::factory::build_provider;
-use learn_core::ai::{AiError, http_client};
+use learn_core::ai::{AiError, http_clients};
 use learn_core::profile::{KnownLanguage, LearnerProfileInput, Level};
 use learn_core::secrets::{FailingSecretStore, MemorySecretStore, SecretStore};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind};
@@ -87,7 +87,7 @@ fn build_provider_without_key_is_missing_api_key() {
             provider: kind,
             ..AiSettings::default()
         };
-        match build_provider(&settings, None, &secrets, http_client()) {
+        match build_provider(&settings, None, &secrets, http_clients()) {
             Err(Error::MissingApiKey { provider }) => assert_eq!(provider, kind),
             Err(other) => panic!("inesperado para {kind:?}: {other:?}"),
             Ok(_) => panic!("{kind:?} sin key no debería construirse"),
@@ -103,7 +103,7 @@ fn build_provider_with_key_uses_requested_kind() {
         provider: ProviderKind::OpenAi,
         ..AiSettings::default()
     };
-    let provider = build_provider(&settings, None, &secrets, http_client()).unwrap();
+    let provider = build_provider(&settings, None, &secrets, http_clients()).unwrap();
     assert_eq!(provider.kind(), ProviderKind::OpenAi);
 }
 
@@ -114,7 +114,7 @@ fn ollama_needs_no_key() {
         ..AiSettings::default()
     };
     // Ni siquiera consulta el llavero: funciona aunque no esté disponible.
-    let provider = build_provider(&settings, None, &FailingSecretStore, http_client()).unwrap();
+    let provider = build_provider(&settings, None, &FailingSecretStore, http_clients()).unwrap();
     assert_eq!(provider.kind(), ProviderKind::Ollama);
 }
 
@@ -474,7 +474,7 @@ fn build_provider_rejects_base_url_without_http_scheme() {
                 ollama_base_url: url.into(),
                 ..AiSettings::default()
             };
-            match build_provider(&settings, None, &secrets, http_client()) {
+            match build_provider(&settings, None, &secrets, http_clients()) {
                 Err(Error::InvalidInput(msg)) => assert!(msg.contains("http"), "{msg}"),
                 Err(other) => panic!("inesperado para {kind:?} {url:?}: {other:?}"),
                 Ok(_) => panic!("{kind:?} con {url:?} no debería construirse"),
@@ -498,7 +498,7 @@ fn build_provider_accepts_http_and_https_base_urls() {
             ..AiSettings::default()
         };
         assert!(
-            build_provider(&settings, None, &secrets, http_client()).is_ok(),
+            build_provider(&settings, None, &secrets, http_clients()).is_ok(),
             "{url}"
         );
     }

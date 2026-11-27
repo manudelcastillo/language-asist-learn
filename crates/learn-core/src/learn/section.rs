@@ -45,7 +45,7 @@ impl SectionJob {
 pub(crate) fn prepare_section(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     operations: &Operations,
     regenerations: &Regenerations,
     section_id: Uuid,

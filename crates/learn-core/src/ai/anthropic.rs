@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
-    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
+    AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
 };
 use crate::settings::ProviderKind;
 
@@ -22,7 +22,7 @@ const STOP_REASON_REFUSAL: &str = "refusal";
 const STOP_REASON_MAX_TOKENS: &str = "max_tokens";
 
 pub struct AnthropicProvider {
-    http: reqwest::Client,
+    http: HttpClients,
     base_url: String,
     api_key: String,
 }
@@ -30,7 +30,7 @@ pub struct AnthropicProvider {
 impl AnthropicProvider {
     /// `base_url` es la raíz del API (p. ej. `https://api.anthropic.com`),
     /// con o sin `/` final.
-    pub fn new(http: reqwest::Client, base_url: String, api_key: String) -> Self {
+    pub fn new(http: HttpClients, base_url: String, api_key: String) -> Self {
         let base_url = base_url.trim_end_matches('/').to_owned();
         Self {
             http,
@@ -39,15 +39,15 @@ impl AnthropicProvider {
         }
     }
 
-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+    fn request(&self, call: Call, method: Method, path: &str) -> RequestBuilder {
         self.http
-            .request(method, format!("{}{path}", self.base_url))
+            .request(call, method, format!("{}{path}", self.base_url))
             .header("x-api-key", &self.api_key)
             .header("anthropic-version", API_VERSION)
     }
 
-    fn messages_request(&self, body: &impl Serialize) -> RequestBuilder {
-        self.request(Method::POST, "/v1/messages").json(body)
+    fn messages_request(&self, call: Call, body: &impl Serialize) -> RequestBuilder {
+        self.request(call, Method::POST, "/v1/messages").json(body)
     }
 }
 
@@ -59,8 +59,7 @@ impl AiProvider for AnthropicProvider {
 
     async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
         let response = self
-            .request(Method::GET, "/v1/models?limit=1000")
-            .timeout(REQUEST_TIMEOUT)
+            .request(Call::Short, Method::GET, "/v1/models?limit=1000")
             .send()
             .await?;
         let models: ModelsResponse = parse_json(response).await?;
@@ -76,11 +75,7 @@ impl AiProvider for AnthropicProvider {
 
     async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, AiError> {
         let body = MessagesBody::new(&req, DEFAULT_MAX_TOKENS, false);
-        let response = self
-            .messages_request(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
-            .send()
-            .await?;
+        let response = self.messages_request(Call::Long, &body).send().await?;
         let message: MessagesResponse = parse_json(response).await?;
         if message.stop_reason.as_deref() == Some(STOP_REASON_REFUSAL) {
             return Err(AiError::Refusal);
@@ -105,18 +100,15 @@ impl AiProvider for AnthropicProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = MessagesBody::new(&req, DEFAULT_STREAM_MAX_TOKENS, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que LONG_REQUEST_TIMEOUT.
-        let response = check_status(self.messages_request(&body).send().await?).await?;
+        // puede durar más que cualquier timeout total.
+        let response =
+            check_status(self.messages_request(Call::Stream, &body).send().await?).await?;
         Ok(stream_events(response))
     }
 
     async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError> {
         let body = ToolsBody::new(&req);
-        let response = self
-            .messages_request(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
-            .send()
-            .await?;
+        let response = self.messages_request(Call::Long, &body).send().await?;
         // El contenido se conserva sin tipar para reenviarlo tal cual (`raw`).
         let message: MessagesResponse<serde_json::Value> = parse_json(response).await?;
         if message.stop_reason.as_deref() == Some(STOP_REASON_REFUSAL) {

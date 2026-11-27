@@ -35,7 +35,7 @@ pub(crate) struct Detection {
 pub(crate) fn prepare_detection(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
     repo_id: Uuid,
 ) -> Result<Detection> {
     let repo = RepoRepo::get(store, repo_id)?;

@@ -12,16 +12,15 @@ use serde_json::json;
 
 use super::sse::{SseEvent, SseParser};
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
-    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
-    map_status,
+    AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
 };
 use crate::settings::ProviderKind;
 
 const STREAM_DONE_MARKER: &str = "[DONE]";
 
 pub struct OpenAiProvider {
-    http: reqwest::Client,
+    http: HttpClients,
     base_url: String,
     api_key: String,
 }
@@ -29,7 +28,7 @@ pub struct OpenAiProvider {
 impl OpenAiProvider {
     /// `base_url` incluye la versión (p. ej. `https://api.openai.com/v1`),
     /// con o sin `/` final.
-    pub fn new(http: reqwest::Client, base_url: String, api_key: String) -> Self {
+    pub fn new(http: HttpClients, base_url: String, api_key: String) -> Self {
         let base_url = base_url.trim_end_matches('/').to_owned();
         Self {
             http,
@@ -38,14 +37,15 @@ impl OpenAiProvider {
         }
     }
 
-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+    fn request(&self, call: Call, method: Method, path: &str) -> RequestBuilder {
         self.http
-            .request(method, format!("{}{path}", self.base_url))
+            .request(call, method, format!("{}{path}", self.base_url))
             .bearer_auth(&self.api_key)
     }
 
-    fn completions_request(&self, body: &CompletionBody<'_>) -> RequestBuilder {
-        self.request(Method::POST, "/chat/completions").json(body)
+    fn completions_request(&self, call: Call, body: &CompletionBody<'_>) -> RequestBuilder {
+        self.request(call, Method::POST, "/chat/completions")
+            .json(body)
     }
 }
 
@@ -57,8 +57,7 @@ impl AiProvider for OpenAiProvider {
 
     async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
         let response = self
-            .request(Method::GET, "/models")
-            .timeout(REQUEST_TIMEOUT)
+            .request(Call::Short, Method::GET, "/models")
             .send()
             .await?;
         let models: ModelsResponse = parse_json(response).await?;
@@ -76,11 +75,7 @@ impl AiProvider for OpenAiProvider {
 
     async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, AiError> {
         let body = CompletionBody::new(&req, false);
-        let response = self
-            .completions_request(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
-            .send()
-            .await?;
+        let response = self.completions_request(Call::Long, &body).send().await?;
         let completion: CompletionResponse = parse_json(response).await?;
         let message = completion
             .choices
@@ -103,17 +98,17 @@ impl AiProvider for OpenAiProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = CompletionBody::new(&req, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que LONG_REQUEST_TIMEOUT.
-        let response = check_status(self.completions_request(&body).send().await?).await?;
+        // puede durar más que cualquier timeout total.
+        let response =
+            check_status(self.completions_request(Call::Stream, &body).send().await?).await?;
         Ok(stream_events(response))
     }
 
     async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError> {
         let body = ToolsBody::new(&req);
         let response = self
-            .request(Method::POST, "/chat/completions")
+            .request(Call::Long, Method::POST, "/chat/completions")
             .json(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
             .send()
             .await?;
         let completion: CompletionResponse = check_tools_status(response).await?.json().await?;

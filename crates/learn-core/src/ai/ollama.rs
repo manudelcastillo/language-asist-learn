@@ -5,35 +5,33 @@
 use async_trait::async_trait;
 use futures::future;
 use futures::stream::{self, BoxStream, StreamExt};
-use reqwest::{RequestBuilder, Response};
+use reqwest::{Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{
-    AgentMessage, AiError, AiProvider, ChatRequest, ChatResponse, LONG_REQUEST_TIMEOUT, ModelInfo,
-    REQUEST_TIMEOUT, Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
-    map_status,
+    AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
 };
 use crate::settings::ProviderKind;
 
 pub struct OllamaProvider {
-    http: reqwest::Client,
+    http: HttpClients,
     base_url: String,
 }
 
 impl OllamaProvider {
     /// `base_url` es la raíz del servidor (p. ej. `http://localhost:11434`),
-    /// con o sin `/` final. El cliente debe traer `connect_timeout`
-    /// (`ai::http_client()` lo fija).
-    pub fn new(http: reqwest::Client, base_url: String) -> Self {
+    /// con o sin `/` final.
+    pub fn new(http: HttpClients, base_url: String) -> Self {
         let base_url = base_url.trim_end_matches('/').to_owned();
         Self { http, base_url }
     }
 
-    fn chat_request(&self, body: &impl Serialize) -> RequestBuilder {
+    fn chat_request(&self, call: Call, body: &impl Serialize) -> RequestBuilder {
         self.http
-            .post(format!("{}/api/chat", self.base_url))
+            .request(call, Method::POST, format!("{}/api/chat", self.base_url))
             .json(body)
     }
 }
@@ -47,8 +45,11 @@ impl AiProvider for OllamaProvider {
     async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
         let response = self
             .http
-            .get(format!("{}/api/tags", self.base_url))
-            .timeout(REQUEST_TIMEOUT)
+            .request(
+                Call::Short,
+                Method::GET,
+                format!("{}/api/tags", self.base_url),
+            )
             .send()
             .await?;
         let tags: TagsResponse = parse_json(response).await?;
@@ -66,11 +67,7 @@ impl AiProvider for OllamaProvider {
 
     async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, AiError> {
         let body = ChatBody::new(&req, false);
-        let response = self
-            .chat_request(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
-            .send()
-            .await?;
+        let response = self.chat_request(Call::Long, &body).send().await?;
         let reply: ChatLine = parse_json(response).await?;
         if let Some(error) = reply.error {
             return Err(AiError::InvalidResponse(error));
@@ -91,18 +88,14 @@ impl AiProvider for OllamaProvider {
     ) -> Result<BoxStream<'static, Result<StreamEvent, AiError>>, AiError> {
         let body = ChatBody::new(&req, true);
         // Sin `.timeout`: el cliente ya corta por inactividad y un stream largo
-        // puede durar más que LONG_REQUEST_TIMEOUT.
-        let response = check_status(self.chat_request(&body).send().await?).await?;
+        // puede durar más que cualquier timeout total.
+        let response = check_status(self.chat_request(Call::Stream, &body).send().await?).await?;
         Ok(stream_events(response))
     }
 
     async fn complete_with_tools(&self, req: ToolRequest) -> Result<ToolResponse, AiError> {
         let body = ToolsBody::new(&req);
-        let response = self
-            .chat_request(&body)
-            .timeout(LONG_REQUEST_TIMEOUT)
-            .send()
-            .await?;
+        let response = self.chat_request(Call::Long, &body).send().await?;
         let reply: ChatLine = check_tools_status(response).await?.json().await?;
         if let Some(error) = reply.error {
             return Err(AiError::InvalidResponse(error));

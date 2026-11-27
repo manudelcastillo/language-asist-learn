@@ -50,7 +50,7 @@ pub(crate) struct AiContext {
 fn ai_context(
     store: &Store,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
 ) -> Result<AiContext> {
     let settings = SettingsRepo::load(store)?;
     let (provider, model) = configured_provider(&settings, secrets, http)?;
@@ -69,7 +69,7 @@ fn ai_context(
 fn configured_provider(
     settings: &AppSettings,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
 ) -> Result<(Box<dyn AiProvider>, String)> {
     let model = settings.ai.effective_model().ok_or_else(|| {
         Error::InvalidInput("no hay modelo configurado: elige uno en los ajustes".into())

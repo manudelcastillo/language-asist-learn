@@ -238,37 +238,111 @@ fn truncate_chars(mut text: String, max_chars: usize) -> String {
     text
 }
 
-/// Timeout de conexión del cliente HTTP compartido.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Timeout de conexión de los dos clientes HTTP.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Timeout de inactividad entre lecturas del cliente HTTP compartido.
-const READ_TIMEOUT: Duration = Duration::from_secs(120);
+/// Timeout de inactividad entre lecturas del cliente de streaming.
+pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Timeout total por petición que los proveedores aplican con
-/// `RequestBuilder::timeout` en las llamadas cortas sin streaming
-/// (`list_models`). Nunca se aplica en `stream`: una respuesta larga en
-/// streaming puede durar más que esto sin estar colgada.
+/// Timeout total de las peticiones cortas sin streaming (`list_models`).
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Timeout total de las llamadas sin streaming que generan mucho texto o
+/// Timeout total de las peticiones sin streaming que generan mucho texto o
 /// llevan un historial largo: `complete` (p. ej. un plan) y
 /// `complete_with_tools` (cada turno de una exploración).
 pub const LONG_REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// Cliente HTTP compartido por todos los proveedores.
+/// Los timeouts de [`HttpClients`]. Los tests inyectan valores pequeños.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HttpTimeouts {
+    pub connect: Duration,
+    /// Inactividad entre lecturas, solo en streaming.
+    pub stream_idle: Duration,
+    /// Total de una petición corta sin streaming.
+    pub request: Duration,
+    /// Total de una petición larga sin streaming.
+    pub long_request: Duration,
+}
+
+impl Default for HttpTimeouts {
+    fn default() -> Self {
+        HttpTimeouts {
+            connect: CONNECT_TIMEOUT,
+            stream_idle: STREAM_IDLE_TIMEOUT,
+            request: REQUEST_TIMEOUT,
+            long_request: LONG_REQUEST_TIMEOUT,
+        }
+    }
+}
+
+/// Qué tipo de petición se hace, para elegir cliente y timeout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Call {
+    /// Sin streaming y corta: `list_models`.
+    Short,
+    /// Sin streaming y larga: `complete` y `complete_with_tools`.
+    Long,
+    /// Streaming: sin timeout total.
+    Stream,
+}
+
+/// Los dos clientes HTTP que comparten los proveedores.
 ///
-/// Tiene timeout de conexión (5 s) y timeout de inactividad entre lecturas
-/// (120 s), pero **no** timeout total, para no cortar los streams largos.
-/// Cada llamada sin streaming debe añadir su propio timeout total con
-/// `.timeout(REQUEST_TIMEOUT)` o `.timeout(LONG_REQUEST_TIMEOUT)`; las de
-/// streaming no lo añaden.
-pub fn http_client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_TIMEOUT)
-        .user_agent(concat!("language-asist-learn/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("configuración estática del cliente HTTP válida")
+/// - Streaming: timeout de conexión y de inactividad entre lecturas, sin
+///   timeout total, para no cortar una respuesta larga que sigue llegando.
+/// - Sin streaming: solo timeout de conexión, **sin** timeout de lectura:
+///   estas respuestas no mandan ni las cabeceras hasta terminar de generar,
+///   así que un timeout de lectura cortaría cualquier generación larga. Cada
+///   petición lleva su timeout total (`request` o `long_request`).
+#[derive(Debug, Clone)]
+pub struct HttpClients {
+    streaming: reqwest::Client,
+    non_streaming: reqwest::Client,
+    timeouts: HttpTimeouts,
+}
+
+impl HttpClients {
+    pub fn new(timeouts: HttpTimeouts) -> Self {
+        let builder = || {
+            reqwest::Client::builder()
+                .connect_timeout(timeouts.connect)
+                .user_agent(concat!("language-asist-learn/", env!("CARGO_PKG_VERSION")))
+        };
+        let build = |b: reqwest::ClientBuilder| {
+            b.build()
+                .expect("configuración estática del cliente HTTP válida")
+        };
+        HttpClients {
+            streaming: build(builder().read_timeout(timeouts.stream_idle)),
+            non_streaming: build(builder()),
+            timeouts,
+        }
+    }
+
+    /// Una petición de tipo `call` a `url`, con su cliente y su timeout.
+    pub(crate) fn request(
+        &self,
+        call: Call,
+        method: reqwest::Method,
+        url: impl reqwest::IntoUrl,
+    ) -> reqwest::RequestBuilder {
+        match call {
+            Call::Short => self
+                .non_streaming
+                .request(method, url)
+                .timeout(self.timeouts.request),
+            Call::Long => self
+                .non_streaming
+                .request(method, url)
+                .timeout(self.timeouts.long_request),
+            Call::Stream => self.streaming.request(method, url),
+        }
+    }
+}
+
+/// Los clientes HTTP con los timeouts de la app.
+pub fn http_clients() -> HttpClients {
+    HttpClients::new(HttpTimeouts::default())
 }
 
 #[cfg(test)]
@@ -280,7 +354,16 @@ mod tests {
         assert_eq!(REQUEST_TIMEOUT, Duration::from_secs(120));
         assert_eq!(LONG_REQUEST_TIMEOUT, Duration::from_secs(600));
         assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(5));
-        assert_eq!(READ_TIMEOUT, Duration::from_secs(120));
+        assert_eq!(STREAM_IDLE_TIMEOUT, Duration::from_secs(120));
+        assert_eq!(
+            HttpTimeouts::default(),
+            HttpTimeouts {
+                connect: CONNECT_TIMEOUT,
+                stream_idle: STREAM_IDLE_TIMEOUT,
+                request: REQUEST_TIMEOUT,
+                long_request: LONG_REQUEST_TIMEOUT,
+            }
+        );
     }
 
     #[test]
@@ -314,7 +397,8 @@ mod tests {
     #[tokio::test]
     async fn reqwest_connect_error_is_network_with_url() {
         // Puerto 9 (discard) en loopback: nadie escucha, la conexión se rechaza.
-        let err = http_client()
+        let err = http_clients()
+            .streaming
             .get("http://127.0.0.1:9/v1/models")
             .send()
             .await
@@ -332,7 +416,8 @@ mod tests {
         // un error de conexión; en ambos casos debe ser `Network` con el host.
         let result = tokio::time::timeout(
             Duration::from_secs(10),
-            http_client()
+            http_clients()
+                .streaming
                 .get("http://10.255.255.1:11434/api/tags")
                 .send(),
         )
@@ -367,7 +452,8 @@ mod tests {
 
     #[tokio::test]
     async fn reqwest_error_url_hides_credentials_and_query() {
-        let err = http_client()
+        let err = http_clients()
+            .streaming
             .get("http://usuario:clave-secreta@127.0.0.1:9/v1/models?key=token-secreto#frag")
             .send()
             .await

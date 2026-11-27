@@ -19,7 +19,7 @@ pub fn build_provider(
     settings: &AiSettings,
     api_key: Option<&str>,
     secrets: &dyn SecretStore,
-    http: reqwest::Client,
+    http: crate::ai::HttpClients,
 ) -> Result<Box<dyn AiProvider>> {
     let kind = settings.provider;
     let base_url = checked_base_url(match kind {

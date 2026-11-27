@@ -6,14 +6,14 @@ use futures::StreamExt;
 use learn_core::ai::ollama::OllamaProvider;
 use learn_core::ai::{
     AgentMessage, AiError, AiProvider, ChatMessage, ChatRequest, ModelInfo, Role, StreamEvent,
-    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_client,
+    ToolCall, ToolRequest, ToolResult, ToolSpec, Usage, http_clients,
 };
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn provider(server: &MockServer) -> OllamaProvider {
-    OllamaProvider::new(http_client(), server.uri())
+    OllamaProvider::new(http_clients(), server.uri())
 }
 
 fn request() -> ChatRequest {
@@ -126,7 +126,7 @@ async fn base_url_trailing_slash_is_normalised() {
         .mount(&server)
         .await;
 
-    let provider = OllamaProvider::new(http_client(), format!("{}/", server.uri()));
+    let provider = OllamaProvider::new(http_clients(), format!("{}/", server.uri()));
 
     assert_eq!(provider.list_models().await.unwrap(), vec![]);
 }
@@ -161,7 +161,7 @@ async fn list_models_from_tags() {
 
 #[tokio::test]
 async fn unreachable_base_url_is_network_error_fast() {
-    let provider = OllamaProvider::new(http_client(), "http://127.0.0.1:1".into());
+    let provider = OllamaProvider::new(http_clients(), "http://127.0.0.1:1".into());
 
     let result = tokio::time::timeout(Duration::from_secs(10), provider.list_models())
         .await
@@ -324,7 +324,7 @@ async fn stream_ndjson_split_lines() {
         b"\xA1\"},\"done\":false}\n{\"message\":{\"content\":\"\"},\"done\":true,\"eval_count\":2}\n",
     ]);
 
-    let events = collect_stream(&OllamaProvider::new(http_client(), base)).await;
+    let events = collect_stream(&OllamaProvider::new(http_clients(), base)).await;
 
     assert_eq!(
         events,
