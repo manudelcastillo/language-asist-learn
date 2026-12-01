@@ -659,7 +659,10 @@
         "save": "Guardar",
         "cancel": "Cancelar",
         "generating": "Se están escribiendo las tarjetas con IA. Si cambias las tarjetas y guardas, se cancela la generación y se queda lo que hayas escrito."
-      }
+      },
+      "addNamed": "Añadir «{{name}}»",
+      "dismissNamed": "Descartar «{{name}}»",
+      "generateCardsNamed": "Generar tarjetas de «{{name}}»"
     }
   }
 }

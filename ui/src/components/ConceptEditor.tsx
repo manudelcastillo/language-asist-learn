@@ -26,9 +26,12 @@ export default function ConceptEditor({ concept, onSaved, onCancel }: Props) {
   const api = useApi()
   const id = useId()
   const generating = useOperation({ kind: 'cards', conceptId: concept.id })?.status === 'running'
-  const original: CardInput[] = [...concept.cards]
-    .sort((a, b) => a.position - b.position)
-    .map((c) => ({ question: c.question, answer: c.answer }))
+  // Las tarjetas al abrir: si el concepto cambia por debajo, no se cree que se han editado.
+  const [original] = useState<CardInput[]>(() =>
+    [...concept.cards]
+      .sort((a, b) => a.position - b.position)
+      .map((c) => ({ question: c.question, answer: c.answer })),
+  )
   const [name, setName] = useState(concept.name)
   const [note, setNote] = useState(concept.note ?? '')
   const [cards, setCards] = useState<CardInput[]>(original)

@@ -51,14 +51,14 @@ describe('ConceptsPage', () => {
     expect(screen.getByText(/Pediste una pista/)).toBeTruthy()
 
     const rows = screen.getAllByRole('listitem')
-    await click(within(rows[0]).getByRole('button', { name: 'Añadir' }))
+    await click(within(rows[0]).getByRole('button', { name: /^Añadir/ }))
     expect(accept).toHaveBeenCalledWith(first.id)
     await waitFor(() => expect(screen.getAllByRole('listitem').length).toBe(2))
     expect(changed).toHaveBeenCalledTimes(1)
     // Ya activo: sale de las sugerencias y aparece agrupado con su plan.
-    expect(screen.getAllByRole('button', { name: 'Añadir' }).length).toBe(1)
+    expect(screen.getAllByRole('button', { name: /^Añadir/ }).length).toBe(1)
 
-    await click(button('Descartar'))
+    await click(button('Descartar «Bucles»'))
     expect(dismiss).toHaveBeenCalledWith(second.id)
     expect(await screen.findByText('1 descartado')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Sugerencias' })).toBeNull()
@@ -163,15 +163,15 @@ describe('ConceptsPage', () => {
     await renderConcepts(client)
     await screen.findByText('Vacío')
     expect(start).not.toHaveBeenCalled()
-    await waitFor(() => expect(button('Generar tarjetas').disabled).toBe(false))
+    await waitFor(() => expect(button('Generar tarjetas de «Vacío»').disabled).toBe(false))
     await act(async () => {
-      fireEvent.click(button('Generar tarjetas'))
-      fireEvent.click(button('Generar tarjetas'))
+      fireEvent.click(button('Generar tarjetas de «Vacío»'))
+      fireEvent.click(button('Generar tarjetas de «Vacío»'))
     })
     expect(start).toHaveBeenCalledTimes(1)
     expect(start).toHaveBeenCalledWith(concept.id)
     expect(await screen.findByRole('progressbar', { name: 'Escribiendo las tarjetas…' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Generar tarjetas/ })).toBeNull()
   })
 
   test('Reiniciar y Borrar piden confirmación y actúan', async () => {
@@ -211,7 +211,7 @@ describe('ConceptsPage', () => {
     expect(screen.queryByText('Bucles')).toBeNull()
     await click(button('Ver'))
     expect(screen.getByText('Bucles')).toBeTruthy()
-    await click(button('Añadir'))
+    await click(button('Añadir «Bucles»'))
     expect(accept).toHaveBeenCalledWith(dismissed.id)
     await waitFor(() => expect(screen.queryByText('1 descartado')).toBeNull())
     expect(screen.getByText('Bucles')).toBeTruthy()
@@ -220,5 +220,48 @@ describe('ConceptsPage', () => {
   test('sin conceptos: mensaje vacío', async () => {
     await renderConcepts(new FakeClient())
     expect(await screen.findByText(/Aún no tienes conceptos/)).toBeTruthy()
+  })
+
+  test('Guardar queda deshabilitado con una tarjeta a medias', async () => {
+    const client = new FakeClient()
+    client.seedConcept({ name: 'Uno', cards: [{ question: 'P', answer: 'R' }] })
+    await renderConcepts(client)
+    await click(await screen.findByRole('button', { name: 'Acciones de Uno' }))
+    await click(screen.getByRole('button', { name: 'Editar' }))
+    expect(button('Guardar').disabled).toBe(false)
+    await type(screen.getByLabelText('Respuesta 1'), '')
+    expect(button('Guardar').disabled).toBe(true)
+  })
+
+  test('un error de la acción se muestra sin sustituir la lista', async () => {
+    const client = new FakeClient()
+    const concept = client.seedConcept({ name: 'Uno', cards: [{ question: 'P', answer: 'R' }] })
+    vi.spyOn(client, 'restartConcept').mockRejectedValueOnce(new Error('fallo de prueba'))
+    await renderConcepts(client)
+    await click(await screen.findByRole('button', { name: 'Acciones de Uno' }))
+    await click(screen.getByRole('button', { name: 'Reiniciar' }))
+    await click(screen.getByRole('button', { name: 'Confirmar' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByText(concept.name)).toBeTruthy()
+  })
+
+  test('si la generación termina mientras se edita, al volver no ofrece generar de nuevo', async () => {
+    const client = new FakeClient()
+    const concept = client.seedConcept({ name: 'Vacío' })
+    const id = await client.startConceptCards(concept.id)
+    const start = vi.spyOn(client, 'startConceptCards')
+    await renderConcepts(client)
+    await click(await screen.findByRole('button', { name: 'Acciones de Vacío' }))
+    await click(screen.getByRole('button', { name: 'Editar' }))
+    await act(async () =>
+      client.completeOperation(id, { cards: [{ question: 'Ya escrita', answer: 'R' }] }),
+    )
+    await click(button('Cancelar'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Generar tarjetas/ })).toBeNull())
+    expect(screen.queryByText('Sin tarjetas todavía.')).toBeNull()
+    expect(start).not.toHaveBeenCalled()
+    await click(screen.getByRole('button', { name: 'Acciones de Vacío' }))
+    await click(screen.getByRole('button', { name: 'Editar' }))
+    expect((screen.getByLabelText('Pregunta 1') as HTMLTextAreaElement).value).toBe('Ya escrita')
   })
 })

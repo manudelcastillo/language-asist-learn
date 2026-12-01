@@ -35,11 +35,20 @@ export default function ConceptsPage() {
   const [editing, setEditing] = useState<string | null>(null)
   const [showDismissed, setShowDismissed] = useState(false)
 
+  // Con la lista ya a la vista, un fallo al releerla no la sustituye: se muestra arriba.
+  const hasData = useRef(false)
+
   const reload = useCallback(
     () =>
       api.listConcepts().then(
-        (concepts) => setLoad({ status: 'ready', concepts }),
-        (error: unknown) => setLoad({ status: 'error', error }),
+        (concepts) => {
+          hasData.current = true
+          setLoad({ status: 'ready', concepts })
+        },
+        (error: unknown) => {
+          if (hasData.current) setActionError(error)
+          else setLoad({ status: 'error', error })
+        },
       ),
     [api],
   )
@@ -60,6 +69,9 @@ export default function ConceptsPage() {
     await reload()
     notifyReviewChanged()
   }
+
+  /** Relee la lista y avisa a la app (tras algo que ya se ha guardado). */
+  const refresh = () => change(async () => {})
 
   const title = <h1>{t('review.concepts.title')}</h1>
   if (load.status === 'loading') {
@@ -124,11 +136,16 @@ export default function ConceptsPage() {
                   <button
                     type="button"
                     className="button--primary"
+                    aria-label={t('review.concepts.addNamed', { name: concept.name })}
                     onClick={() => void change(() => api.acceptConcept(concept.id))}
                   >
                     {t('review.concepts.add')}
                   </button>
-                  <button type="button" onClick={() => void change(() => api.dismissConcept(concept.id))}>
+                  <button
+                    type="button"
+                    aria-label={t('review.concepts.dismissNamed', { name: concept.name })}
+                    onClick={() => void change(() => api.dismissConcept(concept.id))}
+                  >
                     {t('review.concepts.dismiss')}
                   </button>
                 </div>
@@ -147,10 +164,13 @@ export default function ConceptsPage() {
                 {editing === concept.id ? (
                   <ConceptEditor
                     concept={concept}
-                    onCancel={() => setEditing(null)}
+                    onCancel={() => {
+                      setEditing(null)
+                      void reload()
+                    }}
                     onSaved={() => {
                       setEditing(null)
-                      void change(async () => {})
+                      void refresh()
                     }}
                   />
                 ) : (
@@ -184,7 +204,11 @@ export default function ConceptsPage() {
                     <p className="hint">{concept.exerciseTitle ?? concept.sectionTitle}</p>
                   </div>
                   <div className="actions">
-                    <button type="button" onClick={() => void change(() => api.acceptConcept(concept.id))}>
+                    <button
+                      type="button"
+                      aria-label={t('review.concepts.addNamed', { name: concept.name })}
+                      onClick={() => void change(() => api.acceptConcept(concept.id))}
+                    >
                       {t('review.concepts.add')}
                     </button>
                   </div>
@@ -230,6 +254,14 @@ function ActiveRow({
 
   useOperationDone(operation, () => void reload())
 
+  const noCards = concept.kind === 'theory' && concept.cards.length === 0
+  // Sin tarjetas en la lista, hay que releerla antes de ofrecer "Generar tarjetas":
+  // la generación pudo terminar mientras esta fila estaba desmontada (editando).
+  const [fresh, setFresh] = useState(!noCards)
+  useEffect(() => {
+    if (noCards && !fresh) void reload().then(() => setFresh(true))
+  }, [noCards, fresh, reload])
+
   const generate = () => {
     // Nunca dos a la vez: ni por doble clic ni con una en curso o recién pedida.
     if (startingRef.current || starting || generating) return
@@ -249,7 +281,6 @@ function ActiveRow({
     )
   }
 
-  const noCards = concept.kind === 'theory' && concept.cards.length === 0
   const where = concept.kind === 'practice' ? concept.exerciseTitle : concept.sectionTitle
   return (
     <>
@@ -258,7 +289,7 @@ function ActiveRow({
           <p className="concept-row__name">{concept.name}</p>
           <p className="hint">{[where, dueText(t, concept.dueOn)].filter(Boolean).join(' · ')}</p>
         </div>
-        <span className={`chip ${concept.kind === 'practice' ? 'chip--recommended' : 'chip--neutral'}`}>
+        <span className={`chip chip--neutral`}>
           {t(`review.concepts.${concept.kind}`)}
         </span>
         <RowMenu label={t('review.concepts.menu', { name: concept.name })}>
@@ -302,10 +333,15 @@ function ActiveRow({
         <OperationProgress operation={operation} onCancel={() => void api.cancelOperation(operation.id)} />
       )}
       {startError !== null && <ErrorMessage error={startError} />}
-      {noCards && !generating && (
+      {noCards && fresh && !generating && (
         <div className="actions">
           <span className="hint">{t('review.concepts.noCards')}</span>
-          <button type="button" disabled={!loaded || starting} onClick={generate}>
+          <button
+            type="button"
+            aria-label={t('review.concepts.generateCardsNamed', { name: concept.name })}
+            disabled={!loaded || starting}
+            onClick={generate}
+          >
             {t('review.concepts.generateCards')}
           </button>
         </div>

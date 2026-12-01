@@ -659,7 +659,10 @@
         "save": "Save",
         "cancel": "Cancel",
         "generating": "The cards are being written by the AI. If you change the cards and save, the generation is cancelled and what you wrote stays."
-      }
+      },
+      "addNamed": "Add “{{name}}”",
+      "dismissNamed": "Dismiss “{{name}}”",
+      "generateCardsNamed": "Generate cards for “{{name}}”"
     }
   }
 }
