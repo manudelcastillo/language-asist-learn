@@ -63,6 +63,8 @@
   --content-width-wide: 72rem;
   --radius-pill: 999px;
   --progress-height: 8px;
+  /* Ancho del panel "Tu progreso" de la práctica. */
+  --practice-panel-width: 22rem;
   /* Margen lateral de la página; baja a 1.5rem en ventanas estrechas (ver abajo). */
   --page-margin: 64px;
 }
@@ -1671,9 +1673,168 @@ textarea.code-editor--fallback {
   overflow-wrap: anywhere;
 }
 
-.exercise-list__goal,
-.exercise-list__note {
-  margin: var(--space-1) 0 0;
+/* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
+   derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
+
+/* La lección se queda en una columna de lectura; la práctica usa todo el ancho. */
+.learning-page__main:has(> .practice-view) {
+  max-width: none;
+}
+
+.practice-view__header > h1 {
+  margin: 0 0 var(--space-2);
+  font-size: 2rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.practice-view__subtitle {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.practice-view__back {
+  font-size: 0.875rem;
+}
+
+.practice-view__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+/* Se queda con todo el sitio que el panel no necesita. */
+.practice-view__exercises {
+  display: flex;
+  flex: 999 1 var(--practice-panel-width);
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.practice-view__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.practice-view__empty > p {
+  margin: 0;
+}
+
+.practice-view__others > h2 {
+  margin: 0 0 var(--space-5);
+  font-size: 1.25rem;
+}
+
+.practice-view__grid {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tarjeta de ejercicio: el enlace del título se extiende sobre toda la tarjeta. */
+.exercise-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+}
+
+.exercise-card:hover {
+  background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface));
+}
+
+.card > .exercise-card__title {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.card.exercise-card--recommended > .exercise-card__title {
+  font-size: 1.25rem;
+}
+
+.exercise-card__link {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.exercise-card__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+
+/* El foco se ve en el borde de la tarjeta, no solo en el título. */
+.exercise-card__link:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.exercise-card__link:focus-visible::after {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--color-focus);
+}
+
+.exercise-card__goal,
+.exercise-card__note {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.exercise-card__note {
+  font-size: 0.875rem;
+}
+
+.exercise-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Panel "Tu progreso" */
+.practice-progress {
+  flex: 1 1 var(--practice-panel-width);
+  min-width: 0;
+}
+
+.practice-progress > h2 {
+  margin: 0 0 var(--space-4);
+}
+
+.practice-progress__count {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.practice-progress > .error-message {
+  margin-top: var(--space-4);
+}
+
+.practice-progress__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.practice-progress__actions > :is(button, .button) {
+  width: 100%;
+}
+
+.practice-progress__actions > p {
+  margin: 0;
 }
 
 /* Píldora de dificultad o estado: relleno sólido y texto oscuro sobre él */

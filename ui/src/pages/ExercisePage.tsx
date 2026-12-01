@@ -98,10 +98,11 @@ function LoadedExercise({
     [api, exercise.id, setExercise],
   )
 
+  // Con sección, a su práctica; sin ella, a la lección del plan, donde se listan.
   const planPath =
     exercise.sectionId === null
       ? `/learnings/${exercise.learningId}`
-      : `/learnings/${exercise.learningId}?s=${exercise.sectionId}`
+      : `/learnings/${exercise.learningId}/practice?s=${exercise.sectionId}`
 
   const exitPath = planGone ? '/' : planPath
 

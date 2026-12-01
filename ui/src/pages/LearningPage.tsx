@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useParams, useSearchParams } from 'react-router'
+import { Link, Outlet, useLocation, useParams, useSearchParams } from 'react-router'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
@@ -24,8 +24,8 @@ type Load =
 /**
  * Página de un plan (`/learnings/:learningId?s=<sectionId>`): el índice de
  * secciones (tarjeta con la tecnología y el progreso) a la izquierda y, a la
- * derecha, la vista hija (la lección), con el uso de IA y las acciones del
- * plan en el pie. Guarda el estado del plan y el
+ * derecha, la vista hija (la lección, o la práctica en `practice`), con el
+ * uso de IA y las acciones del plan en el pie. Guarda el estado del plan y el
  * trabajo de IA en curso y lo comparte con la vista por `PlanContext`.
  */
 export default function LearningPage() {
@@ -123,12 +123,13 @@ function LoadedLearning({
   const selectedIsExplicit = sections.some((s) => s.id === requested)
   const next = selected ? sections[sections.indexOf(selected) + 1] : undefined
 
-  // Al cambiar de sección, la lectura empieza arriba.
+  // Al cambiar de sección o de vista (lección, práctica), la lectura empieza arriba.
   const paneRef = useRef<HTMLDivElement>(null)
   const selectedSectionId = selected?.id
+  const { pathname } = useLocation()
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0
-  }, [selectedSectionId])
+  }, [selectedSectionId, pathname])
   // Sustituye la entrada del historial (no una por cada clic en el índice) y
   // solo cambia `?s=`: se queda en la vista actual.
   const select = useCallback(

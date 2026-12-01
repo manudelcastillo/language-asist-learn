@@ -390,13 +390,21 @@
     }
   },
   "practice": {
-    "title": "Practice",
     "label": "Section exercises",
     "start": "Practice",
     "more": "More exercises",
     "preparing": "Preparing exercises…",
     "proposed": "Exercises proposed",
     "intro": "Practice what you have read with exercises.",
+    "pageTitle": "Practice · {{section}}",
+    "pageSubtitle": "Pick an exercise. Start with the recommended one.",
+    "recommended": "Recommended",
+    "others": "Other exercises",
+    "progress": {
+      "title": "Your progress",
+      "count": "{{done}} of {{total}}"
+    },
+    "backToLesson": "Back to the lesson",
     "difficulty": {
       "easy": "Easy",
       "medium": "Medium",

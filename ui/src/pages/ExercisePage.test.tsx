@@ -37,6 +37,7 @@ async function renderPage(client: FakeClient, exerciseId: string) {
     [
       { path: '/', element: <p>página de inicio</p> },
       { path: '/learnings/:learningId', element: <p>página del plan</p> },
+      { path: '/learnings/:learningId/practice', element: <p>práctica de la sección</p> },
       { path: '/exercises/:exerciseId', element: <ExercisePage /> },
     ],
     { initialEntries: [`/exercises/${exerciseId}`] },
@@ -68,14 +69,21 @@ async function flushAll() {
 }
 
 describe('ExercisePage: cabecera', () => {
-  test('título con su número, dificultad, estado y vuelta al plan en su sección', async () => {
+  test('título con su número, dificultad, estado y vuelta a la práctica de su sección', async () => {
     const { client, exercise } = setup()
     await renderPage(client, exercise.id)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ejercicio 1 · Sumar')
     expect(screen.getByText('Fácil')).toBeTruthy()
     expect(screen.getByText('Listo')).toBeTruthy()
     const back = screen.getByRole('link', { name: /Volver al plan/ })
-    expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}?s=${exercise.sectionId}`)
+    expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}/practice?s=${exercise.sectionId}`)
+  })
+
+  test('un ejercicio sin sección vuelve a la lección del plan, donde se lista', async () => {
+    const { client, exercise } = setup({ sectionId: null })
+    await renderPage(client, exercise.id)
+    const back = screen.getByRole('link', { name: /Volver al plan/ })
+    expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}`)
   })
 
   test('si el plan ya no existe, la vuelta lleva a Inicio', async () => {
@@ -336,7 +344,7 @@ describe('ExercisePage: preparado', () => {
     const { client, exercise } = await ready()
     fireEvent.change(editor('src/main.py'), { target: { value: 'antes de salir' } })
     await act(async () => user.click(screen.getByRole('link', { name: /Volver al plan/ })))
-    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect(await screen.findByText('práctica de la sección')).toBeTruthy()
     expect((await client.readExerciseFile(exercise.id, 'src/main.py')).text).toBe('antes de salir')
   })
 
@@ -354,7 +362,7 @@ describe('ExercisePage: preparado', () => {
     await act(async () => user.click(back()))
     const again = await screen.findByRole('alertdialog', { name: 'Cambios sin guardar' })
     await act(async () => user.click(within(again).getByRole('button', { name: 'Salir sin guardar' })))
-    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect(await screen.findByText('práctica de la sección')).toBeTruthy()
   })
 
   test('crear un archivo desde el árbol lo abre', async () => {
@@ -588,7 +596,7 @@ describe('ExercisePage: practicar', () => {
     expect(screen.getByRole('alert').textContent).toContain('sin gestor de archivos')
   })
 
-  test('"Borrar ejercicio" dice que la carpeta se conserva y vuelve al plan', async () => {
+  test('"Borrar ejercicio" dice que la carpeta se conserva y vuelve a la práctica', async () => {
     const { client, exercise } = await ready()
     const remove = vi.spyOn(client, 'deleteExercise')
     await act(async () => user.click(await menuItem('Borrar ejercicio')))
@@ -597,7 +605,7 @@ describe('ExercisePage: practicar', () => {
     fireEvent.change(editor('src/main.py'), { target: { value: 'sin guardar' } })
     await act(async () => user.click(within(group).getByRole('button', { name: 'Confirmar' })))
     expect(remove).toHaveBeenCalledWith(exercise.id)
-    expect(await screen.findByText('página del plan')).toBeTruthy()
+    expect(await screen.findByText('práctica de la sección')).toBeTruthy()
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })
