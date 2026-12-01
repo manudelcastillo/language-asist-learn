@@ -88,7 +88,6 @@
     "newLearning": "+ New learning",
     "repos": {
       "title": "Connected repos",
-      "empty": "You have not added any repo yet.",
       "granted": "Permission granted",
       "notGranted": "No permission"
     },

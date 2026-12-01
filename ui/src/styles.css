@@ -890,7 +890,8 @@ details[open] > summary {
 }
 
 .progress {
-  flex: 1 1 100%;
+  flex: none;
+  width: 100%;
   height: var(--progress-height);
   overflow: hidden;
   border-radius: var(--radius-pill);

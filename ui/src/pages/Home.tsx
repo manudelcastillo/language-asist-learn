@@ -17,10 +17,11 @@ function LearningCard({ learning }: { learning: Learning }) {
   const { id, technology, repoName, sectionsDone, sectionsTotal } = learning
   const percent = sectionsTotal === 0 ? 0 : Math.round((sectionsDone / sectionsTotal) * 100)
   const finished = sectionsTotal > 0 && sectionsDone === sectionsTotal
+  const titleId = `home-learning-${id}`
   const action = sectionsTotal === 0 ? 'open' : finished ? 'review' : 'continue'
   return (
     <li className="card home-card">
-      <h3>{technology}</h3>
+      <h3 id={titleId}>{technology}</h3>
       {repoName !== null ? (
         <p className="home-card__meta">{repoName}</p>
       ) : (
@@ -45,6 +46,7 @@ function LearningCard({ learning }: { learning: Learning }) {
       )}
       <Link
         to={`/learnings/${id}`}
+        aria-describedby={titleId}
         className={action === 'continue' ? 'button button--primary home-card__action' : 'button home-card__action'}
       >
         {t(`home.learnings.${action}`)}

@@ -14,6 +14,14 @@ function hashTarget(hash: string): HTMLElement | null {
   }
 }
 
+/** Modificadores de ancho de `app-main` según la ruta. */
+function mainModifiers(pathname: string): string[] {
+  if (pathname.startsWith('/exercises/')) return ['app-main--wide', 'app-main--full']
+  if (pathname.startsWith('/learnings/')) return ['app-main--wide']
+  if (pathname === '/') return ['app-main--page']
+  return []
+}
+
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */
 export default function Layout() {
   const { t } = useTranslation()
@@ -39,13 +47,7 @@ export default function Layout() {
   // un ejercicio (explorador, editor y enunciado) ocupa todo el ancho de la ventana.
   const exercise = pathname.startsWith('/exercises/')
   const wide = pathname.startsWith('/learnings/') || exercise
-  const mainClass = exercise
-    ? 'app-main app-main--wide app-main--full'
-    : wide
-      ? 'app-main app-main--wide'
-      : pathname === '/'
-        ? 'app-main app-main--page'
-        : 'app-main'
+  const mainClass = ['app-main', ...mainModifiers(pathname)].join(' ')
 
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />

@@ -40,6 +40,24 @@ async function setup() {
   return { root, scrollIntoView, link: (name: string) => utils.getByRole('link', { name }) }
 }
 
+describe('Layout: ancho del contenido', () => {
+  test('Inicio usa el ancho amplio de página', async () => {
+    const client = new FakeClient()
+    await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
+    const { container } = await renderWithApp(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<p>inicio</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    expect(container.querySelector('main')!.className).toBe('app-main app-main--page')
+  })
+})
+
 describe('Layout: desplazamiento al cambiar de ruta', () => {
   afterEach(() => vi.restoreAllMocks())
 

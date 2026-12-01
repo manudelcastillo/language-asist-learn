@@ -110,7 +110,9 @@ describe('Home', () => {
     const bar = within(card).getByRole('progressbar', { name: /Rust/ })
     expect(bar.getAttribute('aria-valuenow')).toBe('2')
     expect(bar.getAttribute('aria-valuemax')).toBe('9')
-    expect(within(card).getByRole('link', { name: 'Continuar' }).getAttribute('href')).toBe(`/learnings/${learning.id}`)
+    const cont = within(card).getByRole('link', { name: 'Continuar' })
+    expect(cont.getAttribute('href')).toBe(`/learnings/${learning.id}`)
+    expect(cont.getAttribute('aria-describedby')).toBe(within(card).getByRole('heading', { name: 'Rust' }).id)
     const docker = screen.getByRole('heading', { name: 'Docker' }).closest('li') as HTMLElement
     expect(docker.textContent).toContain('sin repo')
   })
@@ -168,7 +170,7 @@ describe('Home', () => {
 
   test('"Nuevo aprendizaje" lleva a /new', async () => {
     const user = userShim
-    await renderWithApp(
+    const { container } = await renderWithApp(
       <MemoryRouter>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -177,7 +179,8 @@ describe('Home', () => {
       </MemoryRouter>,
       new FakeClient({ apiKeys: { anthropic: 'sk-ant' } }),
     )
-    await user.click(screen.getAllByRole('link', { name: '+ Nuevo aprendizaje' })[0])
+    // El botón principal de la cabecera (no el de la tarjeta vacía).
+    await user.click(container.querySelector('a.button--large') as HTMLElement)
     expect(await screen.findByText('nuevo aprendizaje')).toBeTruthy()
   })
 
