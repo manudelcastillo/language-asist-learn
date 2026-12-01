@@ -49,8 +49,10 @@
   /* Medidas de maquetación. */
   --lesson-column-max-width: 44rem;
   --card-min-width: 16rem;
-  --review-grade-min-width: var(--review-grade-min-width);
-  --review-accent-bar-width: 4px;
+  /* Ancho mínimo de una etiqueta corta de control (botones de calificar, página actual). */
+  --label-min-width: 8rem;
+  /* Banda de color a la izquierda de avisos, errores y confirmaciones. */
+  --accent-band-width: 4px;
   --count-pill-size: 1.375rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -523,7 +525,7 @@ button:disabled {
   border-radius: var(--radius);
   background: var(--color-error-bg);
   /* Banda del color de estado a la izquierda, sin borde. */
-  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-error);
+  box-shadow: inset var(--accent-band-width) 0 0 var(--color-error);
   color: var(--color-error);
 }
 
@@ -550,7 +552,7 @@ button:disabled {
   /* Tinte del color de aviso sobre la superficie y banda a la izquierda: se distingue
      también dentro de una tarjeta. El texto sigue en --color-text (AA en ambos temas). */
   background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
-  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-warning);
+  box-shadow: inset var(--accent-band-width) 0 0 var(--color-warning);
   color: var(--color-text);
 }
 
@@ -1171,7 +1173,7 @@ details[open] > summary {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   background: var(--color-error-bg);
-  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--confirm-band);
+  box-shadow: inset var(--accent-band-width) 0 0 var(--confirm-band);
 }
 
 /* Informa, no alarma: banda en acento. */
@@ -1771,7 +1773,7 @@ details[open] > summary {
 }
 
 .pagination > span {
-  min-width: var(--review-grade-min-width);
+  min-width: var(--label-min-width);
   text-align: center;
   color: var(--color-text-muted);
   font-size: 0.875rem;
@@ -1932,7 +1934,7 @@ details[open] > summary {
   flex-direction: column;
   height: auto;
   min-height: var(--button-height-lg);
-  min-width: var(--review-grade-min-width);
+  min-width: var(--label-min-width);
   padding-block: var(--space-2);
   line-height: 1.2;
 }
@@ -1958,7 +1960,7 @@ details[open] > summary {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-accent);
+  box-shadow: inset var(--accent-band-width) 0 0 var(--color-accent);
   /* Es una superficie, como una tarjeta: sus botones van hundidos. */
   --button-bg: var(--color-sunken);
 }
