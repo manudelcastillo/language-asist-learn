@@ -24,7 +24,7 @@ use crate::exercises::{
 use crate::learnings::LearningRepo;
 use crate::ops::{OperationKind, OperationStage, OperationTarget, Operations};
 use crate::paths::AppPaths;
-use crate::review::actions::suggest_if_stuck_in;
+use crate::review::actions::suggest_if_stuck_best_effort;
 use crate::runner::{
     BuildEnv, ContainerRuntime, DockerStatus, ENV_IMAGE_PREFIX, RunOutput, RunRequest, RunnerError,
 };
@@ -339,7 +339,7 @@ impl Session<'_> {
             not_cancelled(self.cancel)?;
             ExerciseRepo::add_attempt_in(conn, self.exercise_id, attempt)?;
             if failed_check {
-                suggest_if_stuck_in(conn, self.exercise_id)?;
+                suggest_if_stuck_best_effort(conn, self.exercise_id);
             }
             Ok(())
         })

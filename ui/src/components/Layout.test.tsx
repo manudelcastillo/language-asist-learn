@@ -195,7 +195,7 @@ describe('Layout: enlace al repaso', () => {
     client.seedConcept({ name: 'Alfa' })
     await act(async () => user.click(getByRole('link', { name: 'ir a otra página' })))
     expect(summary).toHaveBeenCalledTimes(2)
-    expect(getByRole('link', { name: 'Repaso, 1 pendientes' })).toBeTruthy()
+    expect(getByRole('link', { name: 'Repaso, 1 pendiente' })).toBeTruthy()
 
     client.seedConcept({ name: 'Beta' })
     await act(async () => notifyReviewChanged())

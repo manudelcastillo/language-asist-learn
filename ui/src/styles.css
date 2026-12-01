@@ -49,6 +49,9 @@
   /* Medidas de maquetación. */
   --lesson-column-max-width: 44rem;
   --card-min-width: 16rem;
+  --review-grade-min-width: var(--review-grade-min-width);
+  --review-accent-bar-width: 4px;
+  --count-pill-size: 1.375rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -280,10 +283,10 @@ code {
 
 .app-header__count {
   padding-inline: var(--space-2);
-  min-width: 1.375rem;
+  min-width: var(--count-pill-size);
   justify-content: center;
   font-size: 0.8125rem;
-  line-height: 1.375rem;
+  line-height: var(--count-pill-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -520,7 +523,7 @@ button:disabled {
   border-radius: var(--radius);
   background: var(--color-error-bg);
   /* Banda del color de estado a la izquierda, sin borde. */
-  box-shadow: inset 4px 0 0 var(--color-error);
+  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-error);
   color: var(--color-error);
 }
 
@@ -547,7 +550,7 @@ button:disabled {
   /* Tinte del color de aviso sobre la superficie y banda a la izquierda: se distingue
      también dentro de una tarjeta. El texto sigue en --color-text (AA en ambos temas). */
   background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
-  box-shadow: inset 4px 0 0 var(--color-warning);
+  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-warning);
   color: var(--color-text);
 }
 
@@ -1168,7 +1171,7 @@ details[open] > summary {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   background: var(--color-error-bg);
-  box-shadow: inset 4px 0 0 var(--confirm-band);
+  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--confirm-band);
 }
 
 /* Informa, no alarma: banda en acento. */
@@ -1768,7 +1771,7 @@ details[open] > summary {
 }
 
 .pagination > span {
-  min-width: 8rem;
+  min-width: var(--review-grade-min-width);
   text-align: center;
   color: var(--color-text-muted);
   font-size: 0.875rem;
@@ -1929,7 +1932,7 @@ details[open] > summary {
   flex-direction: column;
   height: auto;
   min-height: var(--button-height-lg);
-  min-width: 8rem;
+  min-width: var(--review-grade-min-width);
   padding-block: var(--space-2);
   line-height: 1.2;
 }
@@ -1941,6 +1944,11 @@ details[open] > summary {
   opacity: 0.85;
 }
 
+/* Sobre el acento no se pierde contraste. */
+.button--primary .review-grade__when {
+  opacity: 1;
+}
+
 /* Aviso del modo repaso en la cabecera del ejercicio. */
 .review-banner {
   display: flex;
@@ -1950,7 +1958,7 @@ details[open] > summary {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: inset 4px 0 0 var(--color-accent);
+  box-shadow: inset var(--review-accent-bar-width) 0 0 var(--color-accent);
   /* Es una superficie, como una tarjeta: sus botones van hundidos. */
   --button-bg: var(--color-sunken);
 }
@@ -1966,7 +1974,7 @@ details[open] > summary {
 }
 
 .review-banner__hint {
-  flex: 1 1 16rem;
+  flex: 1 1 var(--card-min-width);
   color: var(--color-text-muted);
   font-size: 0.875rem;
 }

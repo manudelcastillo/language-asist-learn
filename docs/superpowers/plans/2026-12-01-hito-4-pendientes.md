@@ -58,8 +58,7 @@ De las revisiones de las tareas, sin arreglar:
   con `failWith('resetExercise')` sin documentar; sin test del orden de `listConcepts` y
   `dueConcepts`.
 - Repaso: una operación de tarjetas que nunca llega a verse deja "Generar tarjetas"
-  deshabilitado; un práctico con `?repaso=` sin `reviewStartedAt` acepta cualquier
-  "Comprobar" superado.
+  deshabilitado.
 - "Me cuesta" en la lección: cerrar el panel con la petición en curso pierde un posible
   error; faltan tests de foco y clic fuera, y del ejercicio `passed`.
 - Mis conceptos: al cargar relee `listConcepts` una vez por cada teórico sin tarjetas; un

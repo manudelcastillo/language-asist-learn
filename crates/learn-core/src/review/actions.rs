@@ -386,6 +386,27 @@ pub(crate) fn suggest_if_stuck_in(conn: &Connection, exercise_id: Uuid) -> Resul
     Ok(())
 }
 
+/// Como `suggest_if_stuck_in`, pero un fallo de la detección nunca estropea
+/// lo que se está guardando: va dentro de un savepoint (sigue en la misma
+/// transacción cuando funciona), si falla se deshace solo la detección, se
+/// avisa por la salida de error y la transacción continúa.
+pub(crate) fn suggest_if_stuck_best_effort(conn: &Connection, exercise_id: Uuid) {
+    if conn.execute_batch("SAVEPOINT suggest_stuck").is_err() {
+        return;
+    }
+    match suggest_if_stuck_in(conn, exercise_id) {
+        Ok(()) => {
+            let _ = conn.execute_batch("RELEASE suggest_stuck");
+        }
+        Err(err) => {
+            eprintln!(
+                "language-asist-learn: no se pudo sugerir el repaso del ejercicio {exercise_id}: {err}"
+            );
+            let _ = conn.execute_batch("ROLLBACK TO suggest_stuck; RELEASE suggest_stuck");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,6 +462,34 @@ mod tests {
                 ConceptRepo::find_for_exercise_in(c, id)
             })
             .unwrap()
+    }
+
+    /// Si la detección falla (aquí, sin la tabla de conceptos), lo demás de la
+    /// transacción se guarda igualmente.
+    #[test]
+    fn a_failing_detection_does_not_break_the_transaction() {
+        let store = Store::open_in_memory().unwrap();
+        let id = exercise(&store);
+        store
+            .with_conn(|c| {
+                c.execute_batch("PRAGMA foreign_keys = OFF; DROP TABLE concepts;")?;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .with_tx(|c| {
+                suggest_if_stuck_best_effort(c, id);
+                ExerciseRepo::add_message_in(c, id, MessageRole::User, "pista")
+            })
+            .unwrap();
+        let messages = store
+            .with_conn(|c| {
+                c.query_row("SELECT COUNT(*) FROM exercise_messages", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+            })
+            .unwrap();
+        assert_eq!(messages, 1);
     }
 
     #[test]

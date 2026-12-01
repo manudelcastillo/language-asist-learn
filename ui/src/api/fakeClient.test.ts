@@ -781,6 +781,28 @@ describe('FakeClient: ejercicios', () => {
     expect((await rejection(client.getExercise(other.id))).kind).toBe('notFound')
   })
 
+  test('deleteExercise: el concepto activo pasa a teórico y los sugeridos y descartados se borran', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise()
+    const active = client.seedConcept({ exerciseId: exercise.id, reviewStartedAt: '2026-12-01T10:00:00Z' })
+    const suggested = client.seedConcept({ exerciseId: exercise.id, status: 'suggested' })
+    const dismissed = client.seedConcept({ exerciseId: exercise.id, status: 'dismissed' })
+    const other = client.seedConcept({ exerciseId: null })
+
+    await client.deleteExercise(exercise.id)
+    const ids = (await client.listConcepts()).map((c) => c.id)
+    expect(ids).toContain(active.id)
+    expect(ids).toContain(other.id)
+    expect(ids).not.toContain(suggested.id)
+    expect(ids).not.toContain(dismissed.id)
+    expect((await client.listConcepts()).find((c) => c.id === active.id)).toMatchObject({
+      kind: 'theory',
+      exerciseId: null,
+      exerciseTitle: null,
+      reviewStartedAt: null,
+    })
+  })
+
   test('entornos: uso, borrado (deja envReady a false) y sin Docker', async () => {
     const client = new FakeClient()
     const a = client.seedExercise()

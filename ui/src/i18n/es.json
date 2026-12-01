@@ -7,7 +7,8 @@
   "nav": {
     "settings": "Ajustes",
     "review": "Repaso",
-    "reviewDue": "Repaso, {{n}} pendientes"
+    "reviewDue_one": "Repaso, {{count}} pendiente",
+    "reviewDue_other": "Repaso, {{count}} pendientes"
   },
   "onboarding": {
     "title": "Cuéntanos sobre ti",

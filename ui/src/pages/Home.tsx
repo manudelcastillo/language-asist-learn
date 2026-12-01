@@ -108,7 +108,7 @@ export default function Home() {
       <p className="home-subtitle">{t('home.subtitle')}</p>
       <p>
         <Link to="/new" className="button button--primary button--large">
-          <span aria-hidden="true">+ </span>
+          <span aria-hidden="true">{'+ '}</span>
           {t('home.newLearning')}
         </Link>
       </p>
@@ -130,7 +130,7 @@ export default function Home() {
             <li className="card home-card">
               <p>{t('home.learnings.empty')}</p>
               <Link to="/new" className="button button--primary home-card__action">
-                <span aria-hidden="true">+ </span>
+                <span aria-hidden="true">{'+ '}</span>
                 {t('home.newLearning')}
               </Link>
             </li>

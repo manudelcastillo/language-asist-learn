@@ -85,7 +85,7 @@ export default function Layout() {
             <NavLink
               to="/repaso"
               className="app-header__review"
-              aria-label={due > 0 ? t('nav.reviewDue', { n: due }) : undefined}
+              aria-label={due > 0 ? t('nav.reviewDue', { count: due }) : undefined}
             >
               {t('nav.review')}
               {due > 0 && (

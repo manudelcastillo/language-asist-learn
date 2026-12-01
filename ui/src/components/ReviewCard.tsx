@@ -173,7 +173,7 @@ function reasonOf(t: ReturnType<typeof useTranslation>['t'], error: unknown): st
  * restablece y abre su página en modo repaso. Si no se puede (sin preparar,
  * sin Docker o porque falla), lo dice y ofrece calificarse igualmente.
  */
-function PracticeReview({ concept, onGraded }: Props) {
+function PracticeReview({ concept, onGraded, onSkip }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const navigate = useNavigate()
@@ -269,6 +269,9 @@ function PracticeReview({ concept, onGraded }: Props) {
             disabled={redoing || (needsDocker && !docker.ready)}
             onConfirm={redo}
           />
+          <button type="button" onClick={onSkip}>
+            {t('review.session.skip')}
+          </button>
         </div>
       )}
     </>

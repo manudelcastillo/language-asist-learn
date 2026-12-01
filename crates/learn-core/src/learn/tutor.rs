@@ -32,7 +32,7 @@ use crate::learnings::LearningRepo;
 use crate::ops::{OperationKind, OperationTarget, Operations};
 use crate::paths::AppPaths;
 use crate::prompts::{self, TutorTask};
-use crate::review::actions::suggest_if_stuck_in;
+use crate::review::actions::suggest_if_stuck_best_effort;
 use crate::secrets::SecretStore;
 use crate::settings::SettingsRepo;
 use crate::store::Store;
@@ -231,7 +231,8 @@ pub(crate) async fn run_tutor(
             not_cancelled(cancel)?;
             ExerciseRepo::add_message_in(conn, job.exercise_id, MessageRole::User, message)?;
             // Pedir una pista puede sugerir el ejercicio para repasar.
-            suggest_if_stuck_in(conn, job.exercise_id)
+            suggest_if_stuck_best_effort(conn, job.exercise_id);
+            Ok(())
         })?;
     }
 

@@ -7,7 +7,8 @@
   "nav": {
     "settings": "Settings",
     "review": "Review",
-    "reviewDue": "Review, {{n}} due"
+    "reviewDue_one": "Review, {{count}} due",
+    "reviewDue_other": "Review, {{count}} due"
   },
   "onboarding": {
     "title": "Tell us about yourself",

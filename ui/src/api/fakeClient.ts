@@ -1211,6 +1211,21 @@ export class FakeClient implements ApiClient {
     this.check('deleteExercise')
     this.findExercise(exerciseId)
     this.cancelWhere((op) => op.exerciseId === exerciseId)
+    // Como el núcleo: el concepto activo pasa a teórico sin ejercicio; el resto se borra.
+    this.concepts = this.concepts
+      .filter((c) => c.exerciseId !== exerciseId || c.status === 'active')
+      .map((c) =>
+        c.exerciseId === exerciseId
+          ? {
+              ...c,
+              kind: 'theory' as const,
+              exerciseId: null,
+              exerciseTitle: null,
+              reviewStartedAt: null,
+              updatedAt: now(),
+            }
+          : c,
+      )
     this.exercises = this.exercises.filter((e) => e.exercise.id !== exerciseId)
   }
 

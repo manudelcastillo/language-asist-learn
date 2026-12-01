@@ -284,6 +284,22 @@ describe('ReviewPage', () => {
     expect(router.state.location.pathname).toBe(`/exercises/${exercise.id}`)
   })
 
+  test('práctico: "Saltar" pasa al siguiente sin calificar ni rehacer', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ title: 'Sumar' })
+    client.seedConcept({ exerciseId: exercise.id, name: 'Sumar' })
+    client.seedConcept({ name: 'Tercero', cards: [{ question: 'P2', answer: 'R2' }] })
+    const grade = vi.spyOn(client, 'gradeConcept')
+    const begin = vi.spyOn(client, 'beginPracticeReview')
+    await renderReview(client)
+    await waitFor(() => expect(button('Rehacer ejercicio').disabled).toBe(false))
+    await click(button('Saltar'))
+    expect(await screen.findByText('2 de 2')).toBeTruthy()
+    expect(screen.getByText('P2')).toBeTruthy()
+    expect(grade).not.toHaveBeenCalled()
+    expect(begin).not.toHaveBeenCalled()
+  })
+
   test('práctico con el ejercicio sin preparar: el motivo y los tres botones', async () => {
     const client = new FakeClient()
     const exercise = client.seedExercise({ status: 'outlined' })
