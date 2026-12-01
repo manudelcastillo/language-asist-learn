@@ -81,7 +81,22 @@ describe('temas de Monaco', () => {
     defineThemes(api)
     for (const [, theme] of defineTheme.mock.calls) {
       const values = [...Object.values(theme.colors), ...theme.rules.map((r: { foreground: string }) => `#${r.foreground}`)]
-      for (const value of values) expect(value).toMatch(/^#[0-9a-f]{3}([0-9a-f]{3}([0-9a-f]{2})?)?$/i)
+      for (const value of values) expect(value).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i)
+    }
+  })
+
+  test('un color corto (#fff, como lo deja el minificador) se pasa a Monaco con seis dígitos', () => {
+    const root = document.documentElement
+    for (const name of ['--color-text', '--color-code-bg', '--color-syntax-keyword', '--color-accent']) {
+      root.style.setProperty(name, '#fa0')
+    }
+    const { api, defineTheme } = fakeApi()
+    defineThemes(api)
+    for (const [, theme] of defineTheme.mock.calls) {
+      expect(theme.colors['editor.background']).toBe('#ffaa00')
+      expect(theme.colors['editor.foreground']).toBe('#ffaa00')
+      const values = [...Object.values(theme.colors), ...theme.rules.map((r: { foreground: string }) => `#${r.foreground}`)]
+      for (const value of values) expect(value).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i)
     }
   })
 })

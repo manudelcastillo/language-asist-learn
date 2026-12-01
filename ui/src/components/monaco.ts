@@ -152,7 +152,10 @@ export function themeFor(dark: boolean): ThemeName {
 /** Un color de las variables de `:root` (se lee ya resuelto, en el momento). */
 function cssColor(style: CSSStyleDeclaration, name: string, fallback: string): string {
   const value = style.getPropertyValue(name).trim()
-  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : fallback
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value
+  // El minificador de CSS acorta `#ffffff` a `#fff`, y Monaco solo admite seis dígitos.
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value)
+  return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : fallback
 }
 
 /** Monaco quiere los colores de las reglas sin la almohadilla. */
