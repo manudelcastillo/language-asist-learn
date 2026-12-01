@@ -2983,6 +2983,9 @@ textarea.code-editor--fallback {
   flex-direction: column;
   gap: var(--space-3);
   min-height: 12rem;
+  /* La barra de desplazamiento va en el margen del panel: las burbujas quedan alineadas con el formulario. */
+  margin-inline-end: calc(-1 * var(--space-4));
+  padding-inline-end: var(--space-4);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -3073,7 +3076,8 @@ textarea.code-editor--fallback {
 .panel-tabs {
   display: flex;
   flex: none;
-  padding: var(--space-2) var(--space-3) 0;
+  /* Sin margen lateral: el relleno propio de cada pestaña alinea su texto con el del cuerpo. */
+  padding: var(--space-2) 0 0;
 }
 
 .panel-tabs__tab {
