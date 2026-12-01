@@ -161,9 +161,9 @@ function PreparationProgress({ operation }: { operation: Operation }) {
   return (
     <div className="exercise-prep__progress">
       <p role="status" className="exercise-prep__stage">
-        <span className="spinner" aria-hidden="true" />
         {stage}
       </p>
+      <div className="operation-progress__bar" aria-hidden="true" />
       <div className="actions">
         <button type="button" disabled={cancelling} onClick={cancel}>
           {t('operation.cancel')}

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest'
-import { languageForPath } from './monaco'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { defineThemes, languageForPath, themeFor, type Monaco } from './monaco'
 
 describe('languageForPath', () => {
   test.each([
@@ -37,5 +37,40 @@ describe('languageForPath', () => {
     ['.gitignore', 'plaintext'],
   ])('%s → %s', (path, language) => {
     expect(languageForPath(path)).toBe(language)
+  })
+})
+
+describe('temas de Monaco', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('style')
+  })
+
+  function fakeApi() {
+    const defineTheme = vi.fn()
+    return { api: { editor: { defineTheme } } as unknown as Monaco, defineTheme }
+  }
+
+  test('themeFor elige el tema según el esquema del sistema', () => {
+    expect(themeFor(true)).toBe('lal-dark')
+    expect(themeFor(false)).toBe('lal-light')
+  })
+
+  test('defineThemes registra ambos temas', () => {
+    const { api, defineTheme } = fakeApi()
+    defineThemes(api)
+    expect(defineTheme.mock.calls.map(([name]) => name)).toEqual(['lal-dark', 'lal-light'])
+  })
+
+  test('el fondo del editor es el fondo de código de la app y la sintaxis sus colores', () => {
+    const root = document.documentElement
+    root.style.setProperty('--color-code-bg', '#03003a')
+    root.style.setProperty('--color-text', '#ffffff')
+    root.style.setProperty('--color-syntax-keyword', '#ff7b72')
+    const { api, defineTheme } = fakeApi()
+    defineThemes(api)
+    const dark = defineTheme.mock.calls.find(([name]) => name === 'lal-dark')?.[1]
+    expect(dark.colors['editor.background']).toBe('#03003a')
+    expect(dark.colors['editor.foreground']).toBe('#ffffff')
+    expect(dark.rules).toContainEqual(expect.objectContaining({ token: 'keyword', foreground: 'ff7b72' }))
   })
 })

@@ -139,6 +139,63 @@ function registerJson(monaco: Monaco): void {
   monaco.languages.setLanguageConfiguration('json', JSON_CONFIGURATION)
 }
 
+export type ThemeName = 'lal-dark' | 'lal-light'
+
+/** El tema de Monaco que corresponde al esquema de color del sistema. */
+export function themeFor(dark: boolean): ThemeName {
+  return dark ? 'lal-dark' : 'lal-light'
+}
+
+/** Un color de las variables de `:root` (se lee ya resuelto, en el momento). */
+function cssColor(style: CSSStyleDeclaration, name: string): string {
+  return style.getPropertyValue(name).trim()
+}
+
+/** Monaco quiere los colores de las reglas sin la almohadilla. */
+function bare(color: string): string {
+  return color.replace(/^#/, '')
+}
+
+/** `#rrggbb` con una transparencia (`aa` en hexadecimal); otro formato, tal cual. */
+function withAlpha(color: string, alpha: string): string {
+  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}${alpha}` : color
+}
+
+/**
+ * Define los dos temas de Monaco con los colores de la app: fondo de código,
+ * texto y sintaxis salen de las variables de `:root`, así que hay que volver a
+ * llamarla cuando cambia el esquema de color del sistema.
+ */
+export function defineThemes(monaco: Monaco, root: HTMLElement = document.documentElement): void {
+  const style = getComputedStyle(root)
+  const color = (name: string) => cssColor(style, name)
+  const rules: MonacoApi.editor.ITokenThemeRule[] = [
+    { token: 'keyword', foreground: bare(color('--color-syntax-keyword')) },
+    { token: 'string', foreground: bare(color('--color-syntax-string')) },
+    { token: 'number', foreground: bare(color('--color-syntax-number')) },
+    { token: 'type', foreground: bare(color('--color-syntax-type')) },
+    { token: 'predefined', foreground: bare(color('--color-syntax-title')) },
+    { token: 'function', foreground: bare(color('--color-syntax-title')) },
+    { token: 'comment', foreground: bare(color('--color-syntax-comment')), fontStyle: 'italic' },
+    { token: 'tag', foreground: bare(color('--color-syntax-tag')) },
+  ]
+  const text = color('--color-text')
+  const muted = color('--color-syntax-comment')
+  const colors = {
+    'editor.background': color('--color-code-bg'),
+    'editor.foreground': text,
+    'editorLineNumber.foreground': muted,
+    'editorLineNumber.activeForeground': text,
+    'editorCursor.foreground': color('--color-accent'),
+    'editor.selectionBackground': withAlpha(color('--color-accent'), '55'),
+    'editor.lineHighlightBackground': withAlpha(text, '12'),
+    'editorWidget.background': color('--color-surface'),
+    'editorWidget.border': color('--color-border'),
+  }
+  monaco.editor.defineTheme(themeFor(true), { base: 'vs-dark', inherit: true, rules, colors })
+  monaco.editor.defineTheme(themeFor(false), { base: 'vs', inherit: true, rules, colors })
+}
+
 async function importMonaco(): Promise<Monaco> {
   const [monaco, { default: EditorWorker }] = await Promise.all([
     import('monaco-editor/editor/editor.api'),
@@ -149,6 +206,7 @@ async function importMonaco(): Promise<Monaco> {
   self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
   await registerLanguages()
   registerJson(monaco)
+  defineThemes(monaco)
   return monaco
 }
 

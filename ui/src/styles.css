@@ -1715,6 +1715,9 @@ details[open] > summary {
 /* Mientras Monaco carga, o si no puede cargar */
 textarea.code-editor--fallback {
   display: block;
+  border: 0;
+  background: var(--color-code-bg);
+  color: var(--color-text);
   min-height: 0;
   margin: 0;
   padding: var(--space-3);
@@ -2036,10 +2039,15 @@ textarea.code-editor--fallback {
   max-width: 46rem;
 }
 
-.exercise-prep__stage {
+.exercise-prep__progress {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-2);
+}
+
+.exercise-prep__stage {
+  margin: 0;
+  font-weight: 500;
 }
 
 /* Explorador, editor y panel del enunciado */
@@ -2049,17 +2057,19 @@ textarea.code-editor--fallback {
   gap: var(--space-4);
 }
 
+/* Tres tarjetas separadas por hueco, sin líneas entre ellas. Dentro de la tarjeta
+   los botones van hundidos (como en `.card`). */
 .file-tree,
 .exercise-editor,
 .exercise-panel {
+  --button-bg: var(--color-sunken);
   min-width: 0;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 
 .file-tree {
-  padding: var(--space-2);
+  padding: var(--space-3);
 }
 
 .file-tree__header {
@@ -2104,11 +2114,11 @@ textarea.code-editor--fallback {
 }
 
 .file-tree__entry:hover:not(:disabled) {
-  background: var(--color-code-bg);
+  background: var(--color-hover);
 }
 
 .file-tree__entry[aria-current='true'] {
-  background: var(--color-code-bg);
+  background: var(--color-sunken);
   color: var(--color-link);
   font-weight: 600;
 }
@@ -2127,9 +2137,9 @@ textarea.code-editor--fallback {
 /* La carpeta del ejercicio ya no está: aviso arriba del explorador */
 .missing-folder {
   margin: var(--space-2) 0;
-  padding: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-sunken);
 }
 
 .missing-folder__title {
@@ -2176,19 +2186,19 @@ textarea.code-editor--fallback {
   display: flex;
   flex: none;
   overflow-x: auto;
-  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-2) var(--space-3) 0;
 }
 
 .editor-tabs__item {
   display: flex;
   flex: none;
   align-items: center;
-  border-right: 1px solid var(--color-border);
 }
 
+/* La activa en acento: texto y subrayado */
 .editor-tabs__item--active {
-  background: var(--color-bg);
   box-shadow: inset 0 -2px 0 var(--color-accent);
+  color: var(--color-link);
 }
 
 .editor-tabs__tab,
@@ -2197,6 +2207,13 @@ textarea.code-editor--fallback {
   border: 0;
   border-radius: 0;
   background: transparent;
+  color: inherit;
+}
+
+/* La regla general de `button:hover` tiñe: aquí el realce es el suave */
+.editor-tabs__tab:hover:not(:disabled),
+.editor-tabs__close:hover:not(:disabled) {
+  background: var(--color-hover);
 }
 
 .editor-tabs__tab {
@@ -2204,6 +2221,7 @@ textarea.code-editor--fallback {
   padding: 0 var(--space-1) 0 var(--space-3);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .editor-tabs__dirty {
@@ -2217,7 +2235,7 @@ textarea.code-editor--fallback {
   color: var(--color-text-muted);
 }
 
-.editor-tabs__close:hover {
+.editor-tabs__close:hover:not(:disabled) {
   color: var(--color-text);
 }
 
@@ -2226,6 +2244,7 @@ textarea.code-editor--fallback {
   flex-direction: column;
   height: 60vh;
   min-height: 0;
+  background: var(--color-code-bg);
 }
 
 .file-editor {
@@ -2248,13 +2267,15 @@ textarea.code-editor--fallback {
 .file-editor__note {
   margin: 0;
   padding: var(--space-4);
+  background: var(--color-code-bg);
 }
 
 /* Aviso sobre el editor que pide decidir (cambiado o borrado en disco) */
 .editor-banner {
   flex: none;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-warning);
+  border-bottom: 2px solid var(--color-warning);
+  background: var(--color-sunken);
   color: var(--color-text);
 }
 
@@ -2271,7 +2292,11 @@ textarea.code-editor--fallback {
   display: flex;
   flex: none;
   flex-direction: column;
+  /* Sobre el fondo de código y en mono, como el editor; los botones, en superficie */
+  --button-bg: var(--color-surface);
+  background: var(--color-code-bg);
   border-top: 1px solid var(--color-border);
+  font-family: var(--font-mono);
 }
 
 .output-panel__bar {
@@ -2290,9 +2315,14 @@ textarea.code-editor--fallback {
 
 .output-panel__toggle {
   margin-right: auto;
-  border-color: transparent;
   background: transparent;
   font-weight: 600;
+}
+
+.output-panel__toggle:hover:not(:disabled),
+.output-panel__history > button:hover:not(:disabled),
+.output-panel__attempts button:hover:not(:disabled) {
+  background: var(--color-hover);
 }
 
 .output-panel__actions {
@@ -2359,11 +2389,10 @@ textarea.code-editor--fallback {
 .attempt__output {
   max-height: 16rem;
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: 0;
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: var(--radius);
-  background: var(--color-code-bg);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   white-space: pre;
@@ -2372,7 +2401,6 @@ textarea.code-editor--fallback {
 
 .output-panel__history > button {
   height: 2rem;
-  border-color: transparent;
   background: transparent;
   font-size: 0.875rem;
 }
@@ -2392,7 +2420,7 @@ textarea.code-editor--fallback {
 }
 
 .output-panel__attempts button[aria-pressed='true'] {
-  background: var(--color-code-bg);
+  background: var(--color-hover);
   color: var(--color-link);
 }
 
@@ -2407,8 +2435,7 @@ textarea.code-editor--fallback {
 
 /* Aviso de lo que se envía a la IA: informa, no alarma */
 .ai-notice {
-  border-color: var(--color-border);
-  background: var(--color-code-bg);
+  background: var(--color-sunken);
 }
 
 /* Pistas: la conversación se desplaza; el cuadro de texto queda debajo */
@@ -2453,9 +2480,10 @@ textarea.code-editor--fallback {
   white-space: pre-wrap;
 }
 
+/* Burbuja hundida dentro de la tarjeta del panel */
 .chat-message--assistant {
   align-self: flex-start;
-  border: 1px solid var(--color-border);
+  background: var(--color-sunken);
 }
 
 .tutor-chat__thinking,
@@ -2520,7 +2548,7 @@ textarea.code-editor--fallback {
 .panel-tabs {
   display: flex;
   flex: none;
-  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-2) var(--space-3) 0;
 }
 
 .panel-tabs__tab {
@@ -2529,6 +2557,10 @@ textarea.code-editor--fallback {
   border-radius: 0;
   background: transparent;
   font-size: 0.875rem;
+}
+
+.panel-tabs__tab:hover:not(:disabled) {
+  background: var(--color-hover);
 }
 
 .panel-tabs__tab[aria-selected='true'] {
@@ -2565,7 +2597,7 @@ textarea.code-editor--fallback {
     grid-template-columns: 15rem minmax(0, 1fr) 24rem;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
   .file-tree,

@@ -202,6 +202,7 @@ function fakeMonaco() {
     editor: {
       create: (_el: HTMLElement, options: Record<string, unknown>) => new FakeEditor(options),
       createModel: (text: string, language: string) => new FakeModel(text, language),
+      defineTheme: vi.fn(),
       setTheme: vi.fn(),
     },
   }

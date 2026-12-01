@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { languageForPath, loadMonaco, type Monaco, type MonacoEditor, type MonacoModel } from './monaco'
+import { defineThemes, languageForPath, loadMonaco, themeFor, type Monaco, type MonacoEditor, type MonacoModel } from './monaco'
 
 interface Props {
   /**
@@ -185,7 +185,11 @@ function MonacoCodeEditor({ monaco, path, value, onChange, onSave, readOnly = fa
   // Tema claro u oscuro según el sistema, también si cambia con la app abierta.
   useEffect(() => {
     const query = window.matchMedia(DARK)
-    const apply = () => monaco.editor.setTheme(query.matches ? 'vs-dark' : 'vs')
+    const apply = () => {
+      // Los colores del tema salen de las variables de `:root`, que cambian con el esquema.
+      defineThemes(monaco)
+      monaco.editor.setTheme(themeFor(query.matches))
+    }
     apply()
     query.addEventListener('change', apply)
     return () => query.removeEventListener('change', apply)
