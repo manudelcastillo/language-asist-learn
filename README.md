@@ -49,6 +49,35 @@ La app es de una sola instancia: abrirla otra vez enfoca la ventana que ya está
 cerrarla se cancelan las operaciones en curso y se eliminan sus contenedores (espera como
 mucho unos 5 s si Docker no responde).
 
+## Repasar (hito 4)
+
+El hito 4 cierra el ciclo aprender → practicar → repasar: apuntas lo que no termina de
+entrar y la app te lo vuelve a poner delante a su debido tiempo.
+
+1. **"Me cuesta" en una lección:** marca uno o varios conceptos clave de la sección y,
+   si quieres, escribe qué no te queda claro. Cada concepto marcado (o tu texto, si solo
+   escribes) se apunta como concepto teórico, y la IA le escribe de 1 a 3 tarjetas de
+   pregunta y respuesta, una sola vez y en segundo plano.
+2. **"Me cuesta" en un ejercicio** (menú "Más", con el ejercicio preparado): lo apunta
+   como concepto práctico.
+3. **Sugerencias:** sin IA, la app sugiere los ejercicios en los que te has atascado (2
+   "Comprobar" con tests fallidos, o una pista pedida). No entran solas en el repaso: las
+   aceptas o las descartas en "Mis conceptos".
+4. **Repaso de hoy** (`Repaso` en la cabecera, con la cifra de pendientes, y la tarjeta de
+   Inicio): un concepto cada vez. Los teóricos muestran la pregunta y, al descubrir la
+   respuesta, te calificas con **Otra vez**, **Bien** o **Fácil**. Los prácticos se rehacen
+   desde los archivos de partida: "Rehacer ejercicio" hace exactamente lo que
+   "Restablecer archivos" (guarda tu código en `_copia-<fecha>/`) y abre el ejercicio con
+   un aviso de repaso; con tests, Bien y Fácil se habilitan tras un "Comprobar" superado.
+5. **Mis conceptos** (`/repaso/conceptos`): sugerencias, conceptos activos por plan con
+   cuándo vuelven y su caja, y los descartados para recuperarlos. Puedes editar el nombre,
+   la nota y las tarjetas, reiniciar o borrar.
+
+La programación usa cajas fijas: un concepto nuevo empieza en la caja 0 y toca hoy;
+**Bien** lo sube una caja y **Fácil** dos (como mucho la 5); tras subir a la caja 1 a 5
+vuelve a los 1, 3, 7, 16 o 35 días. **Otra vez** lo devuelve a la caja 0 para mañana. "Hoy"
+es la fecha local del equipo.
+
 ## Docker
 
 Los ejercicios necesitan Docker (Engine) instalado, en marcha y accesible para tu usuario
@@ -110,6 +139,14 @@ Ejercicios:
 - Para las pistas y la revisión se envían el código del ejercicio y la última salida. Los
   tests ocultos nunca se envían para las pistas.
 
+Repaso:
+
+- Las tarjetas de un concepto teórico se piden solo al apuntarlo con "Me cuesta", al
+  aceptarlo o al pulsar "Generar tarjetas": nunca al abrir una página ni dos a la vez para
+  el mismo concepto. Se envían el nombre y la nota del concepto, el plan y, si existe, la
+  sección (título, objetivo y contenido), con un máximo de unos 2 000 tokens de salida.
+- Las sugerencias y la programación de los repasos no usan IA.
+
 ## Requisitos
 
 - Rust (stable) y Node ≥ 22 con pnpm.
@@ -166,7 +203,8 @@ scripts/instalar-lanzador.sh --quitar
 ## Dónde se guardan los datos
 
 - Base de datos SQLite: `~/.local/share/language-asist-learn/app.db` (repos, permisos,
-  tecnologías, planes, secciones, archivos leídos y uso de IA). Los tests y las pruebas de
+  tecnologías, planes, secciones, archivos leídos, uso de IA y los conceptos de repaso con
+  sus tarjetas e historial). Los tests y las pruebas de
   arranque usan un `XDG_DATA_HOME` temporal.
 - Tus ejercicios: `~/language-asist-learn/<plan>/<NN-sección>/<NN-ejercicio>/` (la carpeta
   raíz se cambia en Ajustes). Es tuya: la app nunca la borra; solo la toca en tus ediciones
@@ -183,7 +221,8 @@ scripts/instalar-lanzador.sh --quitar
 
 - `crates/learn-core`: núcleo en Rust (`learn_core`), sin dependencias de Tauri: acceso
   confinado al repo (`repo_fs`), exploración con herramientas (`explore`), planes y secciones,
-  ejercicios (`exercises`, `exercise_spec`, `exercise_fs`) y ejecución en Docker (`runner`).
+  ejercicios (`exercises`, `exercise_spec`, `exercise_fs`), ejecución en Docker (`runner`) y
+  repaso (`review`: conceptos, cajas, sugerencias y tarjetas).
 - `src-tauri`: app Tauri; traduce comandos a llamadas del núcleo.
 - `ui`: interfaz React + Vite + TypeScript.
 - `scripts`: utilidades (`check-deps.sh`).
@@ -198,3 +237,6 @@ scripts/instalar-lanzador.sh --quitar
 - Plan del hito 3: [docs/superpowers/plans/2026-11-27-hito-3-practicar.md](docs/superpowers/plans/2026-11-27-hito-3-practicar.md)
 - Pendientes del hito 3: [docs/superpowers/plans/2026-11-27-hito-3-pendientes.md](docs/superpowers/plans/2026-11-27-hito-3-pendientes.md)
 - Pendientes del hito 2: [docs/superpowers/plans/2026-11-27-hito-2-pendientes.md](docs/superpowers/plans/2026-11-27-hito-2-pendientes.md)
+- Diseño del hito 4: [docs/superpowers/specs/2026-12-01-hito-4-repasar-design.md](docs/superpowers/specs/2026-12-01-hito-4-repasar-design.md)
+- Plan del hito 4: [docs/superpowers/plans/2026-12-01-hito-4-repasar.md](docs/superpowers/plans/2026-12-01-hito-4-repasar.md)
+- Pendientes del hito 4: [docs/superpowers/plans/2026-12-01-hito-4-pendientes.md](docs/superpowers/plans/2026-12-01-hito-4-pendientes.md)
