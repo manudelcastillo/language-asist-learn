@@ -28,5 +28,5 @@ export default function ExerciseStatusChip({ exercise }: { exercise: Exercise })
 /** Dificultad de un ejercicio en forma de pastilla. */
 export function DifficultyChip({ difficulty }: { difficulty: Difficulty }) {
   const { t } = useTranslation()
-  return <span className="chip chip--difficulty">{t(`practice.difficulty.${difficulty}`)}</span>
+  return <span className={`chip chip--${difficulty}`}>{t(`practice.difficulty.${difficulty}`)}</span>
 }
