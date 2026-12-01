@@ -1,11 +1,20 @@
-import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
+import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { codeLanguage } from './codeLanguage'
 
 /** Cuánto dura a la vista la marca de "copiado". */
 export const COPIED_FEEDBACK_MS = 2000
 
+/** La clase del `<code>` que va dentro del `<pre>`, donde el Markdown deja el lenguaje. */
+function codeClassName(children: ReactNode): string | undefined {
+  const code = Array.isArray(children) ? children.find(isValidElement) : children
+  if (!isValidElement<{ className?: string }>(code)) return undefined
+  return code.props.className
+}
+
 /**
- * Un bloque de código del Markdown con su botón de copiar: tenue hasta que
+ * Un bloque de código del Markdown con el nombre de su lenguaje montado
+ * sobre el borde superior y su botón de copiar: tenue hasta que
  * se pasa el ratón o recibe el foco, y con una marca durante un momento
  * cuando el contenido ya está en el portapapeles.
  */
@@ -13,6 +22,7 @@ export default function CodeBlock(props: ComponentPropsWithoutRef<'pre'>) {
   const { t } = useTranslation()
   const preRef = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
+  const language = codeLanguage(codeClassName(props.children))
 
   useEffect(() => {
     if (!copied) return
@@ -33,7 +43,8 @@ export default function CodeBlock(props: ComponentPropsWithoutRef<'pre'>) {
   }
 
   return (
-    <div className="markdown__code">
+    <div className={`markdown__code${language ? ' markdown__code--labelled' : ''}`}>
+      {language && <span className="markdown__language">{language}</span>}
       <pre ref={preRef} {...props} />
       <button
         type="button"

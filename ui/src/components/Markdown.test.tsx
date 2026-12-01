@@ -14,7 +14,7 @@ describe('Markdown', () => {
   test('envuelve cada bloque de código en un contenedor (donde va su botón de copiar)', () => {
     const { container } = render(<Markdown source={'```js\nlet a = 1\n```\n\nTexto `en línea`.'} />)
     const pre = container.querySelector('pre')
-    expect(pre?.parentElement?.className).toBe('markdown__code')
+    expect(pre?.parentElement?.classList.contains('markdown__code')).toBe(true)
     // El código en línea no lleva contenedor.
     expect(container.querySelectorAll('.markdown__code')).toHaveLength(1)
   })

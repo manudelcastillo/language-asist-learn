@@ -734,6 +734,33 @@ details[open] > summary {
   position: relative;
 }
 
+/* El lenguaje va en una cajita a caballo del borde superior, cerca de la
+   esquina izquierda, como la etiqueta flotante de un campo de formulario. */
+.markdown__code--labelled {
+  margin-top: var(--space-5);
+}
+
+.markdown__language {
+  position: absolute;
+  top: 0;
+  left: var(--space-4);
+  transform: translateY(-50%);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-code-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.markdown__code--labelled pre {
+  padding-top: var(--space-5);
+}
+
 .markdown__copy {
   position: absolute;
   top: var(--space-2);

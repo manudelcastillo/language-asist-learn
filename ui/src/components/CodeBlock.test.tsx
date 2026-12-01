@@ -47,6 +47,23 @@ describe('CodeBlock', () => {
     expect(screen.queryByRole('button', { name: 'Copiado' })).toBeNull()
   })
 
+  test('muestra el lenguaje del bloque con su nombre habitual, y no entra en lo copiado', async () => {
+    const writeText = mockClipboard()
+    const { container } = render(<Markdown source={SOURCE} />)
+    expect(container.querySelector('.markdown__language')?.textContent).toBe('JavaScript')
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar código' }))
+    await act(async () => {})
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('let a = 1\nlet b = 2\n')
+  })
+
+  test('un lenguaje desconocido se muestra tal cual y un bloque sin lenguaje no lleva etiqueta', () => {
+    const { container, rerender } = render(<Markdown source={'```gleam\nlet a = 1\n```'} />)
+    expect(container.querySelector('.markdown__language')?.textContent).toBe('gleam')
+    rerender(<Markdown source={'```\nsin lenguaje\n```'} />)
+    expect(container.querySelector('.markdown__language')).toBeNull()
+    expect(container.querySelector('.markdown__code--labelled')).toBeNull()
+  })
+
   test('el código en línea no lleva botón de copiar', () => {
     render(<Markdown source={'Texto `en línea`.'} />)
     expect(screen.queryByRole('button')).toBeNull()
