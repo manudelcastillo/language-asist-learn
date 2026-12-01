@@ -155,6 +155,14 @@ pnpm -C ui tauri build --bundles deb,appimage
 
 Los paquetes quedan en `target/release/bundle/deb/` y `target/release/bundle/appimage/`.
 
+Para lanzar el AppImage con su nombre e icono en el dock (GNOME en Wayland solo los toma de un
+lanzador `.desktop`), instala un lanzador de usuario que apunta a él:
+
+```bash
+scripts/instalar-lanzador.sh            # o con la ruta de otro AppImage
+scripts/instalar-lanzador.sh --quitar
+```
+
 ## Dónde se guardan los datos
 
 - Base de datos SQLite: `~/.local/share/language-asist-learn/app.db` (repos, permisos,
