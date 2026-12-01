@@ -115,7 +115,7 @@ export default function PlanActions({
   }
 
   return (
-    <section className="panel plan-actions" aria-label={t('learning.plan.actions')}>
+    <section className="plan-actions" aria-label={t('learning.plan.actions')}>
       {error !== null && <ErrorMessage error={error} />}
       {repoId !== null && !learning.hasRepoNotes && (
         <p role="note" className="hint">

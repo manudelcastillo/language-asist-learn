@@ -23,8 +23,9 @@ type Load =
 
 /**
  * Página de un plan (`/learnings/:learningId?s=<sectionId>`): el índice de
- * secciones a la izquierda y, a la derecha, la vista hija (la lección), con
- * las acciones del plan y el uso de IA debajo. Guarda el estado del plan y el
+ * secciones (tarjeta con la tecnología y el progreso) a la izquierda y, a la
+ * derecha, la vista hija (la lección), con el uso de IA y las acciones del
+ * plan en el pie. Guarda el estado del plan y el
  * trabajo de IA en curso y lo comparte con la vista por `PlanContext`.
  */
 export default function LearningPage() {
@@ -239,6 +240,8 @@ function LoadedLearning({
         sections={sections}
         exercises={detail.exercises}
         selectedId={selected?.id ?? null}
+        title={detail.technology}
+        repoName={detail.repoName}
         onSelect={select}
         onChange={onListChange}
         disabled={planLocked}
@@ -246,10 +249,6 @@ function LoadedLearning({
       {/* En ventanas anchas este panel se desplaza por su cuenta, junto al índice. */}
       <div className="learning-page__pane" data-scroll-root ref={paneRef}>
         <header className="learning-page__header">
-          <h1>{detail.technology}</h1>
-          {detail.repoName !== null && (
-            <p className="hint">{t('learning.repo', { name: detail.repoName })}</p>
-          )}
           {exploration && (
             <OperationProgress
               operation={exploration}
@@ -269,14 +268,16 @@ function LoadedLearning({
           <PlanContext.Provider value={plan}>
             <Outlet />
           </PlanContext.Provider>
-          <PlanActions
-            learning={detail}
-            exploring={exploring || reloadingAfterExploration}
-            regenerating={regenerating}
-            onRegeneratingChange={setRegenerating}
-            onReplaced={setDetail}
-          />
-          <UsageFooter plan={detail.usage} section={generation.usage} />
+          <div className="learning-page__footer">
+            <UsageFooter plan={detail.usage} section={generation.usage} />
+            <PlanActions
+              learning={detail}
+              exploring={exploring || reloadingAfterExploration}
+              regenerating={regenerating}
+              onRegeneratingChange={setRegenerating}
+              onReplaced={setDetail}
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -12,6 +12,10 @@ interface Props {
   /** Ordenadas por `position`. */
   sections: Section[]
   selectedId: string | null
+  /** Tecnología del plan: el título de la tarjeta. */
+  title: string
+  /** Repo del plan, bajo el título. */
+  repoName: string | null
   /** Ejercicios del plan: dan el "superados/total" de cada sección y avisan al quitarla. */
   exercises?: Exercise[]
   onSelect(sectionId: string): void
@@ -22,13 +26,17 @@ interface Props {
 }
 
 /**
- * Índice del plan: secciones numeradas con su marca de hecha, la elegida
- * resaltada (`aria-current`), "hechas/total" al pie y, por sección, un menú
- * flotante para subirla, bajarla o quitarla (con confirmación).
+ * Tarjeta del plan: tecnología, repo, barra de progreso y las secciones como
+ * filas ("N · Título"): la hecha en verde, la elegida resaltada
+ * (`aria-current`). Por sección, "superados/total" de sus ejercicios y un
+ * menú flotante (visible con hover, foco o en la elegida) para subirla,
+ * bajarla o quitarla (con confirmación).
  */
 export default function SectionList({
   sections,
   selectedId,
+  title,
+  repoName,
   exercises = [],
   onSelect,
   onChange,
@@ -63,8 +71,25 @@ export default function SectionList({
   const remove = (section: Section) => run(api.removeSection(section.id), section.id)
 
   return (
-    <nav className="section-list" aria-label={t('learning.sections.title')}>
-      <h2 className="section-list__title">{t('learning.sections.title')}</h2>
+    <nav className="section-list card" aria-label={t('learning.sections.title')}>
+      <h2 className="section-list__title">{title}</h2>
+      {repoName !== null && <p className="section-list__repo">{t('learning.repo', { name: repoName })}</p>}
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label={t('home.learnings.progress', { technology: title })}
+        aria-valuemin={0}
+        aria-valuemax={sections.length}
+        aria-valuenow={done}
+      >
+        <div
+          className="progress__fill"
+          style={{ width: `${sections.length === 0 ? 0 : (done / sections.length) * 100}%` }}
+        />
+      </div>
+      <p className="section-list__progress">
+        {t('learning.sections.progress', { done, total: sections.length })}
+      </p>
       {error !== null && <ErrorMessage error={error} />}
       <ol className="section-list__items">
         {sections.map((section, index) => {
@@ -74,7 +99,7 @@ export default function SectionList({
           return (
             <li
               key={section.id}
-              className={`section-list__item${selected ? ' section-list__item--selected' : ''}`}
+              className={`section-list__item${selected ? ' section-list__item--selected' : ''}${section.done ? ' section-list__item--done' : ''}`}
             >
               <button
                 type="button"
@@ -82,7 +107,7 @@ export default function SectionList({
                 aria-current={selected ? 'true' : undefined}
                 onClick={() => onSelect(section.id)}
               >
-                <span className="section-list__number">{section.position}</span>
+                <span className="section-list__number">{section.position} ·</span>{' '}
                 <span className="section-list__name">{section.title}</span>
                 {sectionExercises.length > 0 && (
                   <span
@@ -97,9 +122,11 @@ export default function SectionList({
                   </span>
                 )}
                 {section.done && (
-                  <span className="section-list__done" role="img" aria-label={t('learning.sections.done')}>
-                    ✓
-                  </span>
+                  <span
+                    className="section-list__done visually-hidden"
+                    role="img"
+                    aria-label={t('learning.sections.done')}
+                  />
                 )}
               </button>
               <RowMenu label={t('learning.sections.options', { position: section.position })}>
@@ -142,9 +169,6 @@ export default function SectionList({
           )
         })}
       </ol>
-      <p className="section-list__progress">
-        {t('learning.sections.progress', { done, total: sections.length })}
-      </p>
     </nav>
   )
 }

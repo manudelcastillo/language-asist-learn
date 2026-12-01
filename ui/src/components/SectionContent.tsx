@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import type { LearningDetail, Section, UiLanguage } from '../api/types'
@@ -9,10 +10,11 @@ import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
+import { readingMinutes } from './readingMinutes'
 import StreamingMarkdown from './StreamingMarkdown'
 
-/** La página lleva h1 (plan) y h2 (sección): un `#` del contenido sale como h3. */
-const CONTENT_HEADING_OFFSET = 2
+/** El título de la sección es el h1: un `#` del contenido sale como h2. */
+const CONTENT_HEADING_OFFSET = 1
 
 interface Props {
   section: Section
@@ -28,6 +30,8 @@ interface Props {
   onChange(detail: LearningDetail): void
   /** Elegir la siguiente sección, si la hay. */
   onNext?: () => void
+  /** Ruta de la práctica de esta sección; `null` oculta el enlace. */
+  practicePath: string | null
 }
 
 /**
@@ -44,6 +48,7 @@ export default function SectionContent({
   locked,
   onChange,
   onNext,
+  practicePath,
 }: Props) {
   const { t } = useTranslation()
   const api = useApi()
@@ -78,10 +83,16 @@ export default function SectionContent({
   return (
     <article className="section-content" aria-labelledby={titleId}>
       <header className="section-content__header">
-        <p className="hint">
-          {t('learning.section.position', { position: section.position, total })}
+        <p className="eyebrow">
+          {section.content === null
+            ? t('learning.section.position', { position: section.position, total })
+            : t('learning.section.positionWithTime', {
+                position: section.position,
+                total,
+                minutes: readingMinutes(section.content),
+              })}
         </p>
-        <h2 id={titleId}>{section.title}</h2>
+        <h1 id={titleId}>{section.title}</h1>
         <p className="section-content__goal">
           <strong>{t('learning.section.goal')}:</strong> {section.goal}
         </p>
@@ -133,9 +144,15 @@ export default function SectionContent({
       {error !== null && <ErrorMessage error={error} />}
       {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
       <div className="actions section-content__actions">
+        {hasContent && !generating && practicePath !== null && (
+          <Link to={practicePath} className="button button--primary button--large">
+            {t('learning.section.goPractice')}
+          </Link>
+        )}
         {/* Sin contenido no hay nada que dar por hecho; desmarcar sí se puede siempre. */}
         <button
           type="button"
+          className="button--large"
           disabled={locked || toggleDone.busy || generating || (!hasContent && !section.done)}
           aria-busy={generating}
           onClick={toggleDone.toggle}
@@ -149,6 +166,7 @@ export default function SectionContent({
         </button>
         {hasContent && (
           <ConfirmButton
+            className="button--quiet"
             label={t('learning.section.regenerate')}
             message={t('learning.section.regenerateConfirm')}
             disabled={generationLocked || running || starting}
@@ -156,7 +174,7 @@ export default function SectionContent({
           />
         )}
         {onNext && (
-          <button type="button" className="button--primary" onClick={onNext}>
+          <button type="button" onClick={onNext}>
             {t('learning.section.next')}
           </button>
         )}

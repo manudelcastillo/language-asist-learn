@@ -13,12 +13,14 @@ async function setup({
   done = [0, 1],
   selected = 2,
   disabled = false,
+  repoName = null,
   exercises = (_client, _detail) => [],
 }: {
   titles?: string[]
   done?: number[]
   selected?: number
   disabled?: boolean
+  repoName?: string | null
   exercises?: (client: FakeClient, detail: LearningDetail) => Exercise[]
 } = {}) {
   const client = new FakeClient()
@@ -31,6 +33,8 @@ async function setup({
     <SectionList
       sections={detail.sections}
       selectedId={detail.sections[selected].id}
+      title="Rust"
+      repoName={repoName}
       onSelect={onSelect}
       onChange={onChange}
       disabled={disabled}
@@ -56,8 +60,9 @@ describe('SectionList', () => {
     await setup()
     const rows = items()
     expect(rows).toHaveLength(8)
-    expect(rows[0].textContent).toContain('1')
-    expect(rows[0].textContent).toContain('Uno')
+    expect(within(rows[0]).getByRole('button', { name: /1 · Uno/ })).toBeTruthy()
+    expect(rows[0].className).toContain('section-list__item--done')
+    expect(rows[2].className).not.toContain('section-list__item--done')
     expect(within(rows[0]).getByRole('img', { name: 'Hecha' })).toBeTruthy()
     expect(within(rows[1]).getByRole('img', { name: 'Hecha' })).toBeTruthy()
     expect(within(rows[2]).queryByRole('img', { name: 'Hecha' })).toBeNull()
@@ -65,6 +70,21 @@ describe('SectionList', () => {
     expect(current.getAttribute('aria-current')).toBe('true')
     expect(within(rows[3]).getByRole('button', { name: /Cuatro/ }).getAttribute('aria-current')).toBeNull()
     expect(screen.getByText('2/8 hechas')).toBeTruthy()
+  })
+
+  test('la tarjeta lleva la tecnología como título, el repo y una barra con las hechas', async () => {
+    await setup({ repoName: 'mi-repo' })
+    const card = screen.getByRole('navigation', { name: 'Secciones' })
+    expect(within(card).getByRole('heading', { name: 'Rust' })).toBeTruthy()
+    expect(within(card).getByText('Repo: mi-repo')).toBeTruthy()
+    const bar = within(card).getByRole('progressbar')
+    expect(bar.getAttribute('aria-valuenow')).toBe('2')
+    expect(bar.getAttribute('aria-valuemax')).toBe('8')
+  })
+
+  test('sin repo no se muestra la línea del repo', async () => {
+    await setup()
+    expect(screen.queryByText(/^Repo:/)).toBeNull()
   })
 
   test('elegir una sección avisa con su id', async () => {

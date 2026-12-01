@@ -1155,8 +1155,12 @@ details[open] > summary {
   margin-bottom: var(--space-6);
 }
 
-.learning-page__header > :is(h1, p) {
+.learning-page__header > p {
   margin: 0;
+}
+
+.learning-page__header:empty {
+  display: none;
 }
 
 .learning-page__main {
@@ -1167,12 +1171,55 @@ details[open] > summary {
   max-width: 46rem;
 }
 
+/* Pie: uso de IA a la izquierda y acciones del plan a la derecha, en línea tenue. */
+.learning-page__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
 .learning-page__usage {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.plan-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.plan-actions > .actions {
+  gap: var(--space-1);
+}
+
+.plan-actions > .actions > button {
+  height: auto;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
   color: var(--color-text-muted);
+  font-family: var(--font-sans);
   font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.plan-actions > .actions > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text);
+}
+
+.plan-actions > :is(p, .error-message) {
+  margin: 0;
+  text-align: right;
 }
 
 .learning-page__usage > span:first-child {
@@ -1180,34 +1227,76 @@ details[open] > summary {
 }
 
 .section-list {
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  /* Tarjeta lateral: el relleno y el fondo vienen de .card. */
+  display: flex;
+  flex-direction: column;
 }
 
 .section-list__title {
-  margin: 0 0 var(--space-3);
-  font-size: 1rem;
+  margin: 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.section-list__repo {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.section-list .progress {
+  margin-top: var(--space-3);
+}
+
+.section-list__progress {
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .section-list__items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Fila-píldora: sin fondo y en texto secundario; hecha, verde; elegida, acento. */
 .section-list__item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.section-list__item:hover {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.section-list__item--done {
+  background: var(--color-green);
+  color: var(--color-on-status);
 }
 
 .section-list__item--selected {
-  background: var(--color-code-bg);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+
+.section-list__item--done:hover,
+.section-list__item--selected:hover {
+  filter: brightness(1.08);
+}
+
+/* La actual, si además está hecha, conserva el acento. */
+.section-list__item--selected.section-list__item--done {
+  background: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .section-list__select {
@@ -1217,33 +1306,28 @@ details[open] > summary {
   min-height: var(--control-height);
   justify-content: flex-start;
   gap: var(--space-2);
-  padding: var(--space-2);
-  border: 0;
+  padding: var(--space-2) var(--space-3);
   background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
   text-align: left;
   white-space: normal;
 }
 
-.section-list__select[aria-current='true'] {
-  color: var(--color-link);
-  font-weight: 600;
+/* El realce al pasar el ratón lo da la fila, no el botón. */
+.section-list__select:hover:not(:disabled) {
+  background: transparent;
 }
 
 .section-list__number {
   flex: none;
-  min-width: 1.5em;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .section-list__name {
   flex: 1;
   overflow-wrap: anywhere;
-}
-
-.section-list__done {
-  flex: none;
-  color: var(--color-success);
 }
 
 /* --- Menú flotante de fila --- */
@@ -1257,9 +1341,31 @@ details[open] > summary {
   color: var(--color-text-muted);
 }
 
+.row-menu__trigger:hover:not(:disabled) {
+  background: transparent;
+}
+
 .row-menu__trigger:hover:not(:disabled),
 .row-menu__trigger[aria-expanded='true'] {
   color: var(--color-link);
+}
+
+/* En el índice el menú solo se ve con hover, foco dentro de la fila o en la elegida
+   (sigue en el DOM y se alcanza con el teclado). */
+.section-list__item .row-menu__trigger {
+  color: inherit;
+  opacity: 0;
+}
+
+.section-list__item:hover .row-menu__trigger,
+.section-list__item:focus-within .row-menu__trigger,
+.section-list__item--selected .row-menu__trigger,
+.section-list__item .row-menu__trigger[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.section-list__item :is(.row-menu__trigger:hover:not(:disabled), .row-menu__trigger[aria-expanded='true']) {
+  color: inherit;
 }
 
 /* Se pinta sobre la página; la posición la calcula floating-ui. */
@@ -1289,30 +1395,25 @@ details[open] > summary {
   background: var(--color-code-bg);
 }
 
-.section-list__progress {
-  margin: var(--space-3) 0 0;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
-
 .section-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-.section-content__header > * {
-  margin: 0;
-}
-
-.section-content__header > h2 {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: 1.5rem;
-  line-height: 1.25;
+.section-content__header > h1 {
+  margin: 0 0 var(--space-3);
+  font-size: 2rem;
+  line-height: 1.2;
 }
 
 .section-content__goal {
+  margin: 0;
   color: var(--color-text-muted);
+}
+
+.section-content__actions {
+  margin-top: var(--space-4);
 }
 
 /* Lectura larga: interlineado amplio y aire entre bloques. */
@@ -1325,16 +1426,16 @@ details[open] > summary {
   margin-bottom: var(--space-5);
 }
 
-/* Los títulos del contenido bajan dos niveles (un `#` sale como h3): conservan su escala. */
-.section-content__body .markdown h3 {
+/* Los títulos del contenido bajan un nivel (un `#` sale como h2): conservan su escala. */
+.section-content__body .markdown h2 {
   font-size: 1.35rem;
 }
 
-.section-content__body .markdown h4 {
+.section-content__body .markdown h3 {
   font-size: 1.15rem;
 }
 
-.section-content__body .markdown :is(h3, h4) {
+.section-content__body .markdown :is(h2, h3) {
   margin-top: var(--space-8);
 }
 

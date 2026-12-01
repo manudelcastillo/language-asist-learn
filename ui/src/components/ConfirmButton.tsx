@@ -8,6 +8,8 @@ interface Props {
   message: string
   onConfirm(): void
   disabled?: boolean
+  /** Clases del botón que abre la confirmación. */
+  className?: string
 }
 
 /**
@@ -16,7 +18,7 @@ interface Props {
  * con el aviso, "Confirmar" (que recibe el foco) y "Cancelar" (que lo
  * devuelve al botón).
  */
-export default function ConfirmButton({ label, message, onConfirm, disabled = false }: Props) {
+export default function ConfirmButton({ label, message, onConfirm, disabled = false, className }: Props) {
   const { t } = useTranslation()
   const [asking, setAsking] = useState(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
@@ -35,7 +37,13 @@ export default function ConfirmButton({ label, message, onConfirm, disabled = fa
 
   if (!asking) {
     return (
-      <button ref={triggerRef} type="button" disabled={disabled} onClick={() => setAsking(true)}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={className}
+        disabled={disabled}
+        onClick={() => setAsking(true)}
+      >
         {label}
       </button>
     )

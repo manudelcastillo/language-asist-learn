@@ -33,6 +33,7 @@ export default function LessonView() {
           locked={regenerating}
           onChange={setDetail}
           onNext={next ? () => select(next.id) : undefined}
+          practicePath={`/learnings/${detail.id}/practice?s=${selected.id}`}
         />
       ) : (
         <p className="hint">{t('learning.section.empty')}</p>

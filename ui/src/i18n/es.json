@@ -314,6 +314,8 @@
     },
     "section": {
       "position": "Sección {{position}} de {{total}}",
+      "positionWithTime": "Sección {{position}} de {{total}} · {{minutes}} min",
+      "goPractice": "Ir a la práctica",
       "goal": "Objetivo",
       "generating": "Generando…",
       "regenerating": "Regenerando…",

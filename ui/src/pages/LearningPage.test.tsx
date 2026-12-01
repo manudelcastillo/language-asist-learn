@@ -47,8 +47,10 @@ async function renderPage(client: FakeClient, path: string) {
     </StrictMode>,
     client,
   )
-  // Espera a que termine la carga inicial (el Markdown puede traer sus propios h1).
-  await screen.findByRole('heading', { level: 1, name: /^(Rust|Plan no encontrado)$/ })
+  // Espera a que termine la carga inicial: el índice del plan o el aviso de plan no encontrado.
+  await screen.findByRole('navigation', { name: 'Secciones' }).catch(() =>
+    screen.findByRole('heading', { level: 1, name: 'Plan no encontrado' }),
+  )
 }
 
 function setup(seed: LearningSeed = {}) {
@@ -98,13 +100,13 @@ describe('LearningPage', () => {
       sections: WRITTEN.map((s, i) => ({ ...s, done: i === 0 })),
     })
     await renderPage(client, `/learnings/${learning.id}`)
-    expect(screen.getByRole('heading', { level: 1, name: 'Rust' })).toBeTruthy()
+    // La tecnología es el título de la tarjeta del índice.
+    expect(within(nav()).getByRole('heading', { level: 2, name: 'Rust' })).toBeTruthy()
     expect(current().textContent).toContain('Préstamos')
-    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 2 })).toBeTruthy()
+    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 1 })).toBeTruthy()
     expect(within(content()).getByText('Texto de préstamos.')).toBeTruthy()
     // El "# Préstamos" del contenido queda un nivel por debajo del título de la sección.
-    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 3 })).toBeTruthy()
-    expect(within(content()).queryByRole('heading', { level: 1 })).toBeNull()
+    expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 2 })).toBeTruthy()
     expect(screen.getByText('1/3 hechas')).toBeTruthy()
   })
 
