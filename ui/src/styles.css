@@ -757,6 +757,13 @@ details[open] > summary {
   user-select: none;
 }
 
+/* Con color conocido, la cajita va del color de su lenguaje (dato, no tema). */
+.markdown__language--colored {
+  border-color: transparent;
+  background: var(--language-bg);
+  color: var(--language-text);
+}
+
 .markdown__code--labelled pre {
   padding-top: var(--space-5);
 }

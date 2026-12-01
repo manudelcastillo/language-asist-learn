@@ -1,6 +1,6 @@
-import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { codeLanguage } from './codeLanguage'
+import { codeLanguage, languageColors } from './codeLanguage'
 
 /** Cuánto dura a la vista la marca de "copiado". */
 export const COPIED_FEEDBACK_MS = 2000
@@ -23,6 +23,7 @@ export default function CodeBlock(props: ComponentPropsWithoutRef<'pre'>) {
   const preRef = useRef<HTMLPreElement>(null)
   const [copied, setCopied] = useState(false)
   const language = codeLanguage(codeClassName(props.children))
+  const colors = language ? languageColors(language) : null
 
   useEffect(() => {
     if (!copied) return
@@ -44,7 +45,18 @@ export default function CodeBlock(props: ComponentPropsWithoutRef<'pre'>) {
 
   return (
     <div className={`markdown__code${language ? ' markdown__code--labelled' : ''}`}>
-      {language && <span className="markdown__language">{language}</span>}
+      {language && (
+        <span
+          className={`markdown__language${colors ? ' markdown__language--colored' : ''}`}
+          style={
+            colors
+              ? ({ '--language-bg': colors.background, '--language-text': colors.text } as CSSProperties)
+              : undefined
+          }
+        >
+          {language}
+        </span>
+      )}
       <pre ref={preRef} {...props} />
       <button
         type="button"

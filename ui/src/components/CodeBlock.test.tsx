@@ -64,6 +64,24 @@ describe('CodeBlock', () => {
     expect(container.querySelector('.markdown__code--labelled')).toBeNull()
   })
 
+  test('la etiqueta lleva el color de su lenguaje con texto legible; sin color conocido, el neutro', () => {
+    const { container, rerender } = render(<Markdown source={SOURCE} />)
+    const label = container.querySelector<HTMLElement>('.markdown__language')!
+    expect(label.classList.contains('markdown__language--colored')).toBe(true)
+    expect(label.style.getPropertyValue('--language-bg')).toBe('#f1e05a')
+    expect(label.style.getPropertyValue('--language-text')).toBe('#000000')
+
+    rerender(<Markdown source={'```ruby\nputs 1\n```'} />)
+    const ruby = container.querySelector<HTMLElement>('.markdown__language')!
+    expect(ruby.style.getPropertyValue('--language-bg')).toBe('#701516')
+    expect(ruby.style.getPropertyValue('--language-text')).toBe('#ffffff')
+
+    rerender(<Markdown source={'```gleam\nlet a = 1\n```'} />)
+    const unknown = container.querySelector<HTMLElement>('.markdown__language')!
+    expect(unknown.classList.contains('markdown__language--colored')).toBe(false)
+    expect(unknown.style.getPropertyValue('--language-bg')).toBe('')
+  })
+
   test('el código en línea no lleva botón de copiar', () => {
     render(<Markdown source={'Texto `en línea`.'} />)
     expect(screen.queryByRole('button')).toBeNull()
