@@ -2,6 +2,7 @@ import { createElement, useMemo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import CodeBlock from './CodeBlock'
 
 // La webview no debe salir nunca de la app ni cargar nada de fuera (CSP):
 // los enlaces se muestran como texto con su URL y las imágenes, por su texto
@@ -24,14 +25,9 @@ const components: Components = {
       </div>
     )
   },
-  // Un marco alrededor de cada bloque: la lección lo pinta como tarjeta; en el
-  // resto no se ve.
+  // Cada bloque de código lleva su botón de copiar.
   pre({ node: _node, ...props }) {
-    return (
-      <div className="markdown__code">
-        <pre {...props} />
-      </div>
-    )
+    return <CodeBlock {...props} />
   },
   img({ alt }) {
     return alt ? <span className="markdown__image">{alt}</span> : null

@@ -570,5 +570,9 @@
       "title": "Exercise folder not found",
       "message": "It is not at {{path}}: you may have moved or deleted it. “Reset files” creates it there again with the starter code."
     }
+  },
+  "code": {
+    "copy": "Copy code",
+    "copied": "Copied"
   }
 }

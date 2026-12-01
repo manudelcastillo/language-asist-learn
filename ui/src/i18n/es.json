@@ -570,5 +570,9 @@
       "title": "Carpeta del ejercicio no encontrada",
       "message": "No está en {{path}}: puede que la hayas movido o borrado. «Restablecer archivos» la vuelve a crear ahí con el código de partida."
     }
+  },
+  "code": {
+    "copy": "Copiar código",
+    "copied": "Copiado"
   }
 }

@@ -729,6 +729,51 @@ details[open] > summary {
   line-height: 1.45;
 }
 
+/* El botón de copiar va en la esquina del bloque: tenue hasta que se usa. */
+.markdown__code {
+  position: relative;
+}
+
+.markdown__copy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius);
+  background: var(--color-code-bg);
+  color: var(--color-text);
+  opacity: 0.35;
+  transition:
+    opacity 0.15s,
+    color 0.15s;
+}
+
+.markdown__copy svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.markdown__copy:hover:not(:disabled),
+.markdown__copy:focus-visible {
+  background: var(--color-code-bg);
+  opacity: 1;
+}
+
+.markdown__copy--copied,
+.markdown__copy--copied:hover:not(:disabled) {
+  color: var(--color-success);
+  opacity: 1;
+}
+
 .markdown pre code {
   font-family: var(--font-mono);
   white-space: pre;
@@ -1512,14 +1557,6 @@ details[open] > summary {
 
 .section-content__body .markdown :is(p, ul, ol, .markdown__code, .markdown__table, blockquote) {
   margin-bottom: var(--space-5);
-}
-
-/* El bloque de código va en tarjeta: un marco de superficie que sobresale del texto. */
-.section-content__body .markdown__code {
-  margin-inline: calc(-1 * var(--space-3));
-  padding: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
 }
 
 /* Los títulos del contenido bajan un nivel (un `#` sale como h2): conservan su escala. */
