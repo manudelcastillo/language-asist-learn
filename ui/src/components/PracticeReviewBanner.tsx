@@ -3,16 +3,18 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Concept, ExerciseDetail } from '../api/types'
+import { localDate } from './reviewDates'
 import ReviewGradeButtons from './ReviewGradeButtons'
 
 /**
  * Hay un "Comprobar" superado desde que empezó el repaso. Sin hora de inicio
- * (se llegó sin "Rehacer ejercicio"), vale cualquiera.
+ * (no se pulsó "Rehacer ejercicio") no cuenta ninguno.
  */
 function passedSince(exercise: ExerciseDetail, startedAt: string | null): boolean {
-  const since = startedAt === null ? null : Date.parse(startedAt)
+  if (startedAt === null) return false
+  const since = Date.parse(startedAt)
   return exercise.attempts.some(
-    (a) => a.kind === 'check' && a.passed === true && (since === null || Date.parse(a.createdAt) > since),
+    (a) => a.kind === 'check' && a.passed === true && Date.parse(a.createdAt) > since,
   )
 }
 
@@ -20,8 +22,9 @@ function passedSince(exercise: ExerciseDetail, startedAt: string | null): boolea
  * Aviso del modo repaso en la página del ejercicio (`?repaso=<conceptId>`):
  * "Repasando «nombre»" y las calificaciones. Con tests, Bien y Fácil esperan
  * a un "Comprobar" superado; solo de revisión, los tres desde el principio.
- * Calificar vuelve a `/repaso`. Si el concepto no es un práctico activo de
- * este ejercicio, no muestra nada.
+ * Calificar vuelve a `/repaso`. Solo aparece con un práctico activo de este
+ * ejercicio que toca hoy o tiene un repaso empezado: tras calificar (y volver
+ * con "atrás") ya no se puede calificar otra vez.
  */
 export default function PracticeReviewBanner({
   conceptId,
@@ -55,7 +58,8 @@ export default function PracticeReviewBanner({
     concept === null ||
     concept.status !== 'active' ||
     concept.kind !== 'practice' ||
-    concept.exerciseId !== exercise.id
+    concept.exerciseId !== exercise.id ||
+    (concept.dueOn > localDate() && concept.reviewStartedAt === null)
   ) {
     return null
   }

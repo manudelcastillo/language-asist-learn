@@ -115,6 +115,7 @@ describe('ReviewPage', () => {
     await click(await screen.findByRole('button', { name: 'Mostrar respuesta' }))
     await click(button(/Bien/))
     await screen.findByText('Repaso hecho por hoy')
+    expect(screen.getByText('1 vuelve mañana')).toBeTruthy()
     expect(changed).toHaveBeenCalledTimes(1)
     window.removeEventListener('lal:review-changed', changed)
   })
@@ -184,6 +185,38 @@ describe('ReviewPage', () => {
     expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
   })
 
+  test('tarjetas terminadas mientras se repasa otro: al llegar, la pregunta y no "Generar tarjetas"', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning()
+    client.seedConcept({ learningId: learning.id, name: 'Primero', cards: [{ question: 'P1', answer: 'R1' }] })
+    const second = client.seedConcept({ learningId: learning.id, name: 'Segundo' })
+    const opId = await client.startConceptCards(second.id)
+    const start = vi.spyOn(client, 'startConceptCards')
+    await renderReview(client)
+    await screen.findByRole('heading', { name: 'Primero' })
+    await act(async () =>
+      client.completeOperation(opId, { cards: [{ question: 'Pregunta nueva', answer: 'R' }] }),
+    )
+    await click(button('Mostrar respuesta'))
+    await click(button(/Bien/))
+    expect(await screen.findByText('Pregunta nueva')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  test('tarjetas terminadas antes de entrar: se releen antes de ofrecer "Generar tarjetas"', async () => {
+    const client = new FakeClient()
+    const concept = client.seedConcept({ name: 'Recién hecho' })
+    const opId = await client.startConceptCards(concept.id)
+    // La lista de la sesión es de antes de que acabe la operación.
+    const due = await client.dueConcepts()
+    vi.spyOn(client, 'dueConcepts').mockResolvedValue(due)
+    client.completeOperation(opId, { cards: [{ question: 'Ya escrita', answer: 'R' }] })
+    await renderReview(client)
+    expect(await screen.findByText('Ya escrita')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
+  })
+
   test('"Saltar" pasa al siguiente sin calificar', async () => {
     const client = new FakeClient()
     const learning = client.seedLearning()
@@ -250,6 +283,35 @@ describe('ReviewPage', () => {
     ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Rehacer ejercicio' })).toBeNull()
     expect(button(/Bien/).disabled).toBe(false)
+  })
+
+  test('práctico sin Docker: "Volver a comprobar" y, ya listo, "Rehacer ejercicio"', async () => {
+    const client = new FakeClient({ docker: { state: 'notRunning', commands: [] } })
+    const exercise = client.seedExercise()
+    client.seedConcept({ exerciseId: exercise.id })
+    await renderReview(client)
+    const recheck = await screen.findByRole('button', { name: 'Volver a comprobar' })
+    client.setDocker({ state: 'ready', version: '29.1', commands: [] })
+    await click(recheck)
+    await waitFor(() => expect(button('Rehacer ejercicio').disabled).toBe(false))
+    expect(screen.queryByText(/No se puede rehacer ahora/)).toBeNull()
+  })
+
+  test('práctico sin ejercicio: el motivo y los tres botones, sin "Generar tarjetas"', async () => {
+    const client = new FakeClient()
+    const concept = client.seedConcept({ kind: 'practice', exerciseId: null })
+    const grade = vi.spyOn(client, 'gradeConcept')
+    await renderReview(client)
+    expect(
+      await screen.findByText(
+        'No se puede rehacer ahora: el ejercicio ya no existe. Califícate igualmente.',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Rehacer ejercicio' })).toBeNull()
+    await click(button(/Otra vez/))
+    expect(grade).toHaveBeenCalledWith(concept.id, 'again')
+    expect(await screen.findByText('Repaso hecho por hoy')).toBeTruthy()
   })
 
   test('práctico: si restablecer falla, el motivo y los tres botones', async () => {

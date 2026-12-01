@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -32,9 +32,9 @@ export default function ReviewCard(props: Props) {
       </p>
       <h2 id={`review-${concept.id}`}>{concept.name}</h2>
       {concept.note && <p className="review-card__note">{concept.note}</p>}
-      {concept.kind === 'practice' && concept.exerciseId !== null ? (
+      {concept.kind === 'practice' ? (
         <DockerStatusProvider>
-          <PracticeReview {...props} exerciseId={concept.exerciseId} />
+          <PracticeReview {...props} />
         </DockerStatusProvider>
       ) : (
         <TheoryReview {...props} />
@@ -52,39 +52,53 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const [cards, setCards] = useState(concept.cards)
+  // Sin tarjetas en la lista de la sesión, hay que releer el concepto antes de
+  // ofrecer "Generar tarjetas": su operación pudo terminar después de pedirla.
+  const [fresh, setFresh] = useState(concept.cards.length > 0)
   const [revealed, setRevealed] = useState(false)
-  const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState<unknown>(null)
+  // Lanzada desde aquí: `true` hasta que el id se ve en las operaciones conocidas.
+  const [pending, setPending] = useState<{ id: string | null } | null>(null)
   const startingRef = useRef(false)
   const loaded = useOperationsLoaded()
   const operation = useOperation({ kind: 'cards', conceptId: concept.id })
   const generating = operation?.status === 'running'
+  const starting = pending !== null && (pending.id === null || operation?.id !== pending.id)
+
+  const reloadCards = useCallback(
+    () =>
+      api.listConcepts().then(
+        (all) => {
+          const found = all.find((c) => c.id === concept.id)
+          if (found) setCards(found.cards)
+          setFresh(true)
+        },
+        (error: unknown) => setStartError(error),
+      ),
+    [api, concept.id],
+  )
+
+  useEffect(() => {
+    if (concept.cards.length === 0) void reloadCards()
+  }, [concept.cards.length, reloadCards])
 
   // Al terminar la generación, las tarjetas nuevas.
-  useOperationDone(operation, () => {
-    api.listConcepts().then(
-      (all) => {
-        const fresh = all.find((c) => c.id === concept.id)
-        if (fresh) setCards(fresh.cards)
-      },
-      (error: unknown) => setStartError(error),
-    )
-  })
+  useOperationDone(operation, () => void reloadCards())
 
   const generate = () => {
-    // Nunca dos a la vez: ni por doble clic ni con una ya en curso.
-    if (startingRef.current || generating) return
+    // Nunca dos a la vez: ni por doble clic ni con una ya en curso o recién pedida.
+    if (startingRef.current || starting || generating) return
     startingRef.current = true
-    setStarting(true)
+    setPending({ id: null })
     setStartError(null)
     api.startConceptCards(concept.id).then(
-      () => {
+      (id) => {
         startingRef.current = false
-        setStarting(false)
+        setPending({ id })
       },
       (error: unknown) => {
         startingRef.current = false
-        setStarting(false)
+        setPending(null)
         setStartError(error)
       },
     )
@@ -97,7 +111,7 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
           <OperationProgress operation={operation} onCancel={() => void api.cancelOperation(operation.id)} />
         )}
         {startError !== null && <ErrorMessage error={startError} />}
-        {!generating && (
+        {!generating && fresh && (
           <>
             <p className="hint">{t('review.session.noCards')}</p>
             <div className="actions">
@@ -148,6 +162,7 @@ type ExerciseLoad =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
   | { status: 'ready'; exercise: ExerciseDetail }
+  | { status: 'gone' }
 
 /** Texto de un error, sin el punto final (va dentro de una frase). */
 function reasonOf(t: ReturnType<typeof useTranslation>['t'], error: unknown): string {
@@ -159,16 +174,21 @@ function reasonOf(t: ReturnType<typeof useTranslation>['t'], error: unknown): st
  * restablece y abre su página en modo repaso. Si no se puede (sin preparar,
  * sin Docker o porque falla), lo dice y ofrece calificarse igualmente.
  */
-function PracticeReview({ concept, onGraded, exerciseId }: Props & { exerciseId: string }) {
+function PracticeReview({ concept, onGraded }: Props) {
   const { t } = useTranslation()
   const api = useApi()
   const navigate = useNavigate()
   const docker = useDockerReady()
-  const [load, setLoad] = useState<ExerciseLoad>({ status: 'loading' })
+  const { exerciseId } = concept
+  // Sin ejercicio (lo normal es que el core lo haya pasado a teórico) no hay nada que cargar.
+  const [load, setLoad] = useState<ExerciseLoad>(
+    exerciseId === null ? { status: 'gone' } : { status: 'loading' },
+  )
   const [redoing, setRedoing] = useState(false)
   const [redoError, setRedoError] = useState<unknown>(null)
 
   useEffect(() => {
+    if (exerciseId === null) return
     let active = true
     api.getExercise(exerciseId).then(
       (exercise) => {
@@ -191,12 +211,15 @@ function PracticeReview({ concept, onGraded, exerciseId }: Props & { exerciseId:
   const needsDocker = exercise?.kind !== 'reviewOnly'
 
   let reason: string | null = null
-  if (load.status === 'error') reason = reasonOf(t, load.error)
+  let dockerProblem = false
+  if (load.status === 'gone') reason = t('review.session.exerciseGone')
+  else if (load.status === 'error') reason = reasonOf(t, load.error)
   else if (!prepared && exercise) {
     const status = t(`practice.status.${exercise.status}`)
     reason = t('review.session.notPrepared', { status })
   } else if (needsDocker && !docker.ready && docker.state !== 'checking') {
     reason = t(`docker.${docker.state}.short`).replace(/\.$/, '')
+    dockerProblem = true
   } else if (redoError !== null) reason = reasonOf(t, redoError)
 
   const redo = () => {
@@ -227,9 +250,14 @@ function PracticeReview({ concept, onGraded, exerciseId }: Props & { exerciseId:
       )}
       {reason !== null ? (
         <>
-          <p role="note" className="warning-message">
-            {t('review.session.cantRedo', { reason })}
-          </p>
+          <div role="note" className="warning-message">
+            <p>{t('review.session.cantRedo', { reason })}</p>
+            {dockerProblem && (
+              <button type="button" disabled={docker.checking} onClick={docker.recheck}>
+                {t('docker.recheck')}
+              </button>
+            )}
+          </div>
           <ReviewGradeButtons concept={concept} onGraded={onGraded} />
         </>
       ) : (

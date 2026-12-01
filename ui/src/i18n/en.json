@@ -600,8 +600,10 @@
       "redoConfirm": "Your files are saved to a copy and you start again from the starter files.",
       "cantRedo": "It can't be redone right now: {{reason}}. Grade yourself anyway.",
       "notPrepared": "the exercise isn't ready ({{status}})",
+      "exerciseGone": "the exercise no longer exists",
       "done": "Done for today",
-      "backTomorrow": "{{n}} come back tomorrow",
+      "backTomorrow_one": "{{count}} comes back tomorrow",
+      "backTomorrow_other": "{{count}} come back tomorrow",
       "empty": "Nothing to review today",
       "myConcepts": "My concepts"
     },

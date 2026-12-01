@@ -120,6 +120,25 @@ describe('PracticeReviewBanner en la página del ejercicio', () => {
     expect(router.state.location.pathname).toBe('/repaso')
   })
 
+  test('sin hora de inicio, un "Comprobar" superado no habilita Bien ni Fácil', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ title: 'Sumar', attempts: [check(true, '2026-12-01T11:00:00.000Z')] })
+    const concept = client.seedConcept({ exerciseId: exercise.id })
+    await renderExercise(client, `/exercises/${exercise.id}?repaso=${concept.id}`)
+    await banner()
+    expect(grade(/Otra vez/).disabled).toBe(false)
+    expect(grade(/Bien/).disabled).toBe(true)
+    expect(grade(/Fácil/).disabled).toBe(true)
+  })
+
+  test('ya calificado (no toca hoy ni hay repaso empezado): sin aviso', async () => {
+    const { client, concept, path } = setup()
+    await client.gradeConcept(concept.id, 'good')
+    await renderExercise(client, path)
+    await act(async () => {})
+    expect(screen.queryByRole('region', { name: /Repasando/ })).toBeNull()
+  })
+
   test('un concepto que ya no está activo o es de otro ejercicio no muestra el aviso', async () => {
     const { client, path } = setup()
     const other = client.seedExercise({ title: 'Otro' })

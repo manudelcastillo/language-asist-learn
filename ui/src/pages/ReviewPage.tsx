@@ -6,19 +6,13 @@ import type { Concept } from '../api/types'
 import ErrorMessage from '../components/ErrorMessage'
 import ProgressBar from '../components/ProgressBar'
 import ReviewCard from '../components/ReviewCard'
+import { localDate } from '../components/reviewDates'
 
 type Load =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
   | { status: 'ready'; concepts: Concept[] }
 
-/** `YYYY-MM-DD` de mañana en la fecha local, como `dueOn`. */
-function tomorrow(): string {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 
 /**
  * "Repaso de hoy" (`/repaso`): los conceptos que tocan, uno cada vez, con
@@ -54,7 +48,7 @@ export default function ReviewPage() {
 
   if (load.status === 'loading') {
     return (
-      <section>
+      <section className="review-page">
         {title}
         <p className="hint">{t('app.loading')}</p>
       </section>
@@ -62,7 +56,7 @@ export default function ReviewPage() {
   }
   if (load.status === 'error') {
     return (
-      <section>
+      <section className="review-page">
         {title}
         <ErrorMessage error={load.error} />
       </section>
@@ -81,7 +75,7 @@ export default function ReviewPage() {
   }
 
   if (index >= concepts.length) {
-    const backTomorrow = nextDates.filter((date) => date === tomorrow()).length
+    const backTomorrow = nextDates.filter((date) => date === localDate(1)).length
     return (
       <section className="review-page">
         {title}
@@ -89,7 +83,7 @@ export default function ReviewPage() {
         <p className="lead" role="status">
           {t('review.session.done')}
         </p>
-        {backTomorrow > 0 && <p>{t('review.session.backTomorrow', { n: backTomorrow })}</p>}
+        {backTomorrow > 0 && <p>{t('review.session.backTomorrow', { count: backTomorrow })}</p>}
         <p>{conceptsLink}</p>
       </section>
     )
