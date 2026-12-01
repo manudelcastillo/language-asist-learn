@@ -16,7 +16,7 @@ export default function Onboarding() {
   const goHome = () => void navigate('/')
 
   return (
-    <section className="onboarding">
+    <section className="onboarding card">
       <p className="hint">{t('onboarding.step', { current: step, total: TOTAL_STEPS })}</p>
       {step === 1 ? (
         <>

@@ -70,6 +70,11 @@
 
   /* Realce suave al pasar el ratón sobre algo sin fondo (resuelve con el --color-text de cada tema). */
   --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
+  /* Capas flotantes (menús, avisos, botón de subir): anillo fino + sombra suave, para que
+     se distingan también de una tarjeta del mismo color. */
+  --shadow-float:
+    0 0 0 1px var(--color-border),
+    0 8px 24px rgb(0 0 0 / 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -454,6 +459,8 @@ button:disabled {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   background: var(--color-error-bg);
+  /* Banda del color de estado a la izquierda, sin borde. */
+  box-shadow: inset 4px 0 0 var(--color-error);
   color: var(--color-error);
 }
 
@@ -476,9 +483,11 @@ button:disabled {
 .warning-message {
   margin-bottom: var(--space-6);
   padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--color-warning);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  /* Tinte del color de aviso sobre la superficie y banda a la izquierda: se distingue
+     también dentro de una tarjeta. El texto sigue en --color-text (AA en ambos temas). */
+  background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
+  box-shadow: inset 4px 0 0 var(--color-warning);
   color: var(--color-text);
 }
 
@@ -547,6 +556,7 @@ details[open] > summary {
   margin-bottom: var(--space-3);
 }
 
+/* Los pasos van en una tarjeta (`card`): los campos hundidos necesitan una superficie bajo ellos. */
 /* Texto introductorio bajo el título de una página */
 .onboarding > p:not(.hint) {
   margin-bottom: var(--space-6);
@@ -576,8 +586,9 @@ details[open] > summary {
   height: var(--progress-height);
   overflow: hidden;
   border-radius: var(--radius-pill);
-  /* Va directamente sobre la página: --color-border se distingue del fondo en ambos temas. */
-  background: var(--color-border);
+  /* Va sobre la página, una tarjeta o una fila hundida: un velo del color del texto se
+     distingue de todas ellas en ambos temas. */
+  background: color-mix(in srgb, var(--color-text) 16%, transparent);
 }
 
 .operation-progress__bar::after {
@@ -677,7 +688,7 @@ details[open] > summary {
 
 .markdown :not(pre) > code {
   padding: 0.1em 0.35em;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--color-code-bg);
   font-size: 0.9em;
 }
@@ -685,7 +696,7 @@ details[open] > summary {
 /* Los bloques largos se desplazan en horizontal en lugar de ensanchar la página. */
 .markdown pre {
   overflow-x: auto;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border-radius: var(--radius);
   background: var(--color-code-bg);
   font-size: 0.875rem;
@@ -712,6 +723,7 @@ details[open] > summary {
   border: 1px solid var(--color-border);
   text-align: left;
 }
+
 
 .markdown th {
   background: var(--color-code-bg);
@@ -928,22 +940,31 @@ details[open] > summary {
   list-style: none;
 }
 
+/* Píldoras hundidas: van dentro de una tarjeta (superficie), nunca sobre el fondo de página,
+   donde en oscuro se confundirían con él. */
 .chip-list > li {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   background: var(--color-sunken);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   font-size: 0.875rem;
 }
 
-/* Quitar una exclusión: botón pequeño dentro de la etiqueta */
+/* Quitar una exclusión: botón pequeño y transparente dentro de la píldora. La regla general
+   `button:hover` tiñe el fondo; esta la gana por especificidad para dejar solo el realce suave. */
 .chip-list__remove {
   height: 1.5rem;
   padding-inline: var(--space-2);
-  border: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
+  color: var(--color-text-muted);
+}
+
+.chip-list__remove:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-text);
 }
 
 .exclusions-editor__add .field {
@@ -954,12 +975,20 @@ details[open] > summary {
 
 /* Aviso de "¿seguro?" con Confirmar y Cancelar, en lugar del botón que lo abrió */
 .confirm {
+  /* Color de la banda: error por defecto (confirmar algo destructivo); el aviso de IA lo cambia. */
+  --confirm-band: var(--color-error);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
   background: var(--color-error-bg);
+  box-shadow: inset 4px 0 0 var(--confirm-band);
+}
+
+/* Informa, no alarma: banda en acento. */
+.confirm.ai-notice {
+  --confirm-band: var(--color-accent);
 }
 
 .confirm__message {
@@ -1031,12 +1060,19 @@ details[open] > summary {
 }
 
 .tech-row {
+  /* Fila hundida dentro de la tarjeta; sus botones y píldoras suben a la superficie para
+     distinguirse de ella (en oscuro hundido y fondo de página valen lo mismo). */
+  --button-bg: var(--color-surface);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius);
+  background: var(--color-sunken);
+}
+
+.tech-row .chip-list > li {
+  background: var(--color-surface);
 }
 
 .tech-row__head {
@@ -1056,8 +1092,15 @@ details[open] > summary {
 }
 
 .tech-row__kind {
+  align-self: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5rem;
 }
 
 .tech-row :is(.tech-row__reason, .tech-row__question, .chip-list) {
@@ -1341,11 +1384,11 @@ details[open] > summary {
   flex: none;
   width: 2rem;
   padding: 0;
-  border: 0;
   background: transparent;
   color: var(--color-text-muted);
 }
 
+/* Sin tinte de fondo (la regla general `button:hover` lo añadiría): solo cambia el color. */
 .row-menu__trigger:hover:not(:disabled) {
   background: transparent;
 }
@@ -1383,21 +1426,19 @@ details[open] > summary {
   max-width: 18rem;
   padding: var(--space-2);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
 }
 
 .row-menu > button {
   height: 2.25rem;
   justify-content: flex-start;
-  border-color: transparent;
   background: transparent;
   font-size: 0.9375rem;
 }
 
 .row-menu > button:hover:not(:disabled) {
-  background: var(--color-code-bg);
+  background: var(--color-hover);
 }
 
 .section-content {
@@ -1511,7 +1552,7 @@ details[open] > summary {
   border-radius: 50%;
   background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-float);
 }
 
 .scroll-to-top:hover {
@@ -1561,8 +1602,11 @@ details[open] > summary {
 
 .filter-chips > button[aria-pressed='true'] {
   background: var(--color-accent);
-  border-color: var(--color-accent);
   color: var(--color-accent-text);
+}
+
+.filter-chips > button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-accent-hover);
 }
 
 .filter-chips__count {
@@ -1610,7 +1654,6 @@ details[open] > summary {
   margin-bottom: var(--space-3);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   background: var(--color-code-bg);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
@@ -1620,6 +1663,43 @@ details[open] > summary {
   overflow-x: auto;
   white-space: pre;
   user-select: all;
+}
+
+/* --- Avisos (sonner) --- */
+
+/* Sonner pinta con sus propias variables y su CSS se inyecta en ejecución; el prefijo `:root`
+   sube la especificidad para que estas ganen sin depender del orden. Las variables de estado
+   salen de las de la app, con texto AA sobre su tinte en ambos temas. */
+:root [data-sonner-toaster][data-sonner-theme] {
+  font-family: var(--font-sans);
+  --border-radius: var(--radius-card);
+
+  --normal-bg: var(--color-surface);
+  --normal-bg-hover: color-mix(in srgb, var(--color-text) 8%, var(--color-surface));
+  --normal-border: var(--color-border);
+  --normal-border-hover: var(--color-border);
+  --normal-text: var(--color-text);
+
+  --success-bg: color-mix(in srgb, var(--color-green) 10%, var(--color-surface));
+  --success-border: color-mix(in srgb, var(--color-green) 35%, var(--color-surface));
+  --success-text: var(--color-success);
+
+  --info-bg: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  --info-border: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface));
+  --info-text: var(--color-link);
+
+  --warning-bg: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+  --warning-border: color-mix(in srgb, var(--color-warning) 35%, var(--color-surface));
+  --warning-text: var(--color-warning);
+
+  --error-bg: var(--color-error-bg);
+  --error-border: var(--color-error-border);
+  --error-text: var(--color-error);
+}
+
+:root [data-sonner-toast][data-styled='true'] {
+  box-shadow: var(--shadow-float);
+  font-size: 0.875rem;
 }
 
 /* --- Editor de código --- */
