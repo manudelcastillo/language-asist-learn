@@ -47,7 +47,6 @@
   --font-display: var(--font-mono);
 
   /* Medidas de maquetación. */
-  --practice-panel-width: 19.5rem;
   --lesson-column-max-width: 44rem;
   --card-min-width: 16rem;
   --space-1: 0.25rem;
@@ -231,10 +230,29 @@ code {
 }
 
 .app-header__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-text);
   font-family: var(--font-display);
   font-weight: 700;
   text-decoration: none;
+}
+
+.brand-mark {
+  flex: none;
+}
+
+.brand-mark__prompt {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 112;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.brand-mark__cursor {
+  fill: var(--color-green);
 }
 
 .app-header__nav {
@@ -2881,4 +2899,58 @@ textarea.code-editor--fallback {
     flex: 1;
     height: auto;
   }
+}
+
+/* --- Texto de entrada --- */
+
+/* Párrafo de entrada bajo un título de página (como el subtítulo de Inicio). */
+.lead {
+  margin-bottom: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lead);
+}
+
+/* --- Guía de estilo (solo en desarrollo, `#/estilo`) --- */
+
+.style-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.style-guide > .card > :is(h1, h2, h3):first-child {
+  margin-top: 0;
+}
+
+.style-guide__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.style-guide__swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width), 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.style-guide__swatch {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-3);
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.style-guide__chip {
+  grid-row: span 2;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--color-border);
 }

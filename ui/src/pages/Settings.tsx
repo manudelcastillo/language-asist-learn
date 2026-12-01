@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { AppSettings, UiLanguage } from '../api/types'
@@ -45,6 +46,12 @@ export default function Settings() {
         <h2 id={`${EXERCISES_SECTION}-title`}>{t('settings.exercises.title')}</h2>
         <ExercisesSettings />
       </section>
+
+      {import.meta.env.DEV && (
+        <p className="hint">
+          <Link to="/estilo">Guía de estilo (solo en desarrollo)</Link>
+        </p>
+      )}
     </section>
   )
 }

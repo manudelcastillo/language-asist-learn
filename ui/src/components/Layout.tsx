@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAppState } from '../appState'
+import BrandMark from './BrandMark'
 import ScrollToTop from './ScrollToTop'
 
 /** El elemento al que apunta el hash de la URL; `null` si no hay, no existe o el hash está mal formado. */
@@ -72,6 +73,7 @@ export default function Layout() {
     <div className={frame.shell}>
       <header className="app-header">
         <Link to="/" className="app-header__name">
+          <BrandMark />
           {t('app.name')}
         </Link>
         {profile && (

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Icono de la app: un prompt (>) en el azul de acento y el cursor (_) en el verde de "hecho",
+       sobre el fondo oscuro de la app. Colores de docs/guia-de-estilo.md. -->
+  <rect width="1024" height="1024" rx="232" fill="#1b1b1b"/>
+  <rect x="24" y="24" width="976" height="976" rx="212" fill="none" stroke="#2f2f2f" stroke-width="16"/>
+  <path d="M292 316 L508 512 L292 708" fill="none" stroke="#6aa0f5" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="572" y="636" width="200" height="84" rx="42" fill="#2fc95f"/>
+</svg>

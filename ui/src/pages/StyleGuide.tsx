@@ -1,0 +1,163 @@
+import { AppError } from '../api/client'
+import BrandMark from '../components/BrandMark'
+import ConfirmButton from '../components/ConfirmButton'
+import ErrorMessage from '../components/ErrorMessage'
+import { DifficultyChip } from '../components/ExerciseStatusChip'
+import Markdown from '../components/Markdown'
+import ProgressBar from '../components/ProgressBar'
+
+/*
+ * Muestra viva de la guía de estilo (docs/guia-de-estilo.md): las piezas
+ * reales con los estilos reales, para comparar contra ellas al añadir algo.
+ * Solo existe en desarrollo (`#/estilo`); el build de producción no la incluye.
+ * Por eso sus textos no pasan por i18n.
+ */
+
+const COLOR_GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Superficies', names: ['--color-bg', '--color-surface', '--color-sunken', '--color-code-bg', '--color-border'] },
+  { title: 'Texto', names: ['--color-text', '--color-text-muted', '--color-link'] },
+  { title: 'Acento', names: ['--color-accent', '--color-accent-hover', '--color-accent-text', '--color-focus'] },
+  { title: 'Estado (relleno)', names: ['--color-green', '--color-yellow', '--color-red', '--color-on-status'] },
+  { title: 'Estado (texto)', names: ['--color-success', '--color-warning', '--color-error'] },
+  {
+    title: 'Sintaxis',
+    names: [
+      '--color-syntax-keyword',
+      '--color-syntax-string',
+      '--color-syntax-number',
+      '--color-syntax-title',
+      '--color-syntax-type',
+      '--color-syntax-comment',
+      '--color-syntax-tag',
+    ],
+  },
+]
+
+const SAMPLE_MARKDOWN = [
+  'Texto de lectura con `código en línea` y **negrita**.',
+  '',
+  '```ts',
+  'export function suma(a: number, b: number): number {',
+  '  return a + b // comentario',
+  '}',
+  '```',
+].join('\n')
+
+function Swatch({ name }: { name: string }) {
+  // Valor resuelto en el tema actual (no se actualiza si cambia el del sistema: basta recargar).
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return (
+    <li className="style-guide__swatch">
+      <span className="style-guide__chip" style={{ background: `var(${name})` }} />
+      <code>{name}</code>
+      <span className="hint">{value}</span>
+    </li>
+  )
+}
+
+export default function StyleGuide() {
+  return (
+    <section className="style-guide">
+      <p className="eyebrow">Solo en desarrollo</p>
+      <h1>Guía de estilo</h1>
+      <p className="lead">
+        Las reglas están en <code>docs/guia-de-estilo.md</code>. Cambia el tema del sistema para ver el otro.
+      </p>
+
+      <section className="card">
+        <h2>Marca</h2>
+        <div className="style-guide__row">
+          <BrandMark size={48} />
+          <span className="app-header__name">LIA</span>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Color</h2>
+        {COLOR_GROUPS.map((group) => (
+          <div key={group.title}>
+            <h3>{group.title}</h3>
+            <ul className="style-guide__swatches">
+              {group.names.map((name) => (
+                <Swatch key={name} name={name} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+      <section className="card">
+        <h2>Tipografía</h2>
+        <h1>Título de página (h1)</h1>
+        <h2>Título de bloque (h2)</h2>
+        <h3>Título de tarjeta (h3)</h3>
+        <p className="eyebrow">Antetítulo · 10 min</p>
+        <p className="lead">Texto de entrada bajo un título de página.</p>
+        <p>Texto normal de interfaz, en Noto Sans.</p>
+        <p className="hint">Texto secundario o de ayuda.</p>
+      </section>
+
+      <section className="card">
+        <h2>Botones</h2>
+        <div className="actions">
+          <button type="button" className="button--primary button--large">
+            Principal grande
+          </button>
+          <button type="button" className="button--large">
+            Secundario grande
+          </button>
+        </div>
+        <div className="actions">
+          <button type="button" className="button--primary">
+            Principal
+          </button>
+          <button type="button">Secundario</button>
+          <button type="button" className="button--quiet">
+            Tenue
+          </button>
+          <button type="button" className="button--danger">
+            Peligro
+          </button>
+          <button type="button" disabled>
+            Deshabilitado
+          </button>
+          <button type="button" aria-busy="true" disabled>
+            <span className="spinner" aria-hidden="true" />
+            Generando…
+          </button>
+          <ConfirmButton label="Con confirmación" message="Se borra algo." onConfirm={() => {}} />
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Píldoras y progreso</h2>
+        <div className="style-guide__row">
+          <DifficultyChip difficulty="easy" />
+          <DifficultyChip difficulty="medium" />
+          <DifficultyChip difficulty="hard" />
+          <span className="chip chip--recommended">Recomendado</span>
+          <span className="chip chip--ready">Listo</span>
+          <span className="chip chip--preparing">Preparando…</span>
+          <span className="chip chip--failed">No se pudo preparar</span>
+          <span className="chip chip--neutral">Neutra</span>
+        </div>
+        <ProgressBar done={3} total={9} label="Progreso de ejemplo" />
+      </section>
+
+      <section className="card">
+        <h2>Avisos</h2>
+        <div role="note" className="warning-message">
+          <p>
+            <strong>Aviso.</strong> Algo que conviene saber antes de seguir.
+          </p>
+        </div>
+        <ErrorMessage error={new AppError('internal', 'Detalle del error.')} />
+      </section>
+
+      <section className="card">
+        <h2>Contenido generado</h2>
+        <Markdown source={SAMPLE_MARKDOWN} />
+      </section>
+    </section>
+  )
+}

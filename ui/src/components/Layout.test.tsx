@@ -40,6 +40,15 @@ async function setup() {
   return { root, scrollIntoView, link: (name: string) => utils.getByRole('link', { name }) }
 }
 
+describe('Layout: marca', () => {
+  test('la cabecera lleva el símbolo (decorativo) y el nombre LIA, que enlaza a Inicio', async () => {
+    const { link } = await setup()
+    const home = link('LIA')
+    expect(home.getAttribute('href')).toBe('/')
+    expect(home.querySelector('svg.brand-mark')?.getAttribute('aria-hidden')).toBe('true')
+  })
+})
+
 describe('Layout: ancho del contenido', () => {
   test('Inicio usa el ancho amplio de página', async () => {
     const client = new FakeClient()

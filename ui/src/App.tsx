@@ -1,5 +1,5 @@
 import { Toaster } from 'sonner'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createHashRouter, Navigate, RouterProvider } from 'react-router'
 import { useApi } from './api/ApiContext'
@@ -18,6 +18,21 @@ import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
 import RepoPage from './pages/RepoPage'
 import Settings from './pages/Settings'
+
+// Muestra de la guía de estilo: solo en desarrollo; el build de producción la descarta.
+const StyleGuide = import.meta.env.DEV ? lazy(() => import('./pages/StyleGuide')) : null
+const devRoutes = StyleGuide
+  ? [
+      {
+        path: 'estilo',
+        element: (
+          <Suspense fallback={null}>
+            <StyleGuide />
+          </Suspense>
+        ),
+      },
+    ]
+  : []
 
 const routes = [
   {
@@ -38,6 +53,7 @@ const routes = [
       },
       { path: 'exercises/:exerciseId', element: <ExercisePage /> },
       { path: 'settings', element: <Settings /> },
+      ...devRoutes,
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

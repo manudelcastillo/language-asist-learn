@@ -49,3 +49,8 @@ en oscuro y en claro. Falta verlo en la app empaquetada, que usa WebKitGTK.
   orden del DOM; la rejilla de "Otros ejercicios" queda en dos columnas a 700 px;
   `SectionContent` puede pintar dos errores a la vez; el tema de Monaco usa un único color de
   reserva `#808080`.
+
+## Tras la guía de estilo
+
+- Un test de `ExercisePage.test.tsx` (pantalla sin preparar) falla de forma intermitente en la suite completa (2 veces en ~12 ejecuciones, casos distintos; aislado pasa siempre). Sin investigar.
+- El nombre técnico `language-asist-learn` sigue como `productName` en `src-tauri/tauri.conf.json` (nombre del paquete .deb/AppImage y del lanzador del sistema). Cambiarlo a LIA es una decisión aparte: el .deb se instalaría como paquete nuevo junto al viejo.
