@@ -1837,6 +1837,17 @@ details[open] > summary {
   resize: vertical;
 }
 
+/* Los conceptos clave pueden ser largos: la píldora crece hacia abajo en vez de salirse del panel. */
+.struggle-panel .filter-chips > button {
+  height: auto;
+  min-height: 2rem;
+  max-width: 100%;
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
 /* Las píldoras sobre el panel: fondo hundido para que se distingan de la superficie. */
 .struggle-panel .filter-chips > button:not([aria-pressed='true']) {
   --button-bg: var(--color-sunken);
@@ -3294,4 +3305,21 @@ textarea.code-editor--fallback {
 
 .concept-editor__card > button {
   align-self: flex-start;
+}
+
+/* Código en línea dentro de nombres cortos (conceptos, píldoras). */
+.inline-code {
+  padding: 0 0.3em;
+  border-radius: 6px;
+  background: var(--color-code-bg);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+/* Sobre una píldora seleccionada el código conserva el color de la píldora. */
+[aria-pressed='true'] .inline-code {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline dotted;
 }

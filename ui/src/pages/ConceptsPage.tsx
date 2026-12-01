@@ -12,6 +12,7 @@ import { daysUntil } from '../components/reviewDates'
 import { notifyReviewChanged } from '../components/reviewEvents'
 import RowMenu from '../components/RowMenu'
 import { useOperation, useOperationDone, useOperationsLoaded } from '../operations'
+import InlineCode from '../components/InlineCode'
 
 /** Última caja (`review::MAX_LEVEL`). */
 const MAX_LEVEL = 5
@@ -125,7 +126,9 @@ export default function ConceptsPage() {
             {suggested.map((concept) => (
               <li key={concept.id} className="card concept-row">
                 <div className="concept-row__main">
-                  <p className="concept-row__name">{concept.name}</p>
+                  <p className="concept-row__name">
+                    <InlineCode text={concept.name} />
+                  </p>
                   <p className="hint">
                     {[placeOf(concept), concept.reason && t(`review.concepts.reason.${concept.reason}`)]
                       .filter(Boolean)
@@ -200,7 +203,9 @@ export default function ConceptsPage() {
               {dismissed.map((concept) => (
                 <li key={concept.id} className="card concept-row">
                   <div className="concept-row__main">
-                    <p className="concept-row__name">{concept.name}</p>
+                    <p className="concept-row__name">
+                    <InlineCode text={concept.name} />
+                  </p>
                     <p className="hint">{placeOf(concept)}</p>
                   </div>
                   <div className="actions">
@@ -295,7 +300,9 @@ function ActiveRow({
     <>
       <div className="concept-row__top">
         <div className="concept-row__main">
-          <p className="concept-row__name">{concept.name}</p>
+          <p className="concept-row__name">
+                    <InlineCode text={concept.name} />
+                  </p>
           <p className="hint">{[where, dueText(t, concept.dueOn)].filter(Boolean).join(' · ')}</p>
         </div>
         <span className={`chip chip--neutral`}>

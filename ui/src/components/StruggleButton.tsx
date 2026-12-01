@@ -17,6 +17,7 @@ import { useApi } from '../api/ApiContext'
 import type { Section } from '../api/types'
 import ErrorMessage from './ErrorMessage'
 import { notifyReviewChanged } from './reviewEvents'
+import InlineCode from './InlineCode'
 
 interface Props {
   section: Section
@@ -129,7 +130,7 @@ function StrugglePanel({
               aria-pressed={picked.includes(concept)}
               onClick={() => toggle(concept)}
             >
-              {concept}
+              <InlineCode text={concept} />
             </button>
           ))}
         </div>

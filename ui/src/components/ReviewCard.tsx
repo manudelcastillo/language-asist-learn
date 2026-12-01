@@ -13,6 +13,7 @@ import { errorTitle } from './errorText'
 import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
 import ReviewGradeButtons from './ReviewGradeButtons'
+import InlineCode from './InlineCode'
 
 interface Props {
   concept: Concept
@@ -30,7 +31,9 @@ export default function ReviewCard(props: Props) {
       <p className="eyebrow">
         {concept.sectionTitle ? `${concept.technology} · ${concept.sectionTitle}` : concept.technology}
       </p>
-      <h2 id={`review-${concept.id}`}>{concept.name}</h2>
+      <h2 id={`review-${concept.id}`}>
+        <InlineCode text={concept.name} />
+      </h2>
       {concept.note && <p className="review-card__note">{concept.note}</p>}
       {concept.kind === 'practice' ? (
         <DockerStatusProvider>

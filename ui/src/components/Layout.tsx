@@ -105,7 +105,8 @@ export default function Layout() {
         </main>
       </div>
       {/* Cada página empieza arriba: el botón se reinicia al cambiar de ruta. */}
-      <ScrollToTop key={pathname} />
+      {/* En el ejercicio cada panel se desplaza por su cuenta y el botón taparía sus controles. */}
+      {pageKind(pathname) !== 'exercise' && <ScrollToTop key={pathname} />}
     </div>
   )
 }
