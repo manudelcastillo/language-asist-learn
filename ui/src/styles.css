@@ -2136,6 +2136,7 @@ textarea.code-editor--fallback {
 
 /* La carpeta del ejercicio ya no está: aviso arriba del explorador */
 .missing-folder {
+  --button-bg: var(--color-surface);
   margin: var(--space-2) 0;
   padding: var(--space-3);
   border-radius: var(--radius);
@@ -2272,6 +2273,7 @@ textarea.code-editor--fallback {
 
 /* Aviso sobre el editor que pide decidir (cambiado o borrado en disco) */
 .editor-banner {
+  --button-bg: var(--color-surface);
   flex: none;
   padding: var(--space-3) var(--space-4);
   border-bottom: 2px solid var(--color-warning);
@@ -2435,6 +2437,7 @@ textarea.code-editor--fallback {
 
 /* Aviso de lo que se envía a la IA: informa, no alarma */
 .ai-notice {
+  --button-bg: var(--color-surface);
   background: var(--color-sunken);
 }
 

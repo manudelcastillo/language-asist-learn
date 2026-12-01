@@ -73,4 +73,15 @@ describe('temas de Monaco', () => {
     expect(dark.colors['editor.foreground']).toBe('#ffffff')
     expect(dark.rules).toContainEqual(expect.objectContaining({ token: 'keyword', foreground: 'ff7b72' }))
   })
+
+  test('una variable ausente o inválida usa un color de reserva válido', () => {
+    const root = document.documentElement
+    root.style.setProperty('--color-code-bg', 'rgb(1, 2, 3)')
+    const { api, defineTheme } = fakeApi()
+    defineThemes(api)
+    for (const [, theme] of defineTheme.mock.calls) {
+      const values = [...Object.values(theme.colors), ...theme.rules.map((r: { foreground: string }) => `#${r.foreground}`)]
+      for (const value of values) expect(value).toMatch(/^#[0-9a-f]{3}([0-9a-f]{3}([0-9a-f]{2})?)?$/i)
+    }
+  })
 })

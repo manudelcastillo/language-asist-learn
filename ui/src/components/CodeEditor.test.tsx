@@ -223,6 +223,32 @@ describe('CodeEditor con Monaco', () => {
     return { ...result, ...fake }
   }
 
+  test('al cambiar el esquema del sistema se redefinen y aplican los temas', async () => {
+    let dark = false
+    let listener: (() => void) | undefined
+    const original = window.matchMedia
+    window.matchMedia = (() => ({
+      get matches() {
+        return dark
+      },
+      addEventListener: (_: string, fn: () => void) => (listener = fn),
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      const { monaco } = await renderWithFake(<CodeEditor path="a.py" value="a" onChange={vi.fn()} />)
+      const define = vi.mocked(monaco.editor.defineTheme)
+      const setTheme = vi.mocked(monaco.editor.setTheme)
+      expect(setTheme).toHaveBeenLastCalledWith('lal-light')
+      define.mockClear()
+      dark = true
+      act(() => listener?.())
+      expect(define.mock.calls.length).toBeGreaterThan(0)
+      expect(setTheme).toHaveBeenLastCalledWith('lal-dark')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
   test('un modelo por archivo: volver a una pestaña conserva su historial', async () => {
     const onChange = vi.fn()
     const { rerender, models, editors } = await renderWithFake(

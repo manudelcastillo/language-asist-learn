@@ -139,6 +139,9 @@ function registerJson(monaco: Monaco): void {
   monaco.languages.setLanguageConfiguration('json', JSON_CONFIGURATION)
 }
 
+/** Color de reserva si una variable falta o no es `#rgb`/`#rrggbb`. */
+const FALLBACK_COLOR = '#808080'
+
 export type ThemeName = 'lal-dark' | 'lal-light'
 
 /** El tema de Monaco que corresponde al esquema de color del sistema. */
@@ -147,8 +150,9 @@ export function themeFor(dark: boolean): ThemeName {
 }
 
 /** Un color de las variables de `:root` (se lee ya resuelto, en el momento). */
-function cssColor(style: CSSStyleDeclaration, name: string): string {
-  return style.getPropertyValue(name).trim()
+function cssColor(style: CSSStyleDeclaration, name: string, fallback: string): string {
+  const value = style.getPropertyValue(name).trim()
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) ? value : fallback
 }
 
 /** Monaco quiere los colores de las reglas sin la almohadilla. */
@@ -168,7 +172,7 @@ function withAlpha(color: string, alpha: string): string {
  */
 export function defineThemes(monaco: Monaco, root: HTMLElement = document.documentElement): void {
   const style = getComputedStyle(root)
-  const color = (name: string) => cssColor(style, name)
+  const color = (name: string, fallback = FALLBACK_COLOR) => cssColor(style, name, fallback)
   const rules: MonacoApi.editor.ITokenThemeRule[] = [
     { token: 'keyword', foreground: bare(color('--color-syntax-keyword')) },
     { token: 'string', foreground: bare(color('--color-syntax-string')) },
