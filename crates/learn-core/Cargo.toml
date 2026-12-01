@@ -9,6 +9,7 @@ name = "learn_core"
 [dependencies]
 async-trait = "0.1.92"
 bollard = "0.21.1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories = "6.0.0"
 futures = "0.3.34"
 globset = "0.4.22"
@@ -23,7 +24,7 @@ serde_json = "1"
 sys-locale = "0.3.2"
 tar = { version = "0.4.46", default-features = false }
 thiserror = "2"
-time = { version = "0.3.55", features = ["formatting"] }
+time = { version = "0.3.55", features = ["formatting", "parsing"] }
 tokio = { version = "1.54.1", features = ["rt", "sync", "macros", "time"] }
 tokio-util = "0.7.20"
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -37,3 +38,4 @@ serde_json = "1"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "time"] }
 wiremock = "0.6.5"
+time = { version = "0.3.55", features = ["macros"] }

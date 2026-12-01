@@ -14,6 +14,7 @@ pub mod profile;
 mod prompts;
 pub mod repo_fs;
 pub mod repos;
+pub mod review;
 pub mod runner;
 pub mod secrets;
 pub mod settings;
@@ -27,4 +28,8 @@ pub use error::{Error, Result};
 // comandos.
 pub use exercise_fs::{FileContent, FileNode, NodeKind};
 pub use exercises::{Exercise, ExerciseDetail};
+pub use review::{
+    Card, CardInput, Concept, ConceptKind, ConceptRepo, ConceptSource, ConceptStatus, Grade,
+    ReviewSummary, SuggestionReason,
+};
 pub use runner::{DockerReport, DockerStatus, ImagesUsage};

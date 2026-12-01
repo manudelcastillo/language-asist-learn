@@ -161,7 +161,7 @@ pub struct NewAttempt {
 }
 
 /// El texto con que se guarda un valor de enum (el mismo que en el IPC).
-fn db_value(value: impl Serialize) -> String {
+pub(crate) fn db_value(value: impl Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(s)) => s,
         other => unreachable!("los enums de ejercicios se serializan como texto: {other:?}"),
@@ -169,7 +169,7 @@ fn db_value(value: impl Serialize) -> String {
 }
 
 /// Un enum guardado; un valor desconocido cae a `fallback`.
-fn db_enum<T: DeserializeOwned>(raw: String, fallback: T) -> T {
+pub(crate) fn db_enum<T: DeserializeOwned>(raw: String, fallback: T) -> T {
     serde_json::from_value(Value::String(raw)).unwrap_or(fallback)
 }
 
