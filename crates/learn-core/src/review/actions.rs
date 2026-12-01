@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::{
     CardInput, Concept, ConceptChange, ConceptKind, ConceptRepo, ConceptSource, ConceptStatus,
-    Grade, NewConcept, SuggestionReason, local_today, parse_time, schedule,
+    Grade, MAX_CARDS, NewConcept, SuggestionReason, local_today, parse_time, same_name, schedule,
 };
 use crate::exercises::{ExerciseRepo, ExerciseStatus};
 use crate::learnings::{count_at, now};
@@ -19,8 +19,6 @@ use crate::{Error, Result};
 const NAME_FROM_NOTE_CHARS: usize = 80;
 /// "Comprobar" fallidos que hacen sugerir un ejercicio.
 const FAILED_CHECKS_TO_SUGGEST: u32 = 2;
-/// Tarjetas de un concepto como mucho.
-const MAX_CARDS: usize = 3;
 
 const NO_NAME: &str = "elige al menos un concepto o escribe qué no te queda claro";
 const NOT_PREPARED: &str = "el ejercicio aún no está preparado";
@@ -53,22 +51,18 @@ fn section_learning_in(conn: &Connection, section_id: Uuid) -> Result<Uuid> {
 /// se ignoran), cada uno con la nota. Sin nombres, el nombre es la nota
 /// cortada a 80 caracteres. Si el plan ya tiene uno activo con ese nombre,
 /// no se duplica: se le añade la nota si es nueva. Devuelve los conceptos
-/// afectados, en el orden dado.
+/// afectados, en el orden dado, y los ids de los que se han creado.
 pub(crate) fn add_section_concepts(
     store: &Store,
     section_id: Uuid,
     names: Vec<String>,
     note: Option<String>,
-) -> Result<Vec<Concept>> {
+) -> Result<(Vec<Concept>, Vec<Uuid>)> {
     let note = clean(note);
     let mut unique: Vec<String> = Vec::new();
     for name in names {
         let name = name.trim();
-        if !name.is_empty()
-            && !unique
-                .iter()
-                .any(|u| u.to_lowercase() == name.to_lowercase())
-        {
+        if !name.is_empty() && !unique.iter().any(|u| same_name(u, name)) {
             unique.push(name.to_owned());
         }
     }
@@ -82,6 +76,7 @@ pub(crate) fn add_section_concepts(
     store.with_tx(|conn| {
         let learning_id = section_learning_in(conn, section_id)?;
         let mut ids = Vec::with_capacity(unique.len());
+        let mut created = Vec::new();
         for name in unique {
             let id = match ConceptRepo::find_active_theory_in(conn, learning_id, &name)? {
                 Some(existing) => {
@@ -94,27 +89,33 @@ pub(crate) fn add_section_concepts(
                     }
                     existing.id
                 }
-                None => ConceptRepo::insert_in(
-                    conn,
-                    NewConcept {
-                        learning_id,
-                        section_id: Some(section_id),
-                        exercise_id: None,
-                        kind: ConceptKind::Theory,
-                        name,
-                        note: note.clone(),
-                        status: ConceptStatus::Active,
-                        source: ConceptSource::Manual,
-                        reason: None,
-                        due_on: local_today(),
-                    },
-                )?,
+                None => {
+                    let id = ConceptRepo::insert_in(
+                        conn,
+                        NewConcept {
+                            learning_id,
+                            section_id: Some(section_id),
+                            exercise_id: None,
+                            kind: ConceptKind::Theory,
+                            name,
+                            note: note.clone(),
+                            status: ConceptStatus::Active,
+                            source: ConceptSource::Manual,
+                            reason: None,
+                            due_on: local_today(),
+                        },
+                    )?;
+                    created.push(id);
+                    id
+                }
             };
             ids.push(id);
         }
-        ids.into_iter()
+        let concepts = ids
+            .into_iter()
             .map(|id| ConceptRepo::get_in(conn, id))
-            .collect()
+            .collect::<Result<Vec<_>>>()?;
+        Ok((concepts, created))
     })
 }
 
@@ -182,13 +183,15 @@ fn activate_in(conn: &Connection, id: Uuid) -> Result<()> {
 }
 
 /// Acepta una sugerencia (o recupera un descartado): pasa a tus repasos
-/// para hoy. Si ya estaba activo no cambia nada.
-pub(crate) fn accept_concept(store: &Store, id: Uuid) -> Result<Concept> {
+/// para hoy. Si ya estaba activo no cambia nada. Devuelve el concepto y si
+/// se ha activado ahora.
+pub(crate) fn accept_concept(store: &Store, id: Uuid) -> Result<(Concept, bool)> {
     store.with_tx(|conn| {
-        if ConceptRepo::get_in(conn, id)?.status != ConceptStatus::Active {
+        let activated = ConceptRepo::get_in(conn, id)?.status != ConceptStatus::Active;
+        if activated {
             activate_in(conn, id)?;
         }
-        ConceptRepo::get_in(conn, id)
+        Ok((ConceptRepo::get_in(conn, id)?, activated))
     })
 }
 

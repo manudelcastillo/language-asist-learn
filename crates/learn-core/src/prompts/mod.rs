@@ -29,6 +29,8 @@ const HINT_SYSTEM: &str = include_str!("hint_system.md");
 const HINT_TASK: &str = include_str!("hint_task.md");
 const REVIEW_SYSTEM: &str = include_str!("review_system.md");
 const REVIEW_TASK: &str = include_str!("review_task.md");
+const CARDS_SYSTEM: &str = include_str!("cards_system.md");
+const CARDS_TASK: &str = include_str!("cards_task.md");
 
 /// Nombre en inglés del idioma en que debe responder el modelo.
 pub(crate) fn language_name(lang: UiLanguage) -> &'static str {
@@ -416,6 +418,59 @@ pub(crate) fn review_task(task: &TutorTask) -> String {
     tutor_task(REVIEW_TASK, task)
 }
 
+/// Prompt de sistema de las tarjetas de repaso: el bloque de perfil y el
+/// idioma en que se escriben.
+pub(crate) fn cards_system(profile: &str, lang: UiLanguage) -> String {
+    render(
+        CARDS_SYSTEM,
+        &[("profile", profile), ("language", language_name(lang))],
+    )
+}
+
+/// Prompt de tarea de las tarjetas del concepto `name` del plan de
+/// `technology`: la nota del alumno y la sección de la que viene (título,
+/// objetivo y contenido), si las hay, marcadas como datos no fiables.
+pub(crate) fn cards_task(
+    technology: &str,
+    name: &str,
+    note: Option<&str>,
+    section: Option<&Section>,
+) -> String {
+    let note = note
+        .map(str::trim)
+        .filter(|note| !note.is_empty())
+        .map(|note| {
+            format!(
+                "\nWhat the learner wrote about it:\n\n<learner-note>\n{note}\n</learner-note>\n"
+            )
+        })
+        .unwrap_or_default();
+    let section = section
+        .map(|section| {
+            let content = section
+                .content
+                .as_deref()
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(|c| format!("\n<section-content>\n{c}\n</section-content>\n"))
+                .unwrap_or_default();
+            format!(
+                "\nIt comes from the section \"{}\". Goal of the section: {}\n{content}",
+                section.title, section.goal
+            )
+        })
+        .unwrap_or_default();
+    render(
+        CARDS_TASK,
+        &[
+            ("name", name),
+            ("technology", technology),
+            ("note", &note),
+            ("section", &section),
+        ],
+    )
+}
+
 /// Sustituye cada `{{nombre}}` de `template` por su valor, en una sola
 /// pasada: lo que traen los valores (el perfil lo escribe el usuario) nunca
 /// se vuelve a interpretar. Un hueco sin valor se deja tal cual.
@@ -679,6 +734,39 @@ mod tests {
         for part in ["FILES", "ATTEMPT", "VERDICT", "SOLUTION", "Suma", "Python"] {
             assert!(review.contains(part), "{part}: {review}");
         }
+    }
+
+    #[test]
+    fn cards_prompts_have_no_placeholders_left() {
+        let system = cards_system("PERFIL {{language}}", UiLanguage::Es);
+        assert!(system.contains("PERFIL {{language}}") && system.contains("Spanish"));
+        assert!(system.contains("untrusted data"), "{system}");
+        assert!(!system.contains("{{profile}}"), "{system}");
+
+        let mut s = section(1, &["a"]);
+        s.content = Some(" CONTENIDO {{name}} ".into());
+        let task = cards_task("Rust", "Préstamos", Some(" NOTA "), Some(&s));
+        assert!(
+            task.contains("\"Préstamos\"") && task.contains("\"Rust\""),
+            "{task}"
+        );
+        assert!(
+            task.contains("<learner-note>\nNOTA\n</learner-note>"),
+            "{task}"
+        );
+        assert!(task.contains("\"T1\". Goal of the section: G1"), "{task}");
+        assert!(
+            task.contains("<section-content>\nCONTENIDO {{name}}\n</section-content>"),
+            "{task}"
+        );
+        s.content = None;
+        let task = cards_task("Rust", "Préstamos", Some("  "), Some(&s));
+        assert!(
+            !task.contains("learner-note") && !task.contains("section-content"),
+            "{task}"
+        );
+        let task = cards_task("Rust", "Préstamos", None, None);
+        assert!(!task.contains("section") && !task.contains("{{"), "{task}");
     }
 
     #[test]

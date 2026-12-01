@@ -413,6 +413,7 @@ fn operation_event_shape() {
             "sectionId": null,
             "technologyId": null,
             "exerciseId": null,
+            "conceptId": null,
             "stage": null,
             "percent": null,
             "status": "failed",

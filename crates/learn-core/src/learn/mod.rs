@@ -59,16 +59,16 @@ const NO_PROFILE: &str = "(no profile yet)";
 
 /// Lo necesario para pedir algo a la IA con los ajustes vigentes.
 pub(crate) struct AiContext {
-    provider: Box<dyn AiProvider>,
-    model: String,
+    pub(crate) provider: Box<dyn AiProvider>,
+    pub(crate) model: String,
     /// Idioma de contenido efectivo.
-    lang: UiLanguage,
+    pub(crate) lang: UiLanguage,
     /// Bloque de perfil del aprendiz para los prompts.
-    profile: String,
+    pub(crate) profile: String,
 }
 
 /// Comprueba el modelo, el proveedor y su key, y lee el idioma y el perfil.
-fn ai_context(
+pub(crate) fn ai_context(
     store: &Store,
     secrets: &dyn SecretStore,
     http: crate::ai::HttpClients,
@@ -126,7 +126,7 @@ fn readable_repo(store: &Store, repo_id: Uuid) -> Result<Repo> {
 
 /// `Cancelled` si se pidió cancelar. Se llama dentro de la transacción que
 /// guarda el resultado, para no guardar nada de una operación cancelada.
-fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
+pub(crate) fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
     if cancel.is_cancelled() {
         return Err(Error::Cancelled);
     }
@@ -138,7 +138,7 @@ fn not_cancelled(cancel: &CancellationToken) -> Result<()> {
 /// o se canceló (los tokens se gastaron igualmente) o porque el resultado se
 /// guarda aparte. Sin tokens no hay fila. Si falla el registro se
 /// ignora: el error que importa es el de la operación.
-fn record_usage_separately(
+pub(crate) fn record_usage_separately(
     store: &Store,
     operation: &str,
     model: &str,
@@ -222,7 +222,7 @@ async fn stream_text(
 
 /// Espera a `fut` salvo que se cancele antes. Si ambas cosas están listas a
 /// la vez, gana la cancelación.
-async fn cancellable<T>(
+pub(crate) async fn cancellable<T>(
     cancel: &CancellationToken,
     fut: impl Future<Output = Result<T>>,
 ) -> Result<T> {

@@ -375,6 +375,7 @@ fn operation() -> Operation {
         section_id: None,
         technology_id: Some(uuid(3)),
         exercise_id: Some(uuid(5)),
+        concept_id: Some(uuid(6)),
         status: OperationStatus::Failed,
         progress: Some(ExploreProgress {
             steps: 9,
@@ -406,6 +407,7 @@ fn operation_json() -> serde_json::Value {
         "sectionId": null,
         "technologyId": "33333333-3333-4333-8333-333333333333",
         "exerciseId": "55555555-5555-4555-8555-555555555555",
+        "conceptId": "66666666-6666-4666-8666-666666666666",
         "status": "failed",
         "progress": {
             "steps": 9,
@@ -433,6 +435,7 @@ fn operation_keys_match_ui_types() {
         (OperationKind::Check, "check"),
         (OperationKind::Hint, "hint"),
         (OperationKind::Review, "review"),
+        (OperationKind::Cards, "cards"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), json!(id));
     }

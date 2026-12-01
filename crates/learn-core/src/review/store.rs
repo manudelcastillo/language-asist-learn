@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{
     Card, CardInput, Concept, ConceptKind, ConceptSource, ConceptStatus, Grade, ReviewSummary,
-    SuggestionReason, format_date, format_time, parse_date, parse_time,
+    SuggestionReason, format_date, format_time, parse_date, parse_time, same_name,
 };
 use crate::exercises::{db_enum, db_value};
 use crate::learnings::{count_at, now, opt_uuid_at, unreadable, uuid_at};
@@ -198,7 +198,8 @@ impl ConceptRepo {
     }
 
     /// El concepto teórico activo del plan con ese nombre, sin distinguir
-    /// mayúsculas.
+    /// mayúsculas (también fuera del ASCII: se compara en Rust con
+    /// [`same_name`], no con `lower()` de SQLite).
     pub(crate) fn find_active_theory_in(
         conn: &Connection,
         learning_id: Uuid,
@@ -206,17 +207,10 @@ impl ConceptRepo {
     ) -> Result<Option<Concept>> {
         let sql = format!(
             "{CONCEPT_SELECT} WHERE c.learning_id = ?1 AND c.kind = 'theory'
-             AND c.status = 'active' AND lower(c.name) = lower(?2) LIMIT 1"
+             AND c.status = 'active' ORDER BY c.created_at, c.rowid"
         );
-        let found = query_concepts(
-            conn,
-            &sql,
-            vec![
-                learning_id.to_string().into(),
-                name.trim().to_owned().into(),
-            ],
-        )?;
-        Ok(found.into_iter().next())
+        let found = query_concepts(conn, &sql, vec![learning_id.to_string().into()])?;
+        Ok(found.into_iter().find(|c| same_name(&c.name, name)))
     }
 
     /// El concepto de ese ejercicio, en cualquier estado.
@@ -556,6 +550,17 @@ mod tests {
             .with_tx(|c| ConceptRepo::find_active_theory_in(c, f.learning, "otro"))
             .unwrap();
         assert!(none.is_none());
+    }
+
+    #[test]
+    fn find_active_theory_ignores_non_ascii_case() {
+        let f = fixture();
+        let id = insert(&f, "Índices", ConceptStatus::Active, TODAY);
+        let found = f
+            .store
+            .with_tx(|c| ConceptRepo::find_active_theory_in(c, f.learning, " íNDICES "))
+            .unwrap();
+        assert_eq!(found.map(|c| c.id), Some(id));
     }
 
     #[test]

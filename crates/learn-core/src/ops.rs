@@ -1,5 +1,5 @@
 //! Registro en memoria de las operaciones en segundo plano (detección,
-//! exploración, sección) y los eventos que la UI recibe de ellas.
+//! exploración, sección, ejercicios, tarjetas de repaso) y los eventos que la UI recibe de ellas.
 //!
 //! El registro no se persiste: al reiniciar la app no queda ninguna operación
 //! en curso. La contabilidad usa un `Mutex` de std, así que se puede usar
@@ -34,6 +34,8 @@ pub enum OperationKind {
     Check,
     Hint,
     Review,
+    /// Escribe las tarjetas de un concepto teórico de repaso.
+    Cards,
 }
 
 impl OperationKind {
@@ -51,7 +53,10 @@ impl OperationKind {
             OperationKind::Prepare | OperationKind::Run | OperationKind::Check => Some(0),
             OperationKind::Hint => Some(1),
             OperationKind::Review => Some(2),
-            OperationKind::Detect | OperationKind::Explore | OperationKind::Section => None,
+            OperationKind::Detect
+            | OperationKind::Explore
+            | OperationKind::Section
+            | OperationKind::Cards => None,
         }
     }
 }
@@ -107,6 +112,8 @@ pub struct Operation {
     /// de `App::start_learning`); `None` en las demás.
     pub technology_id: Option<Uuid>,
     pub exercise_id: Option<Uuid>,
+    /// Concepto de repaso del que se escriben las tarjetas (`Cards`).
+    pub concept_id: Option<Uuid>,
     pub status: OperationStatus,
     pub progress: Option<ExploreProgress>,
     /// Fase actual de las operaciones de ejercicio.
@@ -125,6 +132,7 @@ impl Operation {
             section_id: self.section_id,
             technology_id: self.technology_id,
             exercise_id: self.exercise_id,
+            concept_id: self.concept_id,
         }
     }
 }
@@ -171,6 +179,7 @@ pub struct OperationTarget {
     pub section_id: Option<Uuid>,
     pub technology_id: Option<Uuid>,
     pub exercise_id: Option<Uuid>,
+    pub concept_id: Option<Uuid>,
 }
 
 /// Fuente de la hora para la retención; inyectable en los tests.
@@ -245,6 +254,7 @@ impl Operations {
             section_id: target.section_id,
             technology_id: target.technology_id,
             exercise_id: target.exercise_id,
+            concept_id: target.concept_id,
             status: OperationStatus::Running,
             progress: None,
             stage: None,

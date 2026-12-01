@@ -23,8 +23,10 @@ use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget,
 use crate::paths::AppPaths;
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
 use crate::repos::{FileRead, Repo, RepoRepo};
-use crate::review::actions;
-use crate::review::{CardInput, Concept, ConceptRepo, Grade, ReviewSummary, local_today};
+use crate::review::{
+    CardInput, Concept, ConceptKind, ConceptRepo, ConceptStatus, Grade, ReviewSummary, local_today,
+};
+use crate::review::{actions, cards};
 use crate::runner::{ContainerRuntime, DockerReport, DockerRuntime, ImagesUsage};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, AppSettings, ProviderKind, SettingsRepo};
@@ -834,13 +836,57 @@ impl App {
     /// nombres ni nota, `InvalidInput`. Un teórico activo del plan con el
     /// mismo nombre (sin distinguir mayúsculas) no se duplica: gana la nota
     /// si es nueva. Devuelve los conceptos afectados.
+    ///
+    /// Lanza [`App::start_concept_cards`] para cada concepto creado; si no
+    /// se puede (sin IA, sin key, fuera del runtime de tokio), se ignora y
+    /// el concepto queda sin tarjetas.
     pub fn add_section_concepts(
         &self,
         section_id: Uuid,
         names: Vec<String>,
         note: Option<String>,
     ) -> Result<Vec<Concept>> {
-        actions::add_section_concepts(&self.inner.store, section_id, names, note)
+        let (concepts, created) =
+            actions::add_section_concepts(&self.inner.store, section_id, names, note)?;
+        for concept in &concepts {
+            if created.contains(&concept.id) {
+                self.launch_cards(concept);
+            }
+        }
+        Ok(concepts)
+    }
+
+    /// Lanza las tarjetas de un concepto que acaba de crearse o activarse,
+    /// si es teórico, está activo y no tiene ninguna. Si no se puede lanzar
+    /// se ignora: el concepto queda sin tarjetas y se ofrece generarlas.
+    fn launch_cards(&self, concept: &Concept) {
+        if concept.kind == ConceptKind::Theory
+            && concept.status == ConceptStatus::Active
+            && concept.cards.is_empty()
+        {
+            let _ = self.start_concept_cards(concept.id);
+        }
+    }
+
+    /// Tarjetas de un concepto teórico activo (`InvalidInput` si no lo es)
+    /// escritas por la IA, en una operación `Cards` en segundo plano; con
+    /// otra en curso para el mismo concepto, `InvalidInput`. Sin modelo o
+    /// key falla como las demás operaciones, sin crear la operación. Las
+    /// tarjetas que tuviera solo se sustituyen si la IA escribe al menos una
+    /// válida.
+    ///
+    /// Debe llamarse desde dentro del runtime de tokio (multihilo); fuera de
+    /// él devuelve `Error::Internal` sin registrar nada.
+    pub fn start_concept_cards(&self, id: Uuid) -> Result<Uuid> {
+        let inner = &self.inner;
+        let job =
+            cards::prepare_cards(&inner.store, inner.secrets.as_ref(), inner.http.clone(), id)?;
+        let target = job.target();
+        let app = self.clone();
+        self.start_operation(OperationKind::Cards, target, move |id, cancel| async move {
+            let inner = &app.inner;
+            cards::run_cards(&inner.store, &inner.operations, id, &cancel, job).await
+        })
     }
 
     /// "Me cuesta" en un ejercicio preparado (`InvalidInput` si no): un
@@ -851,8 +897,14 @@ impl App {
     }
 
     /// Acepta una sugerencia o recupera un descartado: activo, caja 0, hoy.
+    /// Si así se activa un teórico sin tarjetas, lanza sus tarjetas como
+    /// [`App::add_section_concepts`].
     pub fn accept_concept(&self, id: Uuid) -> Result<Concept> {
-        actions::accept_concept(&self.inner.store, id)
+        let (concept, activated) = actions::accept_concept(&self.inner.store, id)?;
+        if activated {
+            self.launch_cards(&concept);
+        }
+        Ok(concept)
     }
 
     /// Descarta una sugerencia (no se vuelve a sugerir). Un activo no se

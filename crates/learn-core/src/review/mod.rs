@@ -2,6 +2,7 @@
 //! programación por cajas.
 
 pub(crate) mod actions;
+pub(crate) mod cards;
 mod schedule;
 mod store;
 
@@ -104,6 +105,15 @@ pub struct Concept {
 pub struct ReviewSummary {
     pub due: u32,
     pub suggested: u32,
+}
+
+/// Tarjetas de un concepto como mucho.
+pub(crate) const MAX_CARDS: usize = 3;
+
+/// Si dos nombres de concepto son el mismo: sin espacios alrededor y sin
+/// distinguir mayúsculas, también fuera del ASCII ("Índices" = "índices").
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
 /// "YYYY-MM-DD".

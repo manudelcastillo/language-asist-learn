@@ -274,6 +274,26 @@ fn section_concepts_are_trimmed_and_deduplicated() {
     assert_eq!(app.concepts().unwrap().len(), 3);
 }
 
+/// Mayúsculas fuera del ASCII: "Índices" e "índices" son el mismo concepto,
+/// en la misma llamada y en llamadas separadas.
+#[test]
+fn section_concepts_ignore_non_ascii_case() {
+    let h = harness();
+    let app = &h.t.app;
+    let first = app
+        .add_section_concepts(h.section_id, vec!["Índices".into(), "ÍNDICES".into()], None)
+        .unwrap();
+    assert_eq!(first.len(), 1);
+    let again = app
+        .add_section_concepts(h.section_id, vec!["índices".into()], Some("nota".into()))
+        .unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].id, first[0].id);
+    assert_eq!(again[0].name, "Índices");
+    assert_eq!(again[0].note.as_deref(), Some("nota"));
+    assert_eq!(app.concepts().unwrap().len(), 1);
+}
+
 #[test]
 fn section_concept_from_text_only() {
     let h = harness();
