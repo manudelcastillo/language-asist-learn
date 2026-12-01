@@ -183,4 +183,40 @@ describe('FileTree', () => {
     })
     expect(screen.getByRole('alert').textContent).toContain('No se ha encontrado')
   })
+  test('las acciones de la cabecera son botones de icono con nombre, junto al nombre de la carpeta', () => {
+    setup({ rootName: '01-esqueleto' })
+    expect(within(tree()).getByText('01-esqueleto')).toBeTruthy()
+    for (const name of ['Nuevo archivo', 'Nueva carpeta', 'Actualizar', 'Plegar carpetas']) {
+      const action = button(name)
+      expect(action.textContent).toBe('')
+      expect(action.querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  test('"Plegar carpetas" cierra todas las carpetas abiertas', async () => {
+    setup({
+      nodes: [
+        { path: 'src', kind: 'dir', size: null },
+        { path: 'src/main.py', kind: 'file', size: 3 },
+      ],
+    })
+    expect(button('main.py')).toBeTruthy()
+    await act(async () => {
+      fireEvent.click(button('Plegar carpetas'))
+    })
+    expect(screen.queryByRole('button', { name: 'main.py' })).toBeNull()
+    expect(button('src').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('el icono de un archivo de lenguaje conocido lleva su color; el resto, el neutro', () => {
+    setup({
+      nodes: [
+        { path: 'main.py', kind: 'file', size: 3 },
+        { path: 'notas.xyz', kind: 'file', size: 3 },
+      ],
+    })
+    const py = button('main.py').querySelector<SVGElement>('.file-tree__icon--colored')
+    expect(py?.style.getPropertyValue('--file-color')).toBe('#3572a5')
+    expect(button('notas.xyz').querySelector('.file-tree__icon--colored')).toBeNull()
+  })
 })

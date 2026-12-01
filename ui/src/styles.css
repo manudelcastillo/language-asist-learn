@@ -2215,20 +2215,82 @@ textarea.code-editor--fallback {
 }
 
 .file-tree {
-  padding: var(--space-3);
+  --tree-indent: 0.75rem;
+  --tree-inset: var(--space-2);
+  padding: var(--space-2) 0;
+  overflow-x: hidden;
 }
 
+/* Como el explorador de un editor de código: título pequeño en mayúsculas y
+   las acciones a la derecha, solo con icono. */
 .file-tree__header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
+  padding: 0 var(--space-4) var(--space-1);
 }
 
-.file-tree__header > button {
-  height: 2rem;
-  padding: 0 var(--space-2);
+.file-tree__title {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* La carpeta del ejercicio, en negrita, con las acciones a su derecha. */
+.file-tree__root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 2px var(--space-4);
+}
+
+.file-tree__root-name {
+  overflow: hidden;
+  font-family: var(--font-sans);
   font-size: 0.8125rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-tree__actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.file-tree__actions > button {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.file-tree__actions > button:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+
+.file-tree__icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* El aviso, el campo de nombre y los mensajes van con el margen del panel. */
+.file-tree > :is(.name-input, .error-message, .hint, .missing-folder) {
+  margin-inline: var(--space-3);
 }
 
 .file-tree__list {
@@ -2237,41 +2299,93 @@ textarea.code-editor--fallback {
   list-style: none;
 }
 
+/* La fila ocupa todo el ancho del panel: el realce y la selección llegan de
+   borde a borde, y la sangría se dibuja con guías verticales. */
 .file-tree__row {
   display: flex;
   align-items: center;
-  padding-left: calc(var(--depth, 0) * 0.875rem);
+  padding-left: calc(var(--tree-inset) + var(--depth, 0) * var(--tree-indent));
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-border) 0 1px,
+    transparent 1px var(--tree-indent)
+  );
+  background-repeat: no-repeat;
+  background-position: calc(var(--tree-inset) + 0.5rem) 0;
+  background-size: calc(var(--depth, 0) * var(--tree-indent)) 100%;
+}
+
+.file-tree__row:hover {
+  background-color: var(--color-hover);
+}
+
+.file-tree__row--active,
+.file-tree__row--active:hover {
+  background-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
 }
 
 .file-tree__entry {
   flex: 1;
   min-width: 0;
-  height: 1.875rem;
+  height: 1.5rem;
+  min-height: 0;
   justify-content: flex-start;
   gap: var(--space-1);
-  padding: 0 var(--space-2);
-  overflow: hidden;
+  padding: 0 var(--space-1) 0 0;
+  border-radius: 0;
   background: transparent;
-  font-family: var(--font-mono);
+  color: var(--color-text);
+  font-family: var(--font-sans);
   font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.file-tree__entry:hover:not(:disabled) {
+  background: transparent;
+}
+
+.file-tree__entry .file-tree__icon {
+  color: var(--color-text-muted);
+}
+
+/* Dato del lenguaje, no del tema: llega por variable desde el componente. */
+.file-tree__entry .file-tree__icon--colored {
+  color: var(--file-color);
+}
+
+.file-tree__name {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.file-tree__entry:hover:not(:disabled) {
-  background: var(--color-hover);
-}
-
-.file-tree__entry[aria-current='true'] {
-  background: var(--color-sunken);
-  color: var(--color-link);
-  font-weight: 600;
-}
-
+/* El hueco del triángulo existe también en los archivos, para alinear los nombres. */
 .file-tree__chevron {
+  display: inline-flex;
   flex: none;
-  width: 0.875rem;
-  color: var(--color-text-muted);
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.1s;
+}
+
+.file-tree__entry[aria-expanded='true'] > .file-tree__chevron {
+  transform: rotate(90deg);
+}
+
+/* El menú de cada entrada solo se ve al pasar por la fila, con el foco dentro
+   o abierto (sigue en el DOM y se alcanza con el teclado). */
+.file-tree__row .row-menu__trigger {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  margin-right: var(--space-1);
+  opacity: 0;
+}
+
+.file-tree__row:hover .row-menu__trigger,
+.file-tree__row:focus-within .row-menu__trigger,
+.file-tree__row .row-menu__trigger[aria-expanded='true'] {
+  opacity: 1;
 }
 
 /* Lo que pone la app (`_solucion`, `_copia-…`), atenuado */
@@ -2299,6 +2413,7 @@ textarea.code-editor--fallback {
 }
 
 .file-tree__note {
+  flex: none;
   margin-left: var(--space-2);
   font-size: 0.75rem;
   color: var(--color-text-muted);

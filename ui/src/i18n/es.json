@@ -462,6 +462,7 @@
       "refresh": "Actualizar",
       "newFile": "Nuevo archivo",
       "newFolder": "Nueva carpeta",
+      "collapseAll": "Plegar carpetas",
       "newFileName": "Nombre del archivo nuevo",
       "newFolderName": "Nombre de la carpeta nueva",
       "renameLabel": "Nuevo nombre de {{name}}",

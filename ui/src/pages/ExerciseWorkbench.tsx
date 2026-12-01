@@ -11,6 +11,7 @@ import ExerciseMenu from '../components/ExerciseMenu'
 import ExercisePanel from '../components/ExercisePanel'
 import FileEditor from '../components/FileEditor'
 import FileTree from '../components/FileTree'
+import { baseName } from '../components/workspacePaths'
 import LeaveGuard from '../components/LeaveGuard'
 import Markdown from '../components/Markdown'
 import OutputPanel from '../components/OutputPanel'
@@ -138,6 +139,7 @@ function Workbench({ exercise, onReload, exitPath, header }: Props) {
       <div className="exercise-workbench">
         <FileTree
           nodes={files.tree}
+          rootName={exercise.workspacePath ? baseName(exercise.workspacePath) : undefined}
           error={folderMissing ? null : files.treeError}
           banner={
             folderMissing && (

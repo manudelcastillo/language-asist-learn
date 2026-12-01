@@ -127,3 +127,10 @@ export function languageColors(name: string): { background: string; text: string
   const text = 1.05 / (l + 0.05) >= (l + 0.05) / 0.05 ? '#ffffff' : '#000000'
   return { background, text }
 }
+
+/** El color del lenguaje de un archivo, por su extensión (o su nombre, p. ej. `Dockerfile`); `null` si no se conoce. */
+export function fileColor(fileName: string): string | null {
+  const id = fileName.includes('.') ? fileName.slice(fileName.lastIndexOf('.') + 1) : fileName
+  const name = NAMES[id.toLowerCase()]
+  return (name && COLORS[name]) ?? null
+}

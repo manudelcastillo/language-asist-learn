@@ -462,6 +462,7 @@
       "refresh": "Refresh",
       "newFile": "New file",
       "newFolder": "New folder",
+      "collapseAll": "Collapse folders",
       "newFileName": "New file name",
       "newFolderName": "New folder name",
       "renameLabel": "New name for {{name}}",
