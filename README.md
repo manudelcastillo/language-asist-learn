@@ -28,7 +28,9 @@ descarta y se conserva lo anterior.
 El hito 3 añade ejercicios: mini-proyectos generados por la IA, verificados y ejecutados en
 Docker, con editor en la app, tutor y revisión.
 
-1. En una sección pulsa "Practicar": la IA propone tres ejercicios.
+1. En una sección con contenido pulsa "Ir a la práctica" y, en la pantalla de práctica,
+   "Practicar": la IA propone tres ejercicios (fácil, media y difícil). La práctica
+   recomienda el primero sin superar y muestra tu progreso en el plan.
 2. Abre uno y pulsa "Preparar ejercicio". La app genera los archivos y lo construye y verifica
    en Docker (con la solución, los tests pasan; sin ella, fallan). Si falla, lo corrige hasta
    2 veces; después queda como fallido.
