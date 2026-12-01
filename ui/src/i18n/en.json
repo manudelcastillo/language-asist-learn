@@ -618,6 +618,48 @@
     "banner": {
       "title": "Reviewing “{{name}}”",
       "checkFirst": "Check your solution: once the tests pass you can grade yourself Good or Easy."
+    },
+    "concepts": {
+      "title": "My concepts",
+      "back": "Today's review",
+      "empty": "You have no concepts yet. Add them with \"I'm struggling\" from a lesson or an exercise.",
+      "suggestions": "Suggestions",
+      "reason": {
+        "failedChecks": "You failed several checks",
+        "hint": "You asked for a hint"
+      },
+      "add": "Add",
+      "dismiss": "Dismiss",
+      "theory": "Theory",
+      "practice": "Practice",
+      "dueToday": "due today",
+      "dueTomorrow": "due tomorrow",
+      "dueInDays": "due in {{n}} days",
+      "box": "Box {{level}} of {{max}}",
+      "menu": "Actions for {{name}}",
+      "edit": "Edit",
+      "restart": "Restart",
+      "delete": "Delete",
+      "restartConfirm": "The concept goes back to box 0 and is due today.",
+      "deleteConfirm": "The concept and its cards are deleted. This cannot be undone.",
+      "dismissed_one": "{{count}} dismissed",
+      "dismissed_other": "{{count}} dismissed",
+      "show": "Show",
+      "hide": "Hide",
+      "generateCards": "Generate cards",
+      "noCards": "No cards yet.",
+      "editor": {
+        "name": "Name",
+        "note": "Note (optional)",
+        "cards": "Cards",
+        "question": "Question {{n}}",
+        "answer": "Answer {{n}}",
+        "addCard": "Add card",
+        "removeCard": "Remove card {{n}}",
+        "save": "Save",
+        "cancel": "Cancel",
+        "generating": "The cards are being written by the AI. If you change the cards and save, the generation is cancelled and what you wrote stays."
+      }
     }
   }
 }

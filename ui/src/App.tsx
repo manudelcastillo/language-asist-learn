@@ -17,6 +17,7 @@ import PracticeView from './pages/learning/PracticeView'
 import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
 import RepoPage from './pages/RepoPage'
+import ConceptsPage from './pages/ConceptsPage'
 import ReviewPage from './pages/ReviewPage'
 import Settings from './pages/Settings'
 
@@ -54,6 +55,7 @@ const routes = [
       },
       { path: 'exercises/:exerciseId', element: <ExercisePage /> },
       { path: 'repaso', element: <ReviewPage /> },
+      { path: 'repaso/conceptos', element: <ConceptsPage /> },
       { path: 'settings', element: <Settings /> },
       ...devRoutes,
       { path: '*', element: <Navigate to="/" replace /> },

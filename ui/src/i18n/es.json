@@ -618,6 +618,48 @@
     "banner": {
       "title": "Repasando «{{name}}»",
       "checkFirst": "Comprueba tu solución: si los tests pasan, podrás calificarte con Bien o Fácil."
+    },
+    "concepts": {
+      "title": "Mis conceptos",
+      "back": "Repaso de hoy",
+      "empty": "Aún no tienes conceptos. Añádelos con «Me cuesta» desde una lección o un ejercicio.",
+      "suggestions": "Sugerencias",
+      "reason": {
+        "failedChecks": "Has fallado varias comprobaciones",
+        "hint": "Pediste una pista"
+      },
+      "add": "Añadir",
+      "dismiss": "Descartar",
+      "theory": "Teórico",
+      "practice": "Práctico",
+      "dueToday": "vuelve hoy",
+      "dueTomorrow": "vuelve mañana",
+      "dueInDays": "vuelve en {{n}} días",
+      "box": "Caja {{level}} de {{max}}",
+      "menu": "Acciones de {{name}}",
+      "edit": "Editar",
+      "restart": "Reiniciar",
+      "delete": "Borrar",
+      "restartConfirm": "El concepto vuelve a la caja 0 y toca repasarlo hoy.",
+      "deleteConfirm": "Se borra el concepto y sus tarjetas. No se puede deshacer.",
+      "dismissed_one": "{{count}} descartado",
+      "dismissed_other": "{{count}} descartados",
+      "show": "Ver",
+      "hide": "Ocultar",
+      "generateCards": "Generar tarjetas",
+      "noCards": "Sin tarjetas todavía.",
+      "editor": {
+        "name": "Nombre",
+        "note": "Nota (opcional)",
+        "cards": "Tarjetas",
+        "question": "Pregunta {{n}}",
+        "answer": "Respuesta {{n}}",
+        "addCard": "Añadir tarjeta",
+        "removeCard": "Quitar tarjeta {{n}}",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "generating": "Se están escribiendo las tarjetas con IA. Si cambias las tarjetas y guardas, se cancela la generación y se queda lo que hayas escrito."
+      }
     }
   }
 }

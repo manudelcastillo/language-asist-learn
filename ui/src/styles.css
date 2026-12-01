@@ -3117,3 +3117,113 @@ textarea.code-editor--fallback {
   border-radius: var(--radius);
   box-shadow: 0 0 0 1px var(--color-border);
 }
+
+/* --- Mis conceptos --- */
+
+.concepts-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: var(--content-width);
+}
+
+.concepts-page > h1,
+.concepts-page > p,
+.concepts-page__block > h2 {
+  margin: 0;
+}
+
+.concepts-page__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.concepts-page__dismissed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.concepts-page__dismissed > p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.concepts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.concept-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.concept-row__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.concept-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.concept-row__main > p {
+  margin: 0;
+}
+
+.concept-row__name {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.concept-row .actions {
+  align-items: center;
+}
+
+/* Editor de un concepto, dentro de su tarjeta. */
+.concept-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.concept-editor__cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.concept-editor__cards > legend {
+  padding: 0;
+  font-weight: 500;
+}
+
+.concept-editor__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-sunken);
+  --button-bg: var(--color-surface);
+}
+
+.concept-editor__card textarea {
+  background: var(--color-surface);
+}
+
+.concept-editor__card > button {
+  align-self: flex-start;
+}
