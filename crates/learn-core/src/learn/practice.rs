@@ -24,6 +24,7 @@ use crate::exercises::{
 use crate::learnings::LearningRepo;
 use crate::ops::{OperationKind, OperationStage, OperationTarget, Operations};
 use crate::paths::AppPaths;
+use crate::review::actions::suggest_if_stuck_in;
 use crate::runner::{
     BuildEnv, ContainerRuntime, DockerStatus, ENV_IMAGE_PREFIX, RunOutput, RunRequest, RunnerError,
 };
@@ -321,8 +322,11 @@ impl Session<'_> {
     }
 
     /// Guarda el intento (y, si es un "Comprobar" que pasa, el ejercicio
-    /// como superado) salvo que se haya cancelado.
+    /// como superado) salvo que se haya cancelado. Un "Comprobar" con los
+    /// tests en rojo puede, en la misma transacción, sugerir el ejercicio
+    /// para repasar.
     fn save_attempt(&self, kind: AttemptKind, passed: Option<bool>, out: RunOutput) -> Result<()> {
+        let failed_check = kind == AttemptKind::Check && passed == Some(false) && !out.timed_out;
         let attempt = NewAttempt {
             kind,
             passed,
@@ -333,7 +337,11 @@ impl Session<'_> {
         };
         self.store.with_tx(|conn| {
             not_cancelled(self.cancel)?;
-            ExerciseRepo::add_attempt_in(conn, self.exercise_id, attempt).map(|_| ())
+            ExerciseRepo::add_attempt_in(conn, self.exercise_id, attempt)?;
+            if failed_check {
+                suggest_if_stuck_in(conn, self.exercise_id)?;
+            }
+            Ok(())
         })
     }
 }

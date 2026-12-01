@@ -1,6 +1,7 @@
 //! Repaso espaciado: conceptos (teóricos o prácticos), sus tarjetas y la
 //! programación por cajas.
 
+pub(crate) mod actions;
 mod schedule;
 mod store;
 

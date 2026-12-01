@@ -11,6 +11,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::learnings::{LearningRepo, count_at, now, opt_uuid_at, uuid_at};
+use crate::review::ConceptRepo;
 use crate::store::Store;
 use crate::{Error, Result};
 
@@ -610,12 +611,15 @@ impl ExerciseRepo {
         })
     }
 
-    /// Borra el ejercicio con sus intentos, mensajes y revisiones.
+    /// Borra el ejercicio con sus intentos, mensajes y revisiones. Su
+    /// concepto de repaso activo pasa a teórico; uno sugerido o descartado
+    /// se borra.
     pub fn delete(store: &Store, id: Uuid) -> Result<()> {
         store.with_tx(|conn| Self::delete_in(conn, id))
     }
 
     pub(crate) fn delete_in(conn: &Connection, id: Uuid) -> Result<()> {
+        ConceptRepo::detach_exercise_in(conn, id)?;
         let changed = conn.execute("DELETE FROM exercises WHERE id = ?1", [id.to_string()])?;
         require_changed(changed, id)
     }

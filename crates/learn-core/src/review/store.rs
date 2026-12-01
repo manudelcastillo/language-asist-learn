@@ -83,7 +83,7 @@ fn concept_from_row(r: &Row) -> rusqlite::Result<Concept> {
         status: db_enum(r.get(10)?, ConceptStatus::Active),
         source: db_enum(r.get(11)?, ConceptSource::Manual),
         reason: reason.map(|v| db_enum(v, SuggestionReason::Hint)),
-        level: u8::try_from(level).unwrap_or(super::MAX_LEVEL),
+        level: u8::try_from(level).expect("la tabla limita la caja a 0..=5"),
         due_on: parse_date(&due)
             .ok_or_else(|| unreadable(14, format!("fecha ilegible ({due})")))?,
         reviewed_at: opt_time_at(r, 15)?,
@@ -132,8 +132,6 @@ fn cards_in(conn: &Connection, concept_id: Uuid) -> Result<Vec<Card>> {
 
 pub struct ConceptRepo;
 
-// Lo usan las tareas siguientes del hito (fachada y comandos).
-#[allow(dead_code)]
 impl ConceptRepo {
     pub(crate) fn insert_in(conn: &Connection, new: NewConcept) -> Result<Uuid> {
         let name = new.name.trim();
@@ -693,5 +691,84 @@ mod tests {
             let err = f.store.with_tx(|c| ConceptRepo::get_in(c, id)).unwrap_err();
             assert!(matches!(err, Error::NotFound(_)), "{status:?}");
         }
+    }
+
+    /// A nivel de tabla, sin `detach_exercise_in`: borrar el ejercicio deja
+    /// el concepto con `exercise_id` nulo.
+    #[test]
+    fn deleting_the_exercise_row_clears_exercise_id() {
+        let f = fixture();
+        let id = practice(&f, ConceptStatus::Active);
+        f.store
+            .with_conn(|c| {
+                c.execute(
+                    "DELETE FROM exercises WHERE id = ?1",
+                    [f.exercise.to_string()],
+                )
+            })
+            .unwrap();
+        let concept = f.store.with_tx(|c| ConceptRepo::get_in(c, id)).unwrap();
+        assert_eq!((concept.exercise_id, concept.exercise_title), (None, None));
+    }
+
+    #[test]
+    fn deleting_a_concept_deletes_its_history_and_cards() {
+        let f = fixture();
+        let id = insert(&f, "x", ConceptStatus::Active, TODAY);
+        let other = insert(&f, "y", ConceptStatus::Active, TODAY);
+        f.store
+            .with_tx(|c| {
+                ConceptRepo::replace_cards_in(c, id, &cards(&["a"]))?;
+                ConceptRepo::add_review_in(c, id, Grade::Good, 0, 1)?;
+                ConceptRepo::add_review_in(c, other, Grade::Again, 0, 0)
+            })
+            .unwrap();
+        f.store.with_tx(|c| ConceptRepo::delete_in(c, id)).unwrap();
+        let count = |table: &str| -> i64 {
+            f.store
+                .with_conn(|c| {
+                    c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                })
+                .unwrap()
+        };
+        assert_eq!(count("concept_reviews"), 1);
+        assert_eq!(count("concept_cards"), 0);
+    }
+
+    #[test]
+    fn one_concept_per_exercise_at_most() {
+        let f = fixture();
+        practice(&f, ConceptStatus::Dismissed);
+        let mut again = new_concept(&f, "otro", ConceptStatus::Suggested, TODAY);
+        again.kind = ConceptKind::Practice;
+        again.exercise_id = Some(f.exercise);
+        let err = f
+            .store
+            .with_tx(|c| ConceptRepo::insert_in(c, again))
+            .unwrap_err();
+        assert!(matches!(err, Error::Db(_)), "{err:?}");
+        // Sin ejercicio no hay límite.
+        insert(&f, "a", ConceptStatus::Active, TODAY);
+        insert(&f, "b", ConceptStatus::Active, TODAY);
+    }
+
+    #[test]
+    fn level_is_limited_to_the_boxes() {
+        let f = fixture();
+        let id = insert(&f, "x", ConceptStatus::Active, TODAY);
+        let err = f
+            .store
+            .with_tx(|c| {
+                ConceptRepo::update_in(
+                    c,
+                    id,
+                    ConceptChange {
+                        level: Some(6),
+                        ..Default::default()
+                    },
+                )
+            })
+            .unwrap_err();
+        assert!(matches!(err, Error::Db(_)), "{err:?}");
     }
 }

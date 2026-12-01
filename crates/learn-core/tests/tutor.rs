@@ -20,7 +20,7 @@ use learn_core::runner::{FakeRuntime, Scripted};
 use learn_core::secrets::{MemorySecretStore, SecretStore};
 use learn_core::settings::{AiSettings, AppSettings, UiLanguage};
 use learn_core::store::Store;
-use learn_core::{App, Error};
+use learn_core::{App, ConceptKind, ConceptSource, ConceptStatus, Error, SuggestionReason};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -353,6 +353,44 @@ async fn hint_streams_and_saves_both_messages() {
     );
     let body = &h.requests().await[0];
     assert_eq!(body["max_tokens"], 4_000);
+}
+
+/// Pedir una pista sugiere el ejercicio para repasar (aunque la respuesta
+/// falle: la pregunta ya se guardó); revisar la solución no.
+#[tokio::test(flavor = "multi_thread")]
+async fn hint_suggests_the_exercise_for_review() {
+    let h = harness().await;
+    script(&h.server, vec![answer("## Revisión")]).await;
+    let id = h.app.start_review(h.exercise_id).unwrap();
+    assert_eq!(h.finished(id).await.status, OperationStatus::Done);
+    assert!(h.app.concepts().unwrap().is_empty());
+
+    script(
+        &h.server,
+        vec![sse_response(sse_body(&["a medias"], Some("Overloaded")))],
+    )
+    .await;
+    let id = h.app.start_hint(h.exercise_id, "ayuda".into()).unwrap();
+    assert_eq!(h.finished(id).await.status, OperationStatus::Failed);
+
+    let concepts = h.app.concepts().unwrap();
+    assert_eq!(concepts.len(), 1);
+    let concept = &concepts[0];
+    assert_eq!(concept.exercise_id, Some(h.exercise_id));
+    assert_eq!(concept.kind, ConceptKind::Practice);
+    assert_eq!(concept.status, ConceptStatus::Suggested);
+    assert_eq!(concept.source, ConceptSource::Auto);
+    assert_eq!(concept.reason, Some(SuggestionReason::Hint));
+    assert_eq!(concept.name, "Suma");
+
+    // Otra pista no duplica; descartada, no vuelve.
+    h.app.dismiss_concept(concept.id).unwrap();
+    script(&h.server, vec![answer("ok")]).await;
+    let id = h.app.start_hint(h.exercise_id, "otra".into()).unwrap();
+    assert_eq!(h.finished(id).await.status, OperationStatus::Done);
+    let concepts = h.app.concepts().unwrap();
+    assert_eq!(concepts.len(), 1);
+    assert_eq!(concepts[0].status, ConceptStatus::Dismissed);
 }
 
 #[tokio::test(flavor = "multi_thread")]

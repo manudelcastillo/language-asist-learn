@@ -27,8 +27,9 @@ pub fn schedule(level: u8, grade: Grade, today: Date) -> (u8, Date) {
 pub fn local_today() -> Date {
     use chrono::Datelike;
     let d = chrono::Local::now().date_naive();
-    let month = time::Month::try_from(d.month() as u8).unwrap_or(time::Month::January);
-    Date::from_calendar_date(d.year(), month, d.day() as u8).unwrap_or(Date::MIN)
+    let month = time::Month::try_from(d.month() as u8).expect("chrono da meses de 1 a 12");
+    Date::from_calendar_date(d.year(), month, d.day() as u8)
+        .expect("chrono da fechas de calendario válidas")
 }
 
 #[cfg(test)]
