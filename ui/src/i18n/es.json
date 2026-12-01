@@ -155,7 +155,8 @@
       "run": "Ejecutando…",
       "check": "Comprobando…",
       "hint": "Pensando una pista…",
-      "review": "Revisando tu solución…"
+      "review": "Revisando tu solución…",
+      "cards": "Escribiendo las tarjetas…"
     },
     "progress": "{{steps}}/{{maxSteps}} pasos · {{kb}} KB leídos",
     "cancel": "Cancelar",
@@ -587,6 +588,34 @@
     "exercise": {
       "struggle": "Me cuesta",
       "alreadyAdded": "Ya está en tus repasos"
+    },
+    "session": {
+      "title": "Repaso de hoy",
+      "position": "{{n}} de {{total}}",
+      "showAnswer": "Mostrar respuesta",
+      "noCards": "Este concepto aún no tiene tarjetas.",
+      "generateCards": "Generar tarjetas",
+      "skip": "Saltar",
+      "redo": "Rehacer ejercicio",
+      "redoConfirm": "Se guarda lo que tienes en una copia y vuelves a los archivos de partida.",
+      "cantRedo": "No se puede rehacer ahora: {{reason}}. Califícate igualmente.",
+      "notPrepared": "el ejercicio no está listo ({{status}})",
+      "done": "Repaso hecho por hoy",
+      "backTomorrow": "{{n}} vuelven mañana",
+      "empty": "Nada que repasar hoy",
+      "myConcepts": "Mis conceptos"
+    },
+    "grade": {
+      "label": "¿Cómo te ha ido?",
+      "again": "Otra vez",
+      "good": "Bien",
+      "easy": "Fácil",
+      "tomorrow": "mañana",
+      "inDays": "en {{n}} días"
+    },
+    "banner": {
+      "title": "Repasando «{{name}}»",
+      "checkFirst": "Comprueba tu solución: si los tests pasan, podrás calificarte con Bien o Fácil."
     }
   }
 }

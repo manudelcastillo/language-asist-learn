@@ -155,7 +155,8 @@
       "run": "Running…",
       "check": "Checking…",
       "hint": "Thinking of a hint…",
-      "review": "Reviewing your solution…"
+      "review": "Reviewing your solution…",
+      "cards": "Writing the cards…"
     },
     "progress": "{{steps}}/{{maxSteps}} steps · {{kb}} KB read",
     "cancel": "Cancel",
@@ -587,6 +588,34 @@
     "exercise": {
       "struggle": "I'm struggling",
       "alreadyAdded": "Already in your reviews"
+    },
+    "session": {
+      "title": "Today's review",
+      "position": "{{n}} of {{total}}",
+      "showAnswer": "Show answer",
+      "noCards": "This concept has no cards yet.",
+      "generateCards": "Generate cards",
+      "skip": "Skip",
+      "redo": "Redo exercise",
+      "redoConfirm": "Your files are saved to a copy and you start again from the starter files.",
+      "cantRedo": "It can't be redone right now: {{reason}}. Grade yourself anyway.",
+      "notPrepared": "the exercise isn't ready ({{status}})",
+      "done": "Done for today",
+      "backTomorrow": "{{n}} come back tomorrow",
+      "empty": "Nothing to review today",
+      "myConcepts": "My concepts"
+    },
+    "grade": {
+      "label": "How did it go?",
+      "again": "Again",
+      "good": "Good",
+      "easy": "Easy",
+      "tomorrow": "tomorrow",
+      "inDays": "in {{n}} days"
+    },
+    "banner": {
+      "title": "Reviewing “{{name}}”",
+      "checkFirst": "Check your solution: once the tests pass you can grade yourself Good or Easy."
     }
   }
 }

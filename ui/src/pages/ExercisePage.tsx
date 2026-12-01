@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import type { ExerciseDetail } from '../api/types'
 import ErrorMessage from '../components/ErrorMessage'
 import ExerciseStatusChip, { DifficultyChip } from '../components/ExerciseStatusChip'
+import PracticeReviewBanner from '../components/PracticeReviewBanner'
 import ExercisePreparation from './ExercisePreparation'
 import ExerciseWorkbench from './ExerciseWorkbench'
 
@@ -81,6 +82,9 @@ function LoadedExercise({
   const [reloadError, setReloadError] = useState<unknown>(null)
   const planGone = usePlanGone(exercise.learningId)
   const prepared = exercise.status === 'ready' || exercise.status === 'passed'
+  // Modo repaso: viene de "Rehacer ejercicio" en "Repaso de hoy".
+  const [searchParams] = useSearchParams()
+  const reviewConceptId = searchParams.get('repaso')
 
   const reload = useCallback(
     (): Promise<ExerciseDetail | null> =>
@@ -122,6 +126,7 @@ function LoadedExercise({
         <ExerciseStatusChip exercise={exercise} />
         {menu}
       </div>
+      {reviewConceptId && <PracticeReviewBanner conceptId={reviewConceptId} exercise={exercise} />}
       {prepared && reloadError !== null && <ErrorMessage error={reloadError} />}
     </header>
   )

@@ -1787,6 +1787,136 @@ details[open] > summary {
   --button-bg: var(--color-sunken);
 }
 
+/* --- Repaso de hoy --- */
+
+.review-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.review-page > h1,
+.review-page > p {
+  margin: 0;
+}
+
+.review-page__progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.review-page__count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.review-card > * {
+  margin: 0;
+}
+
+.review-card > h2 {
+  overflow-wrap: anywhere;
+}
+
+.review-card__note {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Pregunta y respuesta: la respuesta, hundida, para distinguirla al descubrirla. */
+.review-card__question {
+  font-size: var(--font-size-lead);
+}
+
+.review-card__answer {
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-sunken);
+  font-size: var(--font-size-reading);
+}
+
+.review-card__question > :last-child,
+.review-card__answer > :last-child {
+  margin-bottom: 0;
+}
+
+.review-card__exercise > p {
+  margin: 0;
+}
+
+.review-card__exercise-title {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.review-card .warning-message {
+  margin: 0;
+}
+
+.review-grade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Calificación: el nombre y, debajo, cuándo vuelve. */
+.review-grade__button {
+  flex-direction: column;
+  height: auto;
+  min-height: var(--button-height-lg);
+  min-width: 8rem;
+  padding-block: var(--space-2);
+  line-height: 1.2;
+}
+
+.review-grade__when {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* Aviso del modo repaso en la cabecera del ejercicio. */
+.review-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: inset 4px 0 0 var(--color-accent);
+}
+
+.review-banner > p {
+  margin: 0;
+}
+
+.review-banner__title {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.review-banner__hint {
+  flex: 1 1 16rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.review-banner .review-grade__button {
+  min-height: var(--control-height);
+}
+
 /* --- Docker --- */
 
 /* "Comprobando Docker…" mientras llega el estado */

@@ -17,6 +17,7 @@ import PracticeView from './pages/learning/PracticeView'
 import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
 import RepoPage from './pages/RepoPage'
+import ReviewPage from './pages/ReviewPage'
 import Settings from './pages/Settings'
 
 // Muestra de la guía de estilo: solo en desarrollo; el build de producción la descarta.
@@ -52,6 +53,7 @@ const routes = [
         ],
       },
       { path: 'exercises/:exerciseId', element: <ExercisePage /> },
+      { path: 'repaso', element: <ReviewPage /> },
       { path: 'settings', element: <Settings /> },
       ...devRoutes,
       { path: '*', element: <Navigate to="/" replace /> },
