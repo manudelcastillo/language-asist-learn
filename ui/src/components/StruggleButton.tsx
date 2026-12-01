@@ -130,7 +130,10 @@ function StrugglePanel({
               aria-pressed={picked.includes(concept)}
               onClick={() => toggle(concept)}
             >
-              <InlineCode text={concept} />
+              {/* Un solo hijo: el botón es flex y partiría el texto y el código en columnas. */}
+              <span>
+                <InlineCode text={concept} />
+              </span>
             </button>
           ))}
         </div>

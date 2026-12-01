@@ -3317,9 +3317,10 @@ textarea.code-editor--fallback {
   font-size: 0.9em;
 }
 
-/* Sobre una píldora seleccionada el código conserva el color de la píldora. */
-[aria-pressed='true'] .inline-code {
+/* Dentro de una píldora el código va en su tipo, sin fondo propio: no rompe la píldora. */
+.filter-chips .inline-code {
+  padding: 0;
   background: transparent;
   color: inherit;
-  text-decoration: underline dotted;
+  font-size: 1em;
 }
