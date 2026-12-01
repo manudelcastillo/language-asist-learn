@@ -36,6 +36,18 @@ function suggestion(client: FakeClient, reason: 'failedChecks' | 'hint' = 'faile
 }
 
 describe('ConceptsPage', () => {
+  test('un práctico llamado como su ejercicio muestra la sección, no repite el nombre', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning({ sections: [{ title: 'Bucles y rangos' }] })
+    const exercise = client.seedExercise({ learningId: learning.id, title: 'Contar hasta diez' })
+    client.seedConcept({ exerciseId: exercise.id, status: 'suggested', source: 'auto', reason: 'hint' })
+    client.seedConcept({ exerciseId: client.seedExercise({ learningId: learning.id, title: 'Otro' }).id, name: 'Renombrado' })
+    await renderConcepts(client)
+    expect(await screen.findByText('Bucles y rangos · Pediste una pista')).toBeTruthy()
+    expect(screen.getAllByText(/Contar hasta diez/)).toHaveLength(1)
+    expect(screen.getByText(/^Otro · vuelve hoy$/)).toBeTruthy()
+  })
+
   test('sugerencias arriba con su motivo; Añadir y Descartar llaman, refrescan y notifican', async () => {
     const client = new FakeClient()
     const first = suggestion(client)

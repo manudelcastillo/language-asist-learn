@@ -1,10 +1,15 @@
+import { ApiProvider } from '../api/ApiContext'
 import { AppError } from '../api/client'
+import { FakeClient } from '../api/fakeClient'
 import BrandMark from '../components/BrandMark'
 import ConfirmButton from '../components/ConfirmButton'
 import ErrorMessage from '../components/ErrorMessage'
 import { DifficultyChip } from '../components/ExerciseStatusChip'
 import Markdown from '../components/Markdown'
 import ProgressBar from '../components/ProgressBar'
+import ReviewCard from '../components/ReviewCard'
+import ReviewGradeButtons from '../components/ReviewGradeButtons'
+import StruggleButton from '../components/StruggleButton'
 
 /*
  * Muestra viva de la guía de estilo (docs/guia-de-estilo.md): las piezas
@@ -42,6 +47,30 @@ const SAMPLE_MARKDOWN = [
   '}',
   '```',
 ].join('\n')
+
+/*
+ * Las piezas del repaso llaman a la API al pulsarlas: en la muestra usan un
+ * cliente falso propio, para no tocar datos reales.
+ */
+const reviewClient = new FakeClient()
+const reviewLearning = reviewClient.seedLearning({
+  technology: 'Rust',
+  sections: [{ title: 'Propiedad', content: 'Texto', concepts: ['Propiedad', 'Préstamos', 'Lifetimes'] }],
+})
+const reviewSection = reviewLearning.sections[0]
+const reviewConcept = reviewClient.seedConcept({
+  learningId: reviewLearning.id,
+  sectionId: reviewSection.id,
+  name: 'Préstamos',
+  note: 'Cuándo se puede tener más de una referencia a la vez.',
+  level: 1,
+  cards: [
+    {
+      question: '¿Cuántas referencias `&mut` a un valor puede haber a la vez?',
+      answer: 'Una sola, y mientras exista no puede haber referencias `&`.',
+    },
+  ],
+})
 
 function Swatch({ name }: { name: string }) {
   // Valor resuelto en el tema actual (no se actualiza si cambia el del sistema: basta recargar).
@@ -153,6 +182,20 @@ export default function StyleGuide() {
         </div>
         <ErrorMessage error={new AppError('internal', 'Detalle del error.')} />
       </section>
+
+      <ApiProvider client={reviewClient}>
+        <section className="card">
+          <h2>Repaso</h2>
+          <h3>Panel flotante con campos</h3>
+          <p className="hint">«Me cuesta»: botón tenue que abre un panel con píldoras, un campo y una acción.</p>
+          <div className="actions">
+            <StruggleButton section={reviewSection} />
+          </div>
+          <h3>Botones de calificación</h3>
+          <ReviewGradeButtons concept={reviewConcept} onGraded={() => {}} />
+        </section>
+        <ReviewCard concept={reviewConcept} onGraded={() => {}} onSkip={() => {}} />
+      </ApiProvider>
 
       <section className="card">
         <h2>Contenido generado</h2>

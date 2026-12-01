@@ -131,8 +131,13 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Botón grande | `.button--large` | acciones de página (Continuar, Ir a la práctica) |
 | Botón de icono | `button` con `aria-label` **y** `title`, SVG `aria-hidden` | barras de herramientas densas (explorador) |
 | Menú de fila | `RowMenu` | acciones de un elemento de lista; se ve al pasar o con foco |
+| Panel flotante con campos | `.struggle-panel` con `@floating-ui/react` (`useRole` `dialog`, `FloatingFocusManager`), abierto por un botón tenue (`StruggleButton`) | apuntar algo breve sin salir de la página ("Me cuesta"): título `h3`, píldoras seleccionables, un campo y una sola acción principal |
 | Píldora | `.chip` + `--easy/--medium/--hard/--ready/--passed/--granted/--preparing/--failed/--recommended/--neutral` | estado o categoría corta |
 | Barra de progreso | `ProgressBar` | "N de M" hechas |
+| Píldoras seleccionables | `.filter-chips` con `<button aria-pressed>`, en un `role="group"` con nombre propio | filtrar o elegir varias opciones cortas |
+| Calificación | `ReviewGradeButtons` (`.review-grade__button`) | Otra vez / Bien / Fácil, cada uno con cuándo vuelve; "Bien" es el principal |
+| Tarjeta de repaso | `ReviewCard` (`.review-card`) | un concepto del repaso: antetítulo con el plan, pregunta, respuesta hundida al descubrirla y calificación |
+| Contador en la cabecera | `.chip.chip--recommended.app-header__count` con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
 | Aviso | `.warning-message` (`role="note"`) | algo a saber antes de seguir |
 | Error | `ErrorMessage` | un fallo, con título y detalle |
@@ -142,6 +147,17 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Contenido de la IA | `Markdown` / `StreamingMarkdown` | todo texto generado; nunca HTML crudo |
 | Bloque de código | lo pinta `Markdown` (`CodeBlock`) | etiqueta de lenguaje con su color y botón de copiar |
 | Editor | `CodeEditor` (Monaco, carga perezosa) | editar archivos; nunca en la carga inicial |
+
+### Panel flotante con campos
+
+Para pedir uno o dos datos sin cambiar de página (hoy, "Me cuesta" en la lección):
+
+- Lo abre un botón tenue con `aria-haspopup="dialog"` y `aria-expanded`; el panel es un diálogo con `aria-labelledby` a su título.
+- Superficie con `--shadow-float` y `--radius-card`, como `RowMenu`; ancho `min(26rem, 100vw - 2rem)` y se recoloca para no salirse.
+- El foco entra al abrir y vuelve al botón al cerrar; Escape o un clic fuera cierran sin hacer nada.
+- Las píldoras sobre el panel llevan fondo hundido; si van en un grupo, el grupo tiene nombre propio (no el del diálogo).
+- Una sola acción principal, deshabilitada mientras no haya nada que enviar; el error va dentro del panel y no lo cierra; el éxito cierra y se confirma con un aviso de sonner.
+- El contenido se monta al abrir: cada vez empieza en blanco.
 
 ---
 

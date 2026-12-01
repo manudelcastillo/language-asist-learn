@@ -32,7 +32,7 @@ async function setup(status: 'ready' | 'outlined', existing?: 'active' | 'dismis
     </DockerStatusProvider>,
     client,
   )
-  return { exercise, add, list, changed }
+  return { client, exercise, add, list, changed }
 }
 
 const openMenu = () => act(async () => fireEvent.click(screen.getByRole('button', { name: 'Más' })))
@@ -71,5 +71,29 @@ describe('ExerciseMenu: Me cuesta', () => {
     await openMenu()
     const item = (await screen.findByRole('button', { name: 'Me cuesta' })) as HTMLButtonElement
     expect(item.disabled).toBe(false)
+  })
+
+  test('deshabilitada hasta saber si ya está en los repasos', async () => {
+    const { client, list } = await setup('ready', 'active')
+    let release: () => void = () => {}
+    list.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return FakeClient.prototype.listConcepts.call(client)
+    })
+    await openMenu()
+    const item = (await screen.findByRole('button', { name: 'Me cuesta' })) as HTMLButtonElement
+    expect(item.disabled).toBe(true)
+    await act(async () => release())
+    expect(
+      ((await screen.findByRole('button', { name: 'Ya está en tus repasos' })) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  test('si no llega la lista, la entrada queda disponible', async () => {
+    const { list } = await setup('ready')
+    list.mockRejectedValue(new Error('sin lista'))
+    await openMenu()
+    const item = (await screen.findByRole('button', { name: 'Me cuesta' })) as HTMLButtonElement
+    await waitFor(() => expect(item.disabled).toBe(false))
   })
 })

@@ -127,7 +127,7 @@ export default function ConceptsPage() {
                 <div className="concept-row__main">
                   <p className="concept-row__name">{concept.name}</p>
                   <p className="hint">
-                    {[concept.exerciseTitle, concept.reason && t(`review.concepts.reason.${concept.reason}`)]
+                    {[placeOf(concept), concept.reason && t(`review.concepts.reason.${concept.reason}`)]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -201,7 +201,7 @@ export default function ConceptsPage() {
                 <li key={concept.id} className="card concept-row">
                   <div className="concept-row__main">
                     <p className="concept-row__name">{concept.name}</p>
-                    <p className="hint">{concept.exerciseTitle ?? concept.sectionTitle}</p>
+                    <p className="hint">{placeOf(concept)}</p>
                   </div>
                   <div className="actions">
                     <button
@@ -220,6 +220,15 @@ export default function ConceptsPage() {
       )}
     </section>
   )
+}
+
+/**
+ * Dónde está el concepto: su ejercicio o su sección. Un práctico se llama
+ * como su ejercicio al crearse: entonces se muestra la sección, sin repetir el nombre.
+ */
+function placeOf(concept: Concept): string | null {
+  if (concept.exerciseTitle !== null && concept.exerciseTitle !== concept.name) return concept.exerciseTitle
+  return concept.sectionTitle
 }
 
 function dueText(t: ReturnType<typeof useTranslation>['t'], dueOn: string): string {
@@ -281,7 +290,7 @@ function ActiveRow({
     )
   }
 
-  const where = concept.kind === 'practice' ? concept.exerciseTitle : concept.sectionTitle
+  const where = placeOf(concept)
   return (
     <>
       <div className="concept-row__top">

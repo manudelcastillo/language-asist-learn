@@ -5,7 +5,9 @@
     "scrollToTop": "Back to top"
   },
   "nav": {
-    "settings": "Settings"
+    "settings": "Settings",
+    "review": "Review",
+    "reviewDue": "Review, {{n}} due"
   },
   "onboarding": {
     "title": "Tell us about yourself",
@@ -583,7 +585,8 @@
       "title": "What's hard for you?",
       "note": "What isn't clear? (optional)",
       "add": "Add to my reviews",
-      "added": "Added to your reviews"
+      "added": "Added to your reviews",
+      "concepts": "Key concepts of the section"
     },
     "exercise": {
       "struggle": "I'm struggling",
@@ -663,6 +666,14 @@
       "addNamed": "Add “{{name}}”",
       "dismissNamed": "Dismiss “{{name}}”",
       "generateCardsNamed": "Generate cards for “{{name}}”"
+    },
+    "home": {
+      "title": "Today's review",
+      "due_one": "{{count}} concept to review",
+      "due_other": "{{count}} concepts to review",
+      "action": "Review",
+      "suggested_one": "{{count}} suggestion",
+      "suggested_other": "{{count}} suggestions"
     }
   }
 }

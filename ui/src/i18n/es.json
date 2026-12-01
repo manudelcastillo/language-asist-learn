@@ -5,7 +5,9 @@
     "scrollToTop": "Volver arriba"
   },
   "nav": {
-    "settings": "Ajustes"
+    "settings": "Ajustes",
+    "review": "Repaso",
+    "reviewDue": "Repaso, {{n}} pendientes"
   },
   "onboarding": {
     "title": "Cuéntanos sobre ti",
@@ -583,7 +585,8 @@
       "title": "¿Qué te cuesta?",
       "note": "¿Qué no te queda claro? (opcional)",
       "add": "Añadir a mis repasos",
-      "added": "Añadido a tus repasos"
+      "added": "Añadido a tus repasos",
+      "concepts": "Conceptos clave de la sección"
     },
     "exercise": {
       "struggle": "Me cuesta",
@@ -663,6 +666,14 @@
       "addNamed": "Añadir «{{name}}»",
       "dismissNamed": "Descartar «{{name}}»",
       "generateCardsNamed": "Generar tarjetas de «{{name}}»"
+    },
+    "home": {
+      "title": "Repaso de hoy",
+      "due_one": "{{count}} concepto para repasar",
+      "due_other": "{{count}} conceptos para repasar",
+      "action": "Repasar",
+      "suggested_one": "{{count}} sugerencia",
+      "suggested_other": "{{count}} sugerencias"
     }
   }
 }

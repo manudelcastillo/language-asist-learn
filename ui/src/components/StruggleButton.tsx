@@ -121,7 +121,7 @@ function StrugglePanel({
         {t('review.struggle.title')}
       </h3>
       {section.concepts.length > 0 && (
-        <div className="filter-chips" role="group" aria-labelledby={titleId}>
+        <div className="filter-chips" role="group" aria-label={t('review.struggle.concepts')}>
           {section.concepts.map((concept) => (
             <button
               key={concept}

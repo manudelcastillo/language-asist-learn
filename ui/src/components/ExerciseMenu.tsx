@@ -174,26 +174,30 @@ function StruggleItem({
 }) {
   const { t } = useTranslation()
   const api = useApi()
-  const [already, setAlready] = useState(false)
+  // Hasta saber si ya está entre los activos, la entrada no se puede pulsar.
+  const [state, setState] = useState<'loading' | 'already' | 'available'>('loading')
   useEffect(() => {
     let current = true
-    api
-      .listConcepts()
-      .then((concepts) => {
+    api.listConcepts().then(
+      (concepts) => {
         if (current) {
-          setAlready(concepts.some((c) => c.exerciseId === exerciseId && c.status === 'active'))
+          const found = concepts.some((c) => c.exerciseId === exerciseId && c.status === 'active')
+          setState(found ? 'already' : 'available')
         }
-      })
-      // Sin la lista, la entrada sigue disponible: añadir es idempotente.
-      .catch(() => {})
+      },
+      // Sin la lista, la entrada queda disponible: añadir es idempotente.
+      () => {
+        if (current) setState('available')
+      },
+    )
     return () => {
       current = false
     }
   }, [api, exerciseId])
 
   return (
-    <button type="button" disabled={disabled || already} onClick={onAdd}>
-      {already ? t('review.exercise.alreadyAdded') : t('review.exercise.struggle')}
+    <button type="button" disabled={disabled || state !== 'available'} onClick={onAdd}>
+      {state === 'already' ? t('review.exercise.alreadyAdded') : t('review.exercise.struggle')}
     </button>
   )
 }

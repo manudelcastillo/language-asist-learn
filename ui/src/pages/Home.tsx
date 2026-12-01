@@ -6,6 +6,7 @@ import type { Learning, Repo } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from '../components/ErrorMessage'
 import ProgressBar from '../components/ProgressBar'
+import ReviewHomeCard from '../components/ReviewHomeCard'
 
 /** Resultado de comprobar si el proveedor guardado tiene la key que necesita. */
 type KeyCheck = { status: 'pending' } | { status: 'ok' } | { status: 'missing' } | { status: 'error'; error: unknown }
@@ -121,6 +122,7 @@ export default function Home() {
       )}
       {check.status === 'error' && <ErrorMessage error={check.error} />}
       {listsError !== null && <ErrorMessage error={listsError} />}
+      <ReviewHomeCard />
       <h2>{t('home.learnings.title')}</h2>
       {lists && (
         <ul className="card-grid home-grid">
@@ -129,7 +131,7 @@ export default function Home() {
               <p>{t('home.learnings.empty')}</p>
               <Link to="/new" className="button button--primary home-card__action">
                 <span aria-hidden="true">+ </span>
-          {t('home.newLearning')}
+                {t('home.newLearning')}
               </Link>
             </li>
           ) : (

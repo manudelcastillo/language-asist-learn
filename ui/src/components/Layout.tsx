@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAppState } from '../appState'
 import BrandMark from './BrandMark'
+import { useReviewSummary } from './reviewEvents'
 import ScrollToTop from './ScrollToTop'
 
 /** El elemento al que apunta el hash de la URL; `null` si no hay, no existe o el hash está mal formado. */
@@ -63,6 +64,9 @@ export default function Layout() {
     else if (changedPage) root.scrollTop = 0
   }, [pathname, hash, key])
 
+  // Pendientes de hoy: se vuelven a pedir al navegar (`key`) y al cambiar los repasos.
+  const due = useReviewSummary(profile !== null, key)?.due ?? 0
+
   const frame = FRAME[pageKind(pathname)]
 
   if (!profile && pathname !== '/onboarding') {
@@ -78,6 +82,18 @@ export default function Layout() {
         </Link>
         {profile && (
           <nav className="app-header__nav">
+            <NavLink
+              to="/repaso"
+              className="app-header__review"
+              aria-label={due > 0 ? t('nav.reviewDue', { n: due }) : undefined}
+            >
+              {t('nav.review')}
+              {due > 0 && (
+                <span className="chip chip--recommended app-header__count" aria-hidden="true">
+                  {due}
+                </span>
+              )}
+            </NavLink>
             <NavLink to="/settings">{t('nav.settings')}</NavLink>
           </nav>
         )}

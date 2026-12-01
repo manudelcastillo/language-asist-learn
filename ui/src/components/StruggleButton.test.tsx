@@ -79,6 +79,13 @@ describe('StruggleButton', () => {
     expect(pill('Propiedad').getAttribute('aria-pressed')).toBe('true')
   })
 
+  test('las píldoras van en un grupo con nombre propio', async () => {
+    await setup()
+    await open()
+    const group = screen.getByRole('group', { name: 'Conceptos clave de la sección' })
+    expect(group.contains(pill('Propiedad'))).toBe(true)
+  })
+
   test('"Añadir" está deshabilitado sin píldoras ni texto', async () => {
     await setup()
     await open()

@@ -1,10 +1,12 @@
 import { act } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { AppError } from '../api/client'
 import { FakeClient, makeProfileInput } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
 import Layout from './Layout'
+import { notifyReviewChanged } from './reviewEvents'
 
 function Page({ name }: { name: string }) {
   return (
@@ -138,5 +140,74 @@ describe('Layout: desplazamiento al cambiar de ruta', () => {
     expect(root.scrollTop).toBe(0)
     expect(link('ir al destino')).toBeTruthy()
     expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+})
+
+describe('Layout: enlace al repaso', () => {
+  async function renderAt(client: FakeClient) {
+    const utils = await renderWithApp(
+      <MemoryRouter initialEntries={['/a']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/a" element={<Page name="a" />} />
+            <Route path="/b" element={<Page name="b" />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    // Deja llegar el resumen antes de mirar.
+    await act(async () => {})
+    return utils
+  }
+
+  async function withProfile() {
+    const client = new FakeClient()
+    await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
+    return client
+  }
+
+  test('sin pendientes: "Repaso" enlaza a /repaso, sin píldora', async () => {
+    const client = await withProfile()
+    const { getByRole } = await renderAt(client)
+    const link = getByRole('link', { name: 'Repaso' })
+    expect(link.getAttribute('href')).toBe('/repaso')
+    expect(link.querySelector('.chip')).toBeNull()
+  })
+
+  test('con pendientes: la cifra en una píldora y en el nombre accesible', async () => {
+    const client = await withProfile()
+    client.seedConcept({ name: 'Alfa' })
+    client.seedConcept({ name: 'Beta' })
+    client.seedConcept({ name: 'Sugerido', status: 'suggested', source: 'auto' })
+    const { getByRole } = await renderAt(client)
+    const link = getByRole('link', { name: 'Repaso, 2 pendientes' })
+    expect(link.getAttribute('href')).toBe('/repaso')
+    expect(link.querySelector('.chip')?.textContent).toBe('2')
+  })
+
+  test('vuelve a pedir la cifra al navegar y al cambiar los repasos', async () => {
+    const client = await withProfile()
+    const summary = vi.spyOn(client, 'reviewSummary')
+    const { getByRole } = await renderAt(client)
+    expect(summary).toHaveBeenCalledTimes(1)
+
+    client.seedConcept({ name: 'Alfa' })
+    await act(async () => user.click(getByRole('link', { name: 'ir a otra página' })))
+    expect(summary).toHaveBeenCalledTimes(2)
+    expect(getByRole('link', { name: 'Repaso, 1 pendientes' })).toBeTruthy()
+
+    client.seedConcept({ name: 'Beta' })
+    await act(async () => notifyReviewChanged())
+    expect(summary).toHaveBeenCalledTimes(3)
+    expect(getByRole('link', { name: 'Repaso, 2 pendientes' })).toBeTruthy()
+  })
+
+  test('si el resumen falla, "Repaso" sigue ahí sin píldora', async () => {
+    const client = await withProfile()
+    client.seedConcept({ name: 'Alfa' })
+    client.failWith('reviewSummary', new AppError('internal', 'roto'))
+    const { getByRole } = await renderAt(client)
+    expect(getByRole('link', { name: 'Repaso' }).querySelector('.chip')).toBeNull()
   })
 })

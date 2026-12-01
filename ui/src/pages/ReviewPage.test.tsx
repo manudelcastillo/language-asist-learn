@@ -230,6 +230,37 @@ describe('ReviewPage', () => {
     expect(grade).not.toHaveBeenCalled()
   })
 
+  test('teórico sin tarjetas: si no se pueden releer, el error y "Saltar" igualmente', async () => {
+    const client = new FakeClient()
+    const learning = client.seedLearning()
+    client.seedConcept({ learningId: learning.id, name: 'Primero' })
+    client.seedConcept({ learningId: learning.id, name: 'Segundo', cards: [{ question: 'P2', answer: 'R2' }] })
+    client.failWith('listConcepts', new AppError('db', 'disco roto'))
+    await renderReview(client)
+    expect((await screen.findByRole('alert')).textContent).toContain('disco roto')
+    expect(screen.queryByRole('button', { name: 'Generar tarjetas' })).toBeNull()
+    await click(button('Saltar'))
+    expect(await screen.findByText('P2')).toBeTruthy()
+  })
+
+  test('práctico llamado como su ejercicio: el título no se repite', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ title: 'Sumar', goal: 'Escribir una función que sume.' })
+    client.seedConcept({ exerciseId: exercise.id })
+    await renderReview(client)
+    await screen.findByText('Escribir una función que sume.')
+    expect(screen.getAllByText('Sumar')).toHaveLength(1)
+  })
+
+  test('práctico renombrado: también el título del ejercicio', async () => {
+    const client = new FakeClient()
+    const exercise = client.seedExercise({ title: 'Sumar', goal: 'Escribir una función que sume.' })
+    client.seedConcept({ exerciseId: exercise.id, name: 'Sumas con desbordamiento' })
+    await renderReview(client)
+    await screen.findByText('Escribir una función que sume.')
+    expect(screen.getByText('Sumar')).toBeTruthy()
+  })
+
   test('práctico: "Rehacer ejercicio" confirma, restablece y abre el ejercicio en modo repaso', async () => {
     const client = new FakeClient()
     const exercise = client.seedExercise({ title: 'Sumar', goal: 'Escribir una función que sume.' })

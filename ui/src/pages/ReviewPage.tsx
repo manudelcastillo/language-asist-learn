@@ -13,7 +13,6 @@ type Load =
   | { status: 'error'; error: unknown }
   | { status: 'ready'; concepts: Concept[] }
 
-
 /**
  * "Repaso de hoy" (`/repaso`): los conceptos que tocan, uno cada vez, con
  * "N de M" y barra de progreso. La lista se pide una vez al entrar y la

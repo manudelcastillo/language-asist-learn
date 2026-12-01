@@ -195,4 +195,32 @@ describe('Home', () => {
     )
     expect((await screen.findByRole('alert')).textContent).toContain('disco roto')
   })
+
+  test('con pendientes, la tarjeta "Repaso de hoy" va encima de "Mis aprendizajes"', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    client.seedConcept({ name: 'Alfa' })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    const card = await screen.findByRole('region', { name: 'Repaso de hoy' })
+    const learnings = screen.getByRole('heading', { name: 'Mis aprendizajes' })
+    expect(card.compareDocumentPosition(learnings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(card).getByRole('link', { name: 'Repasar' }).getAttribute('href')).toBe('/repaso')
+  })
+
+  test('sin pendientes ni sugerencias no hay tarjeta de repaso', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    client.seedLearning({ technology: 'Rust' })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    await screen.findByRole('heading', { name: 'Rust' })
+    expect(screen.queryByRole('region', { name: 'Repaso de hoy' })).toBeNull()
+  })
 })

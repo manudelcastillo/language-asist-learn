@@ -257,6 +257,7 @@ code {
 
 .app-header__nav {
   display: flex;
+  align-items: center;
   gap: var(--space-4);
 }
 
@@ -268,6 +269,22 @@ code {
 .app-header__nav a:hover,
 .app-header__nav a.active {
   color: var(--color-link);
+}
+
+/* "Repaso" con la cifra de pendientes de hoy en una píldora pequeña. */
+.app-header__review {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-header__count {
+  padding-inline: var(--space-2);
+  min-width: 1.375rem;
+  justify-content: center;
+  font-size: 0.8125rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Margen lateral de 64 px (24 px en ventanas estrechas); el ancho útil lo pone el max-width. */
@@ -1041,6 +1058,39 @@ details[open] > summary {
   overflow-wrap: anywhere;
 }
 
+/* "Repaso de hoy": el texto a la izquierda y "Repasar" a la derecha (debajo si no cabe). */
+.review-home {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  margin-top: var(--space-8);
+}
+
+.review-home__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.review-home__text > * {
+  margin: 0;
+}
+
+.review-home__text > h2 {
+  font-size: 1.25rem;
+}
+
+.review-home__text > p {
+  color: var(--color-text-muted);
+}
+
+.review-home__action {
+  padding-inline: var(--space-8);
+}
+
 .progress {
   flex: none;
   width: 100%;
@@ -1806,6 +1856,11 @@ details[open] > summary {
   gap: var(--space-2);
 }
 
+/* Fuera de tarjeta: la pista de la barra va en superficie (en oscuro, el hundido es el fondo). */
+.review-page__progress .progress {
+  background: var(--color-surface);
+}
+
 .review-page__count {
   margin: 0;
   color: var(--color-text-muted);
@@ -1844,8 +1899,9 @@ details[open] > summary {
   font-size: var(--font-size-reading);
 }
 
-.review-card__question > :last-child,
-.review-card__answer > :last-child {
+/* Sin el margen del último párrafo (`.markdown > :last-child` pierde contra el margen general). */
+.review-card__question .markdown > :last-child,
+.review-card__answer .markdown > :last-child {
   margin-bottom: 0;
 }
 
@@ -1895,6 +1951,8 @@ details[open] > summary {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: inset 4px 0 0 var(--color-accent);
+  /* Es una superficie, como una tarjeta: sus botones van hundidos. */
+  --button-bg: var(--color-sunken);
 }
 
 .review-banner > p {

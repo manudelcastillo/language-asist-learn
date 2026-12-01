@@ -46,7 +46,7 @@ export default function ReviewCard(props: Props) {
 /**
  * Teórico: la pregunta de la tarjeta que toca (rota con el número de
  * repasos), "Mostrar respuesta" y las calificaciones. Sin tarjetas,
- * "Generar tarjetas" (o su progreso si ya se están escribiendo) y "Saltar".
+ * "Generar tarjetas" (o su progreso si ya se están escribiendo) y, siempre, "Saltar".
  */
 function TheoryReview({ concept, onGraded, onSkip }: Props) {
   const { t } = useTranslation()
@@ -111,24 +111,23 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
           <OperationProgress operation={operation} onCancel={() => void api.cancelOperation(operation.id)} />
         )}
         {startError !== null && <ErrorMessage error={startError} />}
-        {!generating && fresh && (
-          <>
-            <p className="hint">{t('review.session.noCards')}</p>
-            <div className="actions">
-              <button
-                type="button"
-                className="button--primary"
-                disabled={!loaded || starting}
-                onClick={generate}
-              >
-                {t('review.session.generateCards')}
-              </button>
-              <button type="button" onClick={onSkip}>
-                {t('review.session.skip')}
-              </button>
-            </div>
-          </>
-        )}
+        {!generating && fresh && <p className="hint">{t('review.session.noCards')}</p>}
+        {/* "Saltar" siempre: también mientras se escriben o si no se han podido releer. */}
+        <div className="actions">
+          {!generating && fresh && (
+            <button
+              type="button"
+              className="button--primary"
+              disabled={!loaded || starting}
+              onClick={generate}
+            >
+              {t('review.session.generateCards')}
+            </button>
+          )}
+          <button type="button" onClick={onSkip}>
+            {t('review.session.skip')}
+          </button>
+        </div>
       </>
     )
   }
@@ -244,7 +243,8 @@ function PracticeReview({ concept, onGraded }: Props) {
     <>
       {exercise && (
         <div className="review-card__exercise">
-          <p className="review-card__exercise-title">{exercise.title}</p>
+          {/* Lo normal es que el concepto se llame como el ejercicio: no se repite el título. */}
+          {exercise.title !== concept.name && <p className="review-card__exercise-title">{exercise.title}</p>}
           <p className="hint">{exercise.goal}</p>
         </div>
       )}
