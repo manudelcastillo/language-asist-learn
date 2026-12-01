@@ -336,6 +336,67 @@ export interface ImagesUsage {
   bytes: number
 }
 
+// --- Repaso espaciado ---
+
+/** `review::ConceptKind` */
+export type ConceptKind = 'theory' | 'practice'
+/** `review::ConceptStatus` */
+export type ConceptStatus = 'suggested' | 'active' | 'dismissed'
+/** `review::Grade`: cómo ha ido el repaso. */
+export type Grade = 'again' | 'good' | 'easy'
+
+/** `review::Card` */
+export interface Card {
+  id: string
+  conceptId: string
+  position: number
+  question: string
+  /** Markdown. */
+  answer: string
+}
+
+/** `review::CardInput` */
+export interface CardInput {
+  question: string
+  answer: string
+}
+
+/** `review::Concept`: algo que repasar, de un plan (teórico) o de un ejercicio (práctico). */
+export interface Concept {
+  id: string
+  learningId: string
+  technology: string
+  sectionId: string | null
+  sectionTitle: string | null
+  exerciseId: string | null
+  exerciseTitle: string | null
+  kind: ConceptKind
+  name: string
+  note: string | null
+  status: ConceptStatus
+  /** `auto`: sugerido por la detección. */
+  source: 'manual' | 'auto'
+  /** Por qué se sugirió; `null` si no es una sugerencia automática. */
+  reason: 'failedChecks' | 'hint' | null
+  /** La "caja", de 0 a 5. */
+  level: number
+  /** Fecha local `YYYY-MM-DD` del próximo repaso. */
+  dueOn: string
+  reviewedAt: string | null
+  /** Hora de inicio del repaso práctico en curso. */
+  reviewStartedAt: string | null
+  reviewCount: number
+  cards: Card[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** `review::ReviewSummary`: lo que toca hoy y las sugerencias pendientes. */
+export interface ReviewSummary {
+  due: number
+  suggested: number
+}
+
 // --- Operaciones en segundo plano ---
 
 /**
@@ -351,6 +412,8 @@ export type OperationKind =
   | 'check'
   | 'hint'
   | 'review'
+  /** Tarjetas de repaso de un concepto teórico; lleva `conceptId`. */
+  | 'cards'
 
 /** `ops::OperationStage`: fase de una operación de ejercicio. */
 export type OperationStage =
@@ -392,6 +455,8 @@ export interface Operation {
   technologyId: string | null
   /** En las operaciones de ejercicio; en las demás, `null`. */
   exerciseId: string | null
+  /** En las tarjetas de repaso (`cards`); en las demás, `null`. */
+  conceptId: string | null
   status: OperationStatus
   /** En detecciones y exploraciones, tras la primera herramienta; en secciones, `null`. */
   progress: ExploreProgress | null

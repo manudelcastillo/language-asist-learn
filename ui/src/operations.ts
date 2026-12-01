@@ -172,6 +172,7 @@ export interface OperationMatch {
   sectionId?: string
   technologyId?: string
   exerciseId?: string
+  conceptId?: string
 }
 
 function matches(op: Operation, match: OperationMatch): boolean {
@@ -181,7 +182,8 @@ function matches(op: Operation, match: OperationMatch): boolean {
     (match.learningId === undefined || op.learningId === match.learningId) &&
     (match.sectionId === undefined || op.sectionId === match.sectionId) &&
     (match.technologyId === undefined || op.technologyId === match.technologyId) &&
-    (match.exerciseId === undefined || op.exerciseId === match.exerciseId)
+    (match.exerciseId === undefined || op.exerciseId === match.exerciseId) &&
+    (match.conceptId === undefined || op.conceptId === match.conceptId)
   )
 }
 

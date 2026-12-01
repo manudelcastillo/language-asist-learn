@@ -8,6 +8,7 @@ use learn_core::repos::{DEFAULT_EXCLUSIONS, FileRead, Repo};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind};
 use learn_core::technologies::{TechStatus, Technology};
 use learn_core::{App, ConnectionReport, DockerReport, Error, FileContent, FileNode, ImagesUsage};
+use learn_core::{CardInput, Concept, Grade, ReviewSummary};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -74,6 +75,20 @@ pub const COMMANDS: &[&str] = &[
     "env_images_usage",
     "remove_env_images",
     "open_exercise_folder",
+    "add_section_concepts",
+    "add_exercise_concept",
+    "accept_concept",
+    "dismiss_concept",
+    "update_concept",
+    "set_concept_cards",
+    "delete_concept",
+    "restart_concept",
+    "grade_concept",
+    "begin_practice_review",
+    "list_concepts",
+    "due_concepts",
+    "review_summary",
+    "start_concept_cards",
 ];
 
 #[tauri::command]
@@ -492,6 +507,102 @@ pub fn startup_error_message(err: &Error) -> String {
     )
 }
 
+// Repaso espaciado.
+
+/// `async` a propósito: lanza una operación de IA (las tarjetas) y eso solo
+/// funciona dentro del runtime de tokio; en un comando síncrono el
+/// lanzamiento falla en silencio y los conceptos se quedan sin tarjetas.
+#[tauri::command]
+pub async fn add_section_concepts(
+    app: State<'_, App>,
+    section_id: Uuid,
+    names: Vec<String>,
+    note: Option<String>,
+) -> Result<Vec<Concept>, Error> {
+    app.add_section_concepts(section_id, names, note)
+}
+
+#[tauri::command]
+pub async fn add_exercise_concept(
+    app: State<'_, App>,
+    exercise_id: Uuid,
+) -> Result<Concept, Error> {
+    app.add_exercise_concept(exercise_id)
+}
+
+/// `async` a propósito, igual que `add_section_concepts`: al activar un
+/// teórico sin tarjetas lanza su generación, que exige el runtime de tokio.
+#[tauri::command]
+pub async fn accept_concept(app: State<'_, App>, id: Uuid) -> Result<Concept, Error> {
+    app.accept_concept(id)
+}
+
+#[tauri::command]
+pub async fn dismiss_concept(app: State<'_, App>, id: Uuid) -> Result<Concept, Error> {
+    app.dismiss_concept(id)
+}
+
+#[tauri::command]
+pub async fn update_concept(
+    app: State<'_, App>,
+    id: Uuid,
+    name: String,
+    note: Option<String>,
+) -> Result<Concept, Error> {
+    app.update_concept(id, name, note)
+}
+
+#[tauri::command]
+pub async fn set_concept_cards(
+    app: State<'_, App>,
+    id: Uuid,
+    cards: Vec<CardInput>,
+) -> Result<Concept, Error> {
+    app.set_concept_cards(id, cards)
+}
+
+#[tauri::command]
+pub async fn delete_concept(app: State<'_, App>, id: Uuid) -> Result<(), Error> {
+    app.delete_concept(id)
+}
+
+#[tauri::command]
+pub async fn restart_concept(app: State<'_, App>, id: Uuid) -> Result<Concept, Error> {
+    app.restart_concept(id)
+}
+
+#[tauri::command]
+pub async fn grade_concept(app: State<'_, App>, id: Uuid, grade: Grade) -> Result<Concept, Error> {
+    app.grade_concept(id, grade)
+}
+
+#[tauri::command]
+pub async fn begin_practice_review(app: State<'_, App>, id: Uuid) -> Result<Option<String>, Error> {
+    app.begin_practice_review(id)
+}
+
+#[tauri::command]
+pub async fn list_concepts(app: State<'_, App>) -> Result<Vec<Concept>, Error> {
+    app.concepts()
+}
+
+#[tauri::command]
+pub async fn due_concepts(app: State<'_, App>) -> Result<Vec<Concept>, Error> {
+    app.due_concepts()
+}
+
+#[tauri::command]
+pub async fn review_summary(app: State<'_, App>) -> Result<ReviewSummary, Error> {
+    app.review_summary()
+}
+
+/// `async` a propósito: lanza una operación de IA y necesita el runtime de
+/// tokio (ver `add_section_concepts`).
+#[tauri::command]
+pub async fn start_concept_cards(app: State<'_, App>, id: Uuid) -> Result<Uuid, Error> {
+    app.start_concept_cards(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -558,6 +669,20 @@ mod tests {
                 "env_images_usage",
                 "remove_env_images",
                 "open_exercise_folder",
+                "add_section_concepts",
+                "add_exercise_concept",
+                "accept_concept",
+                "dismiss_concept",
+                "update_concept",
+                "set_concept_cards",
+                "delete_concept",
+                "restart_concept",
+                "grade_concept",
+                "begin_practice_review",
+                "list_concepts",
+                "due_concepts",
+                "review_summary",
+                "start_concept_cards",
             ]
         );
     }

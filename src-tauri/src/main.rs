@@ -157,6 +157,20 @@ fn main() {
             commands::env_images_usage,
             commands::remove_env_images,
             commands::open_exercise_folder,
+            commands::add_section_concepts,
+            commands::add_exercise_concept,
+            commands::accept_concept,
+            commands::dismiss_concept,
+            commands::update_concept,
+            commands::set_concept_cards,
+            commands::delete_concept,
+            commands::restart_concept,
+            commands::grade_concept,
+            commands::begin_practice_review,
+            commands::list_concepts,
+            commands::due_concepts,
+            commands::review_summary,
+            commands::start_concept_cards,
         ])
         .build(tauri::generate_context!())
         .expect("error al arrancar la aplicación Tauri")

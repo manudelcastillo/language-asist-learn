@@ -2,6 +2,8 @@ import type {
   AiSettings,
   AppEvent,
   AppSettings,
+  CardInput,
+  Concept,
   ConnectionReport,
   Direction,
   DockerReport,
@@ -10,6 +12,7 @@ import type {
   FileContent,
   FileNode,
   FileRead,
+  Grade,
   ImagesUsage,
   LearnerProfile,
   LearnerProfileInput,
@@ -19,6 +22,7 @@ import type {
   Operation,
   ProviderKind,
   Repo,
+  ReviewSummary,
   StartedLearning,
   StartLearning,
   TechStatus,
@@ -167,6 +171,37 @@ export interface ApiClient {
   removeEnvImages(): Promise<number>
   /** Abre la carpeta de trabajo en el gestor de archivos. */
   openExerciseFolder(exerciseId: string): Promise<void>
+
+  // --- Repaso espaciado ---
+
+  /**
+   * "Me cuesta" en una lección: un concepto teórico activo por nombre (sin
+   * nombres, el nombre es la nota cortada a 80 caracteres). Lanza las
+   * tarjetas de los creados.
+   */
+  addSectionConcepts(sectionId: string, names: string[], note: string | null): Promise<Concept[]>
+  /** "Me cuesta" en un ejercicio preparado: un concepto práctico activo. */
+  addExerciseConcept(exerciseId: string): Promise<Concept>
+  /** Acepta una sugerencia o recupera un descartado: activo, caja 0, hoy. */
+  acceptConcept(id: string): Promise<Concept>
+  /** Descarta una sugerencia (no se vuelve a sugerir). */
+  dismissConcept(id: string): Promise<Concept>
+  updateConcept(id: string, name: string, note: string | null): Promise<Concept>
+  /** Sustituye las tarjetas (como mucho 3) de un concepto teórico. */
+  setConceptCards(id: string, cards: CardInput[]): Promise<Concept>
+  deleteConcept(id: string): Promise<void>
+  /** Caja 0, para hoy. */
+  restartConcept(id: string): Promise<Concept>
+  gradeConcept(id: string, grade: Grade): Promise<Concept>
+  /** "Rehacer ejercicio": como `resetExercise` y guarda la hora de inicio. */
+  beginPracticeReview(id: string): Promise<string | null>
+  /** Todos, también sugeridos y descartados. */
+  listConcepts(): Promise<Concept[]>
+  /** Los activos que tocan hoy o antes. */
+  dueConcepts(): Promise<Concept[]>
+  reviewSummary(): Promise<ReviewSummary>
+  /** Operación `cards`: la IA escribe las tarjetas del concepto. Devuelve su id. */
+  startConceptCards(id: string): Promise<string>
 
   // --- Operaciones ---
 

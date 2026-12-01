@@ -6,7 +6,10 @@ import type {
   AppEvent,
   AppSettings,
   Attempt,
+  Card,
+  CardInput,
   ChatMessage,
+  Concept,
   ConnectionReport,
   Difficulty,
   Direction,
@@ -18,6 +21,7 @@ import type {
   FileContent,
   FileNode,
   FileRead,
+  Grade,
   ImagesUsage,
   LearnerProfile,
   LearnerProfileInput,
@@ -30,6 +34,7 @@ import type {
   ProviderKind,
   Repo,
   Review,
+  ReviewSummary,
   Section,
   StartedLearning,
   StartLearning,
@@ -77,6 +82,7 @@ export function makeOperation(overrides: Partial<Operation> = {}): Operation {
     sectionId: null,
     technologyId: null,
     exerciseId: null,
+    conceptId: null,
     status: 'running',
     progress: null,
     stage: null,
@@ -153,6 +159,50 @@ const EXERCISE_CLASS: Partial<Record<OperationKind, number>> = {
   hint: 1,
   review: 2,
 }
+
+/** `review::INTERVALS_DAYS`: días hasta el próximo repaso tras subir a la caja 1 a 5. */
+const INTERVALS_DAYS = [1, 3, 7, 16, 35]
+const MAX_LEVEL = 5
+/** `review::MAX_CARDS` */
+const MAX_CARDS = 3
+/** "Comprobar" fallidos que hacen sugerir un ejercicio (`FAILED_CHECKS_TO_SUGGEST`). */
+const FAILED_CHECKS_TO_SUGGEST = 2
+/** Longitud del nombre de un concepto creado solo desde el texto. */
+const NAME_FROM_NOTE_CHARS = 80
+
+/** Las tarjetas que escribe la IA en el cliente falso. */
+const DEFAULT_CARDS: CardInput[] = [
+  { question: 'Pregunta de prueba 1', answer: 'Respuesta de prueba 1' },
+  { question: 'Pregunta de prueba 2', answer: 'Respuesta de prueba 2' },
+]
+
+/** `YYYY-MM-DD` de la fecha local, `days` días después de hoy. */
+function localDate(days = 0): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** `review::schedule`: nueva caja y fecha tras calificar un concepto en la caja `level`. */
+function scheduleBox(level: number, grade: Grade): { level: number; dueOn: string } {
+  const next =
+    grade === 'again' ? 0 : Math.min(level + (grade === 'easy' ? 2 : 1), MAX_LEVEL)
+  return { level: next, dueOn: localDate(next === 0 ? 1 : INTERVALS_DAYS[next - 1]) }
+}
+
+/** `review::same_name`: sin espacios alrededor y sin distinguir mayúsculas. */
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+/** El texto sin espacios alrededor; vacío es `null`. */
+function cleanText(text: string | null): string | null {
+  const clean = text?.trim() ?? ''
+  return clean === '' ? null : clean
+}
+
+const compareText = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase())
 
 const NOT_PREPARED = 'entrada no válida: el ejercicio aún no está preparado'
 const BUSY =
@@ -254,10 +304,25 @@ export interface CompleteOptions {
    * entorno listo.
    */
   prepare?: PrepareResult
+  /**
+   * `cards`: las tarjetas que escribe la IA (como mucho 3; por defecto, 2
+   * fijas). Sin ninguna válida no se toca lo guardado.
+   */
+  cards?: CardInput[]
   /** `run` y `check`: el intento que se guarda (una comprobación que pasa supera el ejercicio). */
   attempt?: AttemptResult
   /** Uso que se suma a la operación (y al plan, si tiene). */
   usage?: Usage
+}
+
+/** Un concepto para `seedConcept`; lo que falta toma valores de prueba. */
+export interface ConceptSeed
+  extends Partial<
+    Omit<Concept, 'technology' | 'sectionTitle' | 'exerciseTitle' | 'cards' | 'learningId'>
+  > {
+  /** Plan del concepto; por defecto, el del ejercicio o la sección, o uno nuevo. */
+  learningId?: string
+  cards?: CardInput[]
 }
 
 /** Plan guardado: el `Learning` sin los campos que se calculan al leer. */
@@ -268,7 +333,7 @@ type StoredLearning = Omit<
 
 type OperationTarget = Pick<
   Operation,
-  'repoId' | 'learningId' | 'sectionId' | 'technologyId' | 'exerciseId'
+  'repoId' | 'learningId' | 'sectionId' | 'technologyId' | 'exerciseId' | 'conceptId'
 >
 
 const NO_TARGET: OperationTarget = {
@@ -277,6 +342,7 @@ const NO_TARGET: OperationTarget = {
   sectionId: null,
   technologyId: null,
   exerciseId: null,
+  conceptId: null,
 }
 
 const DEFAULT_MODELS: Record<ProviderKind, ModelInfo[]> = {
@@ -306,7 +372,7 @@ type Method = keyof ApiClient
  * ejercicios y de Docker) y devuelve copias, nunca referencias a su estado.
  *
  * Las operaciones (`startDetection`, `startLearning` con exploración,
- * `reexploreLearning`, `startSection` y las de ejercicio) se quedan
+ * `reexploreLearning`, `startSection`, `startConceptCards` y las de ejercicio) se quedan
  * `running`: el test las avanza con `updateOperation` (fase, porcentaje,
  * progreso) o `emit` (fragmentos) y las termina con `completeOperation` o
  * `failOperation`. No comprueba modelo ni key en las operaciones de IA:
@@ -335,6 +401,7 @@ export class FakeClient implements ApiClient {
   readonly proposingSections = new Set<string>()
   private docker: DockerReport
   /** En orden de inicio. */
+  private concepts: Concept[] = []
   private readonly operations: Operation[] = []
   private readonly listeners = new Set<(event: AppEvent) => void>()
   private readonly closeHandlers = new Set<() => Promise<void>>()
@@ -539,6 +606,52 @@ export class FakeClient implements ApiClient {
     return this.exerciseDetail(stored)
   }
 
+  /**
+   * Guarda un concepto (ver `ConceptSeed`) y lo devuelve. Por defecto es
+   * teórico, activo, de la primera sección de un plan nuevo, en la caja 0 y
+   * para hoy; con `exerciseId` es práctico y toma su plan y sección.
+   */
+  seedConcept(seed: ConceptSeed = {}): Concept {
+    const { cards, learningId, ...fields } = seed
+    const exercise = fields.exerciseId
+      ? this.findExercise(fields.exerciseId).exercise
+      : undefined
+    const section = fields.sectionId ? this.findSection(fields.sectionId) : undefined
+    const learning = this.findLearning(
+      learningId ?? exercise?.learningId ?? section?.learning.id ?? this.seedLearning().id,
+    )
+    const kind = fields.kind ?? (exercise ? 'practice' : 'theory')
+    const id = crypto.randomUUID()
+    const stamp = now()
+    const concept: Concept = {
+      id,
+      learningId: learning.id,
+      technology: learning.technology,
+      sectionId: exercise?.sectionId ?? learning.sections[0]?.id ?? null,
+      sectionTitle: null,
+      exerciseId: null,
+      exerciseTitle: null,
+      kind,
+      name: exercise?.title ?? `Concepto ${this.concepts.length + 1}`,
+      note: null,
+      status: 'active',
+      source: 'manual',
+      reason: null,
+      level: 0,
+      dueOn: localDate(),
+      reviewedAt: null,
+      reviewStartedAt: null,
+      reviewCount: 0,
+      cards: [],
+      createdAt: stamp,
+      updatedAt: stamp,
+      ...fields,
+    }
+    concept.cards = (cards ?? []).map((c, i) => this.card(id, i + 1, c))
+    this.concepts.push(concept)
+    return this.conceptView(concept)
+  }
+
   /** Cambia lo que devuelve `dockerStatus` y lo que exigen las operaciones que usan Docker. */
   setDocker(report: DockerReport): void {
     this.docker = structuredClone(report)
@@ -611,6 +724,15 @@ export class FakeClient implements ApiClient {
       case 'hint': {
         const stored = this.findExercise(op.exerciseId!)
         stored.messages.push(this.message('assistant', options.content ?? 'Pista de prueba.'))
+        break
+      }
+      case 'cards': {
+        const concept = this.findConcept(op.conceptId!)
+        const cards = this.validCards(options.cards ?? DEFAULT_CARDS)
+        if (cards.length > 0) {
+          concept.cards = cards.map((c, i) => this.card(concept.id, i + 1, c))
+          concept.updatedAt = now()
+        }
         break
       }
       case 'review': {
@@ -838,6 +960,7 @@ export class FakeClient implements ApiClient {
     this.findLearning(id)
     this.cancelWhere((op) => op.learningId === id)
     this.learnings = this.learnings.filter((l) => l.id !== id)
+    this.concepts = this.concepts.filter((c) => c.learningId !== id)
     this.exercises = this.exercises.filter((e) => e.exercise.learningId !== id)
   }
 
@@ -1020,6 +1143,7 @@ export class FakeClient implements ApiClient {
     const id = this.startExerciseOperation('hint', stored.exercise)
     // El core guarda el mensaje del usuario al empezar la tarea.
     stored.messages.push(this.message('user', content))
+    this.suggestIfStuck(stored)
     return id
   }
 
@@ -1108,6 +1232,216 @@ export class FakeClient implements ApiClient {
   async openExerciseFolder(exerciseId: string): Promise<void> {
     this.check('openExerciseFolder')
     this.preparedExercise(exerciseId)
+  }
+
+  // --- Repaso espaciado ---
+
+  async addSectionConcepts(
+    sectionId: string,
+    names: string[],
+    note: string | null,
+  ): Promise<Concept[]> {
+    this.check('addSectionConcepts')
+    const { learning } = this.findSection(sectionId)
+    const text = cleanText(note)
+    const unique: string[] = []
+    for (const raw of names) {
+      const name = raw.trim()
+      if (name !== '' && !unique.some((u) => sameName(u, name))) unique.push(name)
+    }
+    if (unique.length === 0) {
+      if (text === null) {
+        throw new AppError(
+          'invalidInput',
+          'entrada no válida: elige al menos un concepto o escribe qué no te queda claro',
+        )
+      }
+      unique.push([...text].slice(0, NAME_FROM_NOTE_CHARS).join('').trimEnd())
+    }
+    const affected: Concept[] = []
+    const created: Concept[] = []
+    for (const name of unique) {
+      const existing = this.concepts.find(
+        (c) =>
+          c.learningId === learning.id &&
+          c.kind === 'theory' &&
+          c.status === 'active' &&
+          sameName(c.name, name),
+      )
+      if (existing) {
+        if (text !== null && existing.note !== text) {
+          existing.note = existing.note === null ? text : `${existing.note}\n\n${text}`
+          existing.updatedAt = now()
+        }
+        affected.push(existing)
+      } else {
+        const view = this.seedConcept({ learningId: learning.id, sectionId, name, note: text })
+        const concept = this.findConcept(view.id)
+        created.push(concept)
+        affected.push(concept)
+      }
+    }
+    for (const concept of created) this.launchCards(concept)
+    return affected.map((c) => this.conceptView(c))
+  }
+
+  async addExerciseConcept(exerciseId: string): Promise<Concept> {
+    this.check('addExerciseConcept')
+    const { exercise } = this.findExercise(exerciseId)
+    if (exercise.status !== 'ready' && exercise.status !== 'passed') {
+      throw new AppError('invalidInput', 'entrada no válida: el ejercicio aún no está preparado')
+    }
+    const existing = this.concepts.find((c) => c.exerciseId === exerciseId)
+    if (existing) {
+      if (existing.status !== 'active') this.activate(existing)
+      return this.conceptView(existing)
+    }
+    return this.seedConcept({ exerciseId })
+  }
+
+  async acceptConcept(id: string): Promise<Concept> {
+    this.check('acceptConcept')
+    const concept = this.findConcept(id)
+    if (concept.status !== 'active') {
+      this.activate(concept)
+      this.launchCards(concept)
+    }
+    return this.conceptView(concept)
+  }
+
+  async dismissConcept(id: string): Promise<Concept> {
+    this.check('dismissConcept')
+    const concept = this.findConcept(id)
+    if (concept.status === 'active') {
+      throw new AppError('invalidInput', 'entrada no válida: el concepto no es una sugerencia')
+    }
+    if (concept.status === 'suggested') {
+      concept.status = 'dismissed'
+      concept.updatedAt = now()
+    }
+    return this.conceptView(concept)
+  }
+
+  async updateConcept(id: string, name: string, note: string | null): Promise<Concept> {
+    this.check('updateConcept')
+    const concept = this.findConcept(id)
+    if (name.trim() === '') {
+      throw new AppError('invalidInput', 'entrada no válida: el concepto no tiene nombre')
+    }
+    Object.assign(concept, { name: name.trim(), note: cleanText(note), updatedAt: now() })
+    return this.conceptView(concept)
+  }
+
+  async setConceptCards(id: string, cards: CardInput[]): Promise<Concept> {
+    this.check('setConceptCards')
+    const concept = this.findConcept(id)
+    if (cards.length > MAX_CARDS) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: un concepto tiene como mucho 3 tarjetas',
+      )
+    }
+    const clean = cards.map((c) => ({ question: c.question.trim(), answer: c.answer.trim() }))
+    if (clean.some((c) => c.question === '' || c.answer === '')) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: cada tarjeta necesita pregunta y respuesta',
+      )
+    }
+    if (concept.kind === 'practice') {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: un concepto práctico no tiene tarjetas',
+      )
+    }
+    // La edición a mano gana: cancela la generación de tarjetas en curso.
+    this.cancelWhere((op) => op.conceptId === id)
+    concept.cards = clean.map((c, i) => this.card(id, i + 1, c))
+    concept.updatedAt = now()
+    return this.conceptView(concept)
+  }
+
+  async deleteConcept(id: string): Promise<void> {
+    this.check('deleteConcept')
+    this.findConcept(id)
+    this.cancelWhere((op) => op.conceptId === id)
+    this.concepts = this.concepts.filter((c) => c.id !== id)
+  }
+
+  async restartConcept(id: string): Promise<Concept> {
+    this.check('restartConcept')
+    const concept = this.activeConcept(id)
+    Object.assign(concept, {
+      level: 0,
+      dueOn: localDate(),
+      reviewStartedAt: null,
+      updatedAt: now(),
+    })
+    return this.conceptView(concept)
+  }
+
+  async gradeConcept(id: string, grade: Grade): Promise<Concept> {
+    this.check('gradeConcept')
+    const concept = this.activeConcept(id)
+    const next = scheduleBox(concept.level, grade)
+    Object.assign(concept, {
+      ...next,
+      reviewStartedAt: null,
+      reviewedAt: now(),
+      reviewCount: concept.reviewCount + 1,
+      updatedAt: now(),
+    })
+    return this.conceptView(concept)
+  }
+
+  async beginPracticeReview(id: string): Promise<string | null> {
+    this.check('beginPracticeReview')
+    const concept = this.activeConcept(id)
+    if (concept.kind !== 'practice' || concept.exerciseId === null) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: el concepto no tiene un ejercicio que rehacer',
+      )
+    }
+    const backup = await this.resetExercise(concept.exerciseId)
+    concept.reviewStartedAt = now()
+    concept.updatedAt = now()
+    return backup
+  }
+
+  async listConcepts(): Promise<Concept[]> {
+    this.check('listConcepts')
+    return [...this.concepts]
+      .map((c) => this.conceptView(c))
+      .sort((a, b) => compareText(a.technology, b.technology) || compareText(a.name, b.name))
+  }
+
+  async dueConcepts(): Promise<Concept[]> {
+    this.check('dueConcepts')
+    const today = localDate()
+    return this.concepts
+      .filter((c) => c.status === 'active' && c.dueOn <= today)
+      .map((c) => this.conceptView(c))
+      .sort(
+        (a, b) =>
+          a.dueOn.localeCompare(b.dueOn) ||
+          compareText(a.technology, b.technology) ||
+          compareText(a.name, b.name),
+      )
+  }
+
+  async reviewSummary(): Promise<ReviewSummary> {
+    this.check('reviewSummary')
+    const today = localDate()
+    return {
+      due: this.concepts.filter((c) => c.status === 'active' && c.dueOn <= today).length,
+      suggested: this.concepts.filter((c) => c.status === 'suggested').length,
+    }
+  }
+
+  async startConceptCards(id: string): Promise<string> {
+    this.check('startConceptCards')
+    return this.startCards(this.findConcept(id))
   }
 
   // --- Operaciones ---
@@ -1327,7 +1661,8 @@ export class FakeClient implements ApiClient {
           op.learningId === target.learningId &&
           op.sectionId === target.sectionId &&
           op.technologyId === target.technologyId &&
-          op.exerciseId === target.exerciseId,
+          op.exerciseId === target.exerciseId &&
+          op.conceptId === target.conceptId,
     )
     if (duplicate) {
       throw new AppError(
@@ -1354,6 +1689,88 @@ export class FakeClient implements ApiClient {
   private cancelWhere(matches: (op: Operation) => boolean): void {
     for (const op of this.operations) {
       if (!isTerminal(op) && matches(op)) this.finish(op.id, { status: 'cancelled' })
+    }
+  }
+
+  // --- Internos del repaso ---
+
+  private findConcept(id: string): Concept {
+    const concept = this.concepts.find((c) => c.id === id)
+    if (!concept) throw new AppError('notFound', `no encontrado: concepto ${id}`)
+    return concept
+  }
+
+  private activeConcept(id: string): Concept {
+    const concept = this.findConcept(id)
+    if (concept.status !== 'active') {
+      throw new AppError('invalidInput', 'entrada no válida: el concepto no está en tus repasos')
+    }
+    return concept
+  }
+
+  /** Activo, en la caja 0 y para hoy. */
+  private activate(concept: Concept): void {
+    Object.assign(concept, {
+      status: 'active',
+      level: 0,
+      dueOn: localDate(),
+      updatedAt: now(),
+    })
+  }
+
+  /**
+   * El concepto como lo devuelve el core: con el plan, la sección y el
+   * ejercicio de ahora (si ya no existen, `null`, como `ON DELETE SET NULL`).
+   */
+  private conceptView(concept: Concept): Concept {
+    const learning = this.findLearning(concept.learningId)
+    const section = learning.sections.find((s) => s.id === concept.sectionId)
+    const exercise = this.exercises.find((e) => e.exercise.id === concept.exerciseId)?.exercise
+    return structuredClone({
+      ...concept,
+      technology: learning.technology,
+      sectionId: section?.id ?? null,
+      sectionTitle: section?.title ?? null,
+      exerciseId: exercise?.id ?? null,
+      exerciseTitle: exercise?.title ?? null,
+    })
+  }
+
+  private card(conceptId: string, position: number, input: CardInput): Card {
+    return { id: crypto.randomUUID(), conceptId, position, ...input }
+  }
+
+  /** Las tarjetas con pregunta y respuesta, hasta `MAX_CARDS`. */
+  private validCards(cards: CardInput[]): CardInput[] {
+    return cards
+      .map((c) => ({ question: c.question.trim(), answer: c.answer.trim() }))
+      .filter((c) => c.question !== '' && c.answer !== '')
+      .slice(0, MAX_CARDS)
+  }
+
+  /** Como `prepare_cards`: teórico y activo; la operación `cards` lleva el plan y el concepto. */
+  private startCards(concept: Concept): string {
+    if (concept.kind !== 'theory' || concept.status !== 'active') {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: solo un concepto teórico activo tiene tarjetas',
+      )
+    }
+    return this.startOperation('cards', {
+      ...NO_TARGET,
+      learningId: concept.learningId,
+      conceptId: concept.id,
+    })
+  }
+
+  /** Como `App::launch_cards`: lanza las tarjetas de un teórico activo sin ninguna; si no se puede, se ignora. */
+  private launchCards(concept: Concept): void {
+    if (concept.kind === 'theory' && concept.status === 'active' && concept.cards.length === 0) {
+      try {
+        this.startCards(concept)
+      } catch {
+        // Queda sin tarjetas y se ofrece generarlas.
+      }
     }
   }
 
@@ -1513,6 +1930,31 @@ export class FakeClient implements ApiClient {
     })
     if (passed === true) stored.exercise.status = 'passed'
     stored.exercise.updatedAt = now()
+    if (passed === false) this.suggestIfStuck(stored)
+  }
+
+  /**
+   * Como `suggest_if_stuck_in`: con 2 o más "Comprobar" con los tests en
+   * rojo (no cuentan los de tiempo agotado) o alguna pista pedida, y sin
+   * concepto para el ejercicio (en cualquier estado), sugiere uno práctico.
+   */
+  private suggestIfStuck(stored: StoredExercise): void {
+    const { exercise } = stored
+    if (this.concepts.some((c) => c.exerciseId === exercise.id)) return
+    const failedChecks = stored.attempts.filter(
+      (a) => a.kind === 'check' && a.passed === false && !a.timedOut,
+    ).length
+    const hints = stored.messages.filter((m) => m.role === 'user').length
+    const reason =
+      failedChecks >= FAILED_CHECKS_TO_SUGGEST ? 'failedChecks' : hints > 0 ? 'hint' : null
+    if (reason === null) return
+    this.seedConcept({
+      exerciseId: exercise.id,
+      kind: 'practice',
+      status: 'suggested',
+      source: 'auto',
+      reason,
+    })
   }
 
   private message(role: ChatMessage['role'], content: string): ChatMessage {

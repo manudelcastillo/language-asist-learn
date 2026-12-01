@@ -6,6 +6,8 @@ import type {
   AiSettings,
   AppEvent,
   AppSettings,
+  CardInput,
+  Concept,
   ConnectionReport,
   Direction,
   DockerReport,
@@ -14,6 +16,7 @@ import type {
   FileContent,
   FileNode,
   FileRead,
+  Grade,
   ImagesUsage,
   LearnerProfile,
   LearnerProfileInput,
@@ -23,6 +26,7 @@ import type {
   Operation,
   ProviderKind,
   Repo,
+  ReviewSummary,
   StartedLearning,
   StartLearning,
   TechStatus,
@@ -261,6 +265,62 @@ export class TauriClient implements ApiClient {
 
   openExerciseFolder(exerciseId: string): Promise<void> {
     return call('open_exercise_folder', { exerciseId })
+  }
+
+  addSectionConcepts(sectionId: string, names: string[], note: string | null): Promise<Concept[]> {
+    return call('add_section_concepts', { sectionId, names, note })
+  }
+
+  addExerciseConcept(exerciseId: string): Promise<Concept> {
+    return call('add_exercise_concept', { exerciseId })
+  }
+
+  acceptConcept(id: string): Promise<Concept> {
+    return call('accept_concept', { id })
+  }
+
+  dismissConcept(id: string): Promise<Concept> {
+    return call('dismiss_concept', { id })
+  }
+
+  updateConcept(id: string, name: string, note: string | null): Promise<Concept> {
+    return call('update_concept', { id, name, note })
+  }
+
+  setConceptCards(id: string, cards: CardInput[]): Promise<Concept> {
+    return call('set_concept_cards', { id, cards })
+  }
+
+  deleteConcept(id: string): Promise<void> {
+    return call('delete_concept', { id })
+  }
+
+  restartConcept(id: string): Promise<Concept> {
+    return call('restart_concept', { id })
+  }
+
+  gradeConcept(id: string, grade: Grade): Promise<Concept> {
+    return call('grade_concept', { id, grade })
+  }
+
+  beginPracticeReview(id: string): Promise<string | null> {
+    return call('begin_practice_review', { id })
+  }
+
+  listConcepts(): Promise<Concept[]> {
+    return call('list_concepts')
+  }
+
+  dueConcepts(): Promise<Concept[]> {
+    return call('due_concepts')
+  }
+
+  reviewSummary(): Promise<ReviewSummary> {
+    return call('review_summary')
+  }
+
+  startConceptCards(id: string): Promise<string> {
+    return call('start_concept_cards', { id })
   }
 
   listOperations(): Promise<Operation[]> {

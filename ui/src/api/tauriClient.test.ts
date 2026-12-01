@@ -144,6 +144,55 @@ const COMMAND_CASES: [string, (client: ApiClient) => Promise<unknown>, string, u
     'open_exercise_folder',
     { exerciseId: ID },
   ],
+  [
+    'addSectionConcepts',
+    (c) => c.addSectionConcepts(ID, ['Índices'], 'nota'),
+    'add_section_concepts',
+    { sectionId: ID, names: ['Índices'], note: 'nota' },
+  ],
+  [
+    'addExerciseConcept',
+    (c) => c.addExerciseConcept(ID),
+    'add_exercise_concept',
+    { exerciseId: ID },
+  ],
+  ['acceptConcept', (c) => c.acceptConcept(ID), 'accept_concept', { id: ID }],
+  ['dismissConcept', (c) => c.dismissConcept(ID), 'dismiss_concept', { id: ID }],
+  [
+    'updateConcept',
+    (c) => c.updateConcept(ID, 'Nombre', null),
+    'update_concept',
+    { id: ID, name: 'Nombre', note: null },
+  ],
+  [
+    'setConceptCards',
+    (c) => c.setConceptCards(ID, [{ question: 'p', answer: 'r' }]),
+    'set_concept_cards',
+    { id: ID, cards: [{ question: 'p', answer: 'r' }] },
+  ],
+  ['deleteConcept', (c) => c.deleteConcept(ID), 'delete_concept', { id: ID }],
+  ['restartConcept', (c) => c.restartConcept(ID), 'restart_concept', { id: ID }],
+  [
+    'gradeConcept',
+    (c) => c.gradeConcept(ID, 'good'),
+    'grade_concept',
+    { id: ID, grade: 'good' },
+  ],
+  [
+    'beginPracticeReview',
+    (c) => c.beginPracticeReview(ID),
+    'begin_practice_review',
+    { id: ID },
+  ],
+  ['listConcepts', (c) => c.listConcepts(), 'list_concepts', undefined],
+  ['dueConcepts', (c) => c.dueConcepts(), 'due_concepts', undefined],
+  ['reviewSummary', (c) => c.reviewSummary(), 'review_summary', undefined],
+  [
+    'startConceptCards',
+    (c) => c.startConceptCards(ID),
+    'start_concept_cards',
+    { id: ID },
+  ],
 ]
 
 describe('TauriClient', () => {

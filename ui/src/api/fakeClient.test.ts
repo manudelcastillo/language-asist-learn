@@ -802,3 +802,340 @@ describe('FakeClient: ejercicios', () => {
     expect((await rejection(client.openExerciseFolder(outlined.id))).kind).toBe('invalidInput')
   })
 })
+
+describe('FakeClient: repaso', () => {
+  /** Hoy más `days` días, en fecha local `YYYY-MM-DD`. */
+  function day(days: number): string {
+    const d = new Date()
+    d.setDate(d.getDate() + days)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+
+  function setup() {
+    const client = new FakeClient()
+    const learning = client.seedLearning()
+    return { client, learning, section: learning.sections[0] }
+  }
+
+  test('addSectionConcepts: crea activos, sin duplicar por nombre y añade la nota nueva', async () => {
+    const { client, section } = setup()
+    const first = await client.addSectionConcepts(
+      section.id,
+      [' Índices ', 'índices', '', 'Joins'],
+      'no lo entiendo',
+    )
+    expect(first.map((c) => c.name)).toEqual(['Índices', 'Joins'])
+    expect(first[0]).toMatchObject({
+      kind: 'theory',
+      status: 'active',
+      source: 'manual',
+      level: 0,
+      dueOn: day(0),
+      note: 'no lo entiendo',
+      sectionTitle: section.title,
+    })
+
+    const again = await client.addSectionConcepts(section.id, ['ÍNDICES'], 'otra duda')
+    expect(again[0].id).toBe(first[0].id)
+    expect(again[0].note).toBe('no lo entiendo\n\notra duda')
+    // Como el core, solo se omite la nota si es idéntica a la guardada entera.
+    const fresh = await client.addSectionConcepts(section.id, ['Joins'], 'no lo entiendo')
+    expect(fresh[0].note).toBe('no lo entiendo')
+    expect(await client.listConcepts()).toHaveLength(2)
+  })
+
+  test('addSectionConcepts: sin nombres usa la nota cortada a 80 caracteres', async () => {
+    const { client, section } = setup()
+    const note = 'x'.repeat(100)
+    const [concept] = await client.addSectionConcepts(section.id, [], note)
+    expect(concept.name).toBe('x'.repeat(80))
+    expect(concept.note).toBe(note)
+    expect((await rejection(client.addSectionConcepts(section.id, ['  '], '  '))).kind).toBe(
+      'invalidInput',
+    )
+  })
+
+  test('addSectionConcepts lanza las tarjetas de los creados, no de los repetidos', async () => {
+    const { client, section } = setup()
+    const [concept] = await client.addSectionConcepts(section.id, ['Índices'], null)
+    const ops = await client.listOperations()
+    expect(ops).toHaveLength(1)
+    expect(ops[0]).toMatchObject({ kind: 'cards', conceptId: concept.id, status: 'running' })
+    expect(ops[0].learningId).toBe(concept.learningId)
+
+    await client.addSectionConcepts(section.id, ['Índices'], null)
+    expect(await client.listOperations()).toHaveLength(1)
+  })
+
+  test('las tarjetas: startConceptCards no se duplica y completeOperation las guarda', async () => {
+    const { client, section } = setup()
+    const [concept] = await client.addSectionConcepts(section.id, ['Índices'], null)
+    const [running] = await client.listOperations()
+    expect((await rejection(client.startConceptCards(concept.id))).kind).toBe('invalidInput')
+
+    client.completeOperation(running.id)
+    const [loaded] = await client.listConcepts()
+    expect(loaded.cards.map((c) => c.position)).toEqual([1, 2])
+    expect(loaded.cards).toHaveLength(2)
+    expect((await client.listOperations())[0].status).toBe('done')
+
+    // Ya con tarjetas: se pueden volver a pedir a mano.
+    await client.startConceptCards(concept.id)
+  })
+
+  test('startConceptCards exige un teórico activo', async () => {
+    const { client } = setup()
+    const suggested = client.seedConcept({ status: 'suggested' })
+    expect((await rejection(client.startConceptCards(suggested.id))).kind).toBe('invalidInput')
+    const exercise = client.seedExercise()
+    const practice = await client.addExerciseConcept(exercise.id)
+    expect((await rejection(client.startConceptCards(practice.id))).kind).toBe('invalidInput')
+    expect((await rejection(client.startConceptCards('nada'))).kind).toBe('notFound')
+  })
+
+  test('acceptConcept activa una sugerencia (caja 0, hoy) y lanza sus tarjetas', async () => {
+    const { client } = setup()
+    const concept = client.seedConcept({ status: 'suggested', level: 3, dueOn: day(10) })
+    const accepted = await client.acceptConcept(concept.id)
+    expect(accepted).toMatchObject({ status: 'active', level: 0, dueOn: day(0) })
+    expect(await client.listOperations()).toMatchObject([{ kind: 'cards', conceptId: concept.id }])
+
+    // Ya activo: no cambia nada.
+    const graded = await client.gradeConcept(concept.id, 'good')
+    expect((await client.acceptConcept(concept.id)).level).toBe(graded.level)
+  })
+
+  test('dismissConcept solo descarta sugerencias', async () => {
+    const { client } = setup()
+    const suggested = client.seedConcept({ status: 'suggested' })
+    expect((await client.dismissConcept(suggested.id)).status).toBe('dismissed')
+    expect((await client.dismissConcept(suggested.id)).status).toBe('dismissed')
+    const active = client.seedConcept()
+    expect((await rejection(client.dismissConcept(active.id))).kind).toBe('invalidInput')
+    expect((await client.acceptConcept(suggested.id)).status).toBe('active')
+  })
+
+  test('gradeConcept usa los intervalos de las cajas', async () => {
+    const { client } = setup()
+    const concept = client.seedConcept()
+    const steps: [Parameters<typeof client.gradeConcept>[1], number, number][] = [
+      ['good', 1, 1],
+      ['good', 2, 3],
+      ['good', 3, 7],
+      ['good', 4, 16],
+      ['good', 5, 35],
+      ['good', 5, 35],
+      ['again', 0, 1],
+      ['easy', 2, 3],
+      ['easy', 4, 16],
+      ['easy', 5, 35],
+    ]
+    let reviews = 0
+    for (const [grade, level, days] of steps) {
+      const graded = await client.gradeConcept(concept.id, grade)
+      reviews += 1
+      expect(graded, `${grade}`).toMatchObject({
+        level,
+        dueOn: day(days),
+        reviewCount: reviews,
+        reviewStartedAt: null,
+      })
+      expect(graded.reviewedAt).not.toBeNull()
+    }
+  })
+
+  test('gradeConcept y restartConcept exigen un concepto activo', async () => {
+    const { client } = setup()
+    const suggested = client.seedConcept({ status: 'suggested' })
+    expect((await rejection(client.gradeConcept(suggested.id, 'good'))).kind).toBe('invalidInput')
+    expect((await rejection(client.restartConcept(suggested.id))).kind).toBe('invalidInput')
+    const active = client.seedConcept({ level: 4, dueOn: day(16) })
+    expect(await client.restartConcept(active.id)).toMatchObject({ level: 0, dueOn: day(0) })
+  })
+
+  test('dueConcepts deja fuera los de mañana, los sugeridos y los descartados', async () => {
+    const { client } = setup()
+    const late = client.seedConcept({ name: 'Atrasado', dueOn: day(-3) })
+    const today = client.seedConcept({ name: 'Hoy', dueOn: day(0) })
+    client.seedConcept({ name: 'Mañana', dueOn: day(1) })
+    client.seedConcept({ name: 'Sugerido', status: 'suggested' })
+    client.seedConcept({ name: 'Descartado', status: 'dismissed' })
+    expect((await client.dueConcepts()).map((c) => c.id)).toEqual([late.id, today.id])
+    expect(await client.reviewSummary()).toEqual({ due: 2, suggested: 1 })
+    expect(await client.listConcepts()).toHaveLength(5)
+  })
+
+  test('setConceptCards valida, sustituye y cancela la generación en curso', async () => {
+    const { client, section } = setup()
+    const [concept] = await client.addSectionConcepts(section.id, ['Índices'], null)
+    const [running] = await client.listOperations()
+    const card = { question: ' ¿Qué es? ', answer: ' Un índice ' }
+    const updated = await client.setConceptCards(concept.id, [card])
+    expect(updated.cards.map(({ question, answer }) => ({ question, answer }))).toEqual([
+      { question: '¿Qué es?', answer: 'Un índice' },
+    ])
+    expect((await client.listOperations()).find((o) => o.id === running.id)?.status).toBe(
+      'cancelled',
+    )
+
+    const four = Array.from({ length: 4 }, () => ({ question: 'p', answer: 'r' }))
+    expect((await rejection(client.setConceptCards(concept.id, four))).kind).toBe('invalidInput')
+    expect(
+      (await rejection(client.setConceptCards(concept.id, [{ question: 'p', answer: ' ' }]))).kind,
+    ).toBe('invalidInput')
+    const practice = await client.addExerciseConcept(client.seedExercise().id)
+    expect((await rejection(client.setConceptCards(practice.id, []))).kind).toBe('invalidInput')
+  })
+
+  test('deleteConcept cancela sus tarjetas en curso y updateConcept valida el nombre', async () => {
+    const { client, section } = setup()
+    const [concept] = await client.addSectionConcepts(section.id, ['Índices'], null)
+    expect(await client.updateConcept(concept.id, ' Nuevo ', '  ')).toMatchObject({
+      name: 'Nuevo',
+      note: null,
+    })
+    expect((await rejection(client.updateConcept(concept.id, ' ', null))).kind).toBe(
+      'invalidInput',
+    )
+    await client.deleteConcept(concept.id)
+    expect((await client.listOperations())[0].status).toBe('cancelled')
+    expect(await client.listConcepts()).toEqual([])
+    expect((await rejection(client.deleteConcept(concept.id))).kind).toBe('notFound')
+  })
+
+  test('addExerciseConcept: práctico activo, reutiliza el existente y exige ejercicio preparado', async () => {
+    const { client } = setup()
+    const exercise = client.seedExercise({ title: 'Préstamos' })
+    const concept = await client.addExerciseConcept(exercise.id)
+    expect(concept).toMatchObject({
+      kind: 'practice',
+      status: 'active',
+      name: 'Préstamos',
+      exerciseId: exercise.id,
+      exerciseTitle: 'Préstamos',
+      dueOn: day(0),
+    })
+    expect((await client.addExerciseConcept(exercise.id)).id).toBe(concept.id)
+    expect(await client.listConcepts()).toHaveLength(1)
+
+    const outlined = client.seedExercise({ status: 'outlined' })
+    expect((await rejection(client.addExerciseConcept(outlined.id))).kind).toBe('invalidInput')
+  })
+
+  test('addExerciseConcept recupera una sugerencia o un descartado', async () => {
+    const { client } = setup()
+    const exercise = client.seedExercise()
+    const suggested = client.seedConcept({ exerciseId: exercise.id, status: 'dismissed', level: 2 })
+    expect(await client.addExerciseConcept(exercise.id)).toMatchObject({
+      id: suggested.id,
+      status: 'active',
+      level: 0,
+    })
+  })
+
+  test('sugiere un concepto práctico tras dos "Comprobar" fallidos', async () => {
+    const { client } = setup()
+    const exercise = client.seedExercise({ title: 'Lifetimes' })
+    const check = async (attempt: { passed?: boolean; timedOut?: boolean }) => {
+      const id = await client.startCheck(exercise.id)
+      client.completeOperation(id, { attempt })
+    }
+
+    await check({ passed: false })
+    expect(await client.listConcepts()).toEqual([])
+    // El tiempo agotado no cuenta.
+    await check({ passed: false, timedOut: true })
+    expect(await client.listConcepts()).toEqual([])
+    await check({ passed: false })
+    const [suggested] = await client.listConcepts()
+    expect(suggested).toMatchObject({
+      kind: 'practice',
+      status: 'suggested',
+      source: 'auto',
+      reason: 'failedChecks',
+      exerciseId: exercise.id,
+      name: 'Lifetimes',
+    })
+    expect(await client.reviewSummary()).toEqual({ due: 0, suggested: 1 })
+
+    // Ya hay uno (en cualquier estado): no se sugiere otro.
+    await client.dismissConcept(suggested.id)
+    await check({ passed: false })
+    expect(await client.listConcepts()).toHaveLength(1)
+  })
+
+  test('sugiere con una pista, y un "Comprobar" que pasa no cuenta', async () => {
+    const { client } = setup()
+    const withHint = client.seedExercise()
+    await client.startHint(withHint.id, '¿Cómo empiezo?')
+    expect(await client.listConcepts()).toMatchObject([{ reason: 'hint', status: 'suggested' }])
+
+    const passing = client.seedExercise()
+    for (const passed of [false, true]) {
+      client.completeOperation(await client.startCheck(passing.id), { attempt: { passed } })
+    }
+    expect(await client.listConcepts()).toHaveLength(1)
+  })
+
+  test('los "Comprobar" fallidos cuentan desde siempre, también los sembrados', async () => {
+    const { client } = setup()
+    const failed = {
+      id: 'a',
+      kind: 'check' as const,
+      passed: false,
+      exitCode: 1,
+      timedOut: false,
+      durationMs: 1,
+      output: '',
+      createdAt: new Date().toISOString(),
+    }
+    const exercise = client.seedExercise({ attempts: [failed] })
+    client.completeOperation(await client.startCheck(exercise.id), { attempt: { passed: false } })
+    expect(await client.listConcepts()).toMatchObject([{ reason: 'failedChecks' }])
+  })
+
+  test('beginPracticeReview restablece el ejercicio y guarda la hora de inicio; calificar la quita', async () => {
+    const { client } = setup()
+    const exercise = client.seedExercise()
+    await client.writeExerciseFile(exercise.id, 'src/main.py', 'cambiado')
+    const concept = await client.addExerciseConcept(exercise.id)
+
+    const backup = await client.beginPracticeReview(concept.id)
+    expect(backup).toMatch(/^_copia-/)
+    expect((await client.readExerciseFile(exercise.id, 'src/main.py')).text).toContain('pass')
+    const [started] = await client.listConcepts()
+    expect(started.reviewStartedAt).not.toBeNull()
+
+    expect((await client.gradeConcept(concept.id, 'good')).reviewStartedAt).toBeNull()
+
+    const [theory] = await client.addSectionConcepts(
+      (await client.getLearning(exercise.learningId)).sections[0].id,
+      ['Teoría'],
+      null,
+    )
+    expect((await rejection(client.beginPracticeReview(theory.id))).kind).toBe('invalidInput')
+  })
+
+  test('borrar el ejercicio o la sección deja el concepto sin ellos; borrar el plan lo borra', async () => {
+    const { client, learning } = setup()
+    const exercise = client.seedExercise({ learningId: learning.id })
+    const practice = await client.addExerciseConcept(exercise.id)
+    const [theory] = await client.addSectionConcepts(learning.sections[0].id, ['Teoría'], null)
+
+    await client.deleteExercise(exercise.id)
+    await client.removeSection(learning.sections[0].id)
+    const loaded = await client.listConcepts()
+    expect(loaded.find((c) => c.id === practice.id)).toMatchObject({
+      exerciseId: null,
+      exerciseTitle: null,
+    })
+    expect(loaded.find((c) => c.id === theory.id)).toMatchObject({
+      sectionId: null,
+      sectionTitle: null,
+    })
+
+    await client.deleteLearning(learning.id)
+    expect(await client.listConcepts()).toEqual([])
+  })
+})
