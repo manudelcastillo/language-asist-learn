@@ -28,7 +28,7 @@ describe('App', () => {
 
   test('con perfil renderiza Home', async () => {
     renderApp(await clientWithProfile())
-    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Empecemos' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ajustes' })).toBeTruthy()
   })
 
@@ -46,7 +46,7 @@ describe('App', () => {
 
   test('si uiLanguage es en, los textos salen en inglés', async () => {
     renderApp(await clientWithProfile({ settings: { uiLanguage: 'en' } }))
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: "Let's get started" })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
     expect(document.documentElement.lang).toBe('en')
   })

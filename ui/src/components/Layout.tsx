@@ -39,7 +39,13 @@ export default function Layout() {
   // un ejercicio (explorador, editor y enunciado) ocupa todo el ancho de la ventana.
   const exercise = pathname.startsWith('/exercises/')
   const wide = pathname.startsWith('/learnings/') || exercise
-  const mainClass = exercise ? 'app-main app-main--wide app-main--full' : wide ? 'app-main app-main--wide' : 'app-main'
+  const mainClass = exercise
+    ? 'app-main app-main--wide app-main--full'
+    : wide
+      ? 'app-main app-main--wide'
+      : pathname === '/'
+        ? 'app-main app-main--page'
+        : 'app-main'
 
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />

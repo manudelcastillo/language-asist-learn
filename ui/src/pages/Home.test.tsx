@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
@@ -20,13 +20,29 @@ async function renderHome(options: FakeClientOptions = {}) {
 }
 
 describe('Home', () => {
-  test('muestra el estado vacío de "Mis aprendizajes" y un enlace a Ajustes', async () => {
+  test('sin aprendizajes: título "Empecemos", tarjeta vacía con enlace a /new y sin tarjeta de repos', async () => {
     await renderHome({ apiKeys: { anthropic: 'sk-ant' } })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Empecemos' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Mis aprendizajes' })).toBeTruthy()
-    expect(await screen.findByText('Aún no tienes aprendizajes.')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Repos' })).toBeTruthy()
-    expect(await screen.findByText('Aún no has añadido ningún repo.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Abrir ajustes de la app' }).getAttribute('href')).toBe('/settings')
+    const empty = (await screen.findByText('Aún no tienes aprendizajes.')).closest('.card') as HTMLElement
+    expect(empty).toBeTruthy()
+    expect(within(empty).getByRole('link', { name: '+ Nuevo aprendizaje' }).getAttribute('href')).toBe('/new')
+    expect(screen.queryByRole('heading', { name: 'Repos conectados' })).toBeNull()
+  })
+
+  test('con aprendizajes el título es "¿Seguimos?" y no hay enlace a Ajustes en el cuerpo', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    client.seedLearning({ technology: 'Rust' })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: '¿Seguimos?' })).toBeTruthy()
+    await screen.findByRole('heading', { name: 'Rust' })
+    expect(screen.queryByRole('link', { name: 'Abrir ajustes de la app' })).toBeNull()
+    expect(document.querySelector('a[href="/settings"]')).toBeNull()
   })
 
   test('avisa "Configura la IA" si falta la key de Anthropic', async () => {
@@ -73,14 +89,13 @@ describe('Home', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  test('lista aprendizajes con repo, progreso y enlace, y repos con su permiso', async () => {
+  test('tarjeta de aprendizaje en curso: repo, resumen, barra y enlace "Continuar"', async () => {
     const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
-    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: new Date().toISOString() })
-    client.seedRepo({ name: 'otro-repo' })
+    const repo = client.seedRepo({ name: 'mi-repo' })
     const learning = client.seedLearning({
       technology: 'Rust',
       repoId: repo.id,
-      sections: Array.from({ length: 8 }, (_, i) => ({ title: `S${i}`, done: i < 3 })),
+      sections: Array.from({ length: 9 }, (_, i) => ({ title: `S${i}`, done: i < 2 })),
     })
     client.seedLearning({ technology: 'Docker' })
     await renderWithApp(
@@ -89,16 +104,66 @@ describe('Home', () => {
       </MemoryRouter>,
       client,
     )
-    const link = await screen.findByRole('link', { name: /Rust/ })
-    expect(link.getAttribute('href')).toBe(`/learnings/${learning.id}`)
-    expect(link.textContent).toContain('mi-repo')
-    expect(link.textContent).toContain('3/8')
-    expect(screen.getByRole('progressbar', { name: /Rust/ }).getAttribute('aria-valuenow')).toBe('3')
-    expect(screen.getByRole('link', { name: /Docker/ }).textContent).toContain('sin repo')
-    const repoLink = screen.getByRole('link', { name: /^mi-repo/ })
+    const card = (await screen.findByRole('heading', { name: 'Rust' })).closest('li') as HTMLElement
+    expect(within(card).getByText('mi-repo')).toBeTruthy()
+    expect(within(card).getByText('2 de 9 secciones · 22%')).toBeTruthy()
+    const bar = within(card).getByRole('progressbar', { name: /Rust/ })
+    expect(bar.getAttribute('aria-valuenow')).toBe('2')
+    expect(bar.getAttribute('aria-valuemax')).toBe('9')
+    expect(within(card).getByRole('link', { name: 'Continuar' }).getAttribute('href')).toBe(`/learnings/${learning.id}`)
+    const docker = screen.getByRole('heading', { name: 'Docker' }).closest('li') as HTMLElement
+    expect(docker.textContent).toContain('sin repo')
+  })
+
+  test('con todas las secciones hechas el enlace dice "Repasar"', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    const learning = client.seedLearning({
+      technology: 'Go',
+      sections: Array.from({ length: 9 }, (_, i) => ({ title: `S${i}`, done: true })),
+    })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    const card = (await screen.findByRole('heading', { name: 'Go' })).closest('li') as HTMLElement
+    expect(within(card).getByText('9 de 9 secciones · 100%')).toBeTruthy()
+    expect(within(card).getByRole('link', { name: 'Repasar' }).getAttribute('href')).toBe(`/learnings/${learning.id}`)
+    expect(within(card).queryByRole('link', { name: 'Continuar' })).toBeNull()
+  })
+
+  test('sin secciones no hay barra y el enlace dice "Abrir"', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    client.seedLearning({ technology: 'Zig', sections: [] })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    const card = (await screen.findByRole('heading', { name: 'Zig' })).closest('li') as HTMLElement
+    expect(within(card).queryByRole('progressbar')).toBeNull()
+    expect(within(card).getByRole('link', { name: 'Abrir' })).toBeTruthy()
+  })
+
+  test('la tarjeta "Repos conectados" lista cada repo con su permiso', async () => {
+    const client = new FakeClient({ apiKeys: { anthropic: 'sk-ant' } })
+    const repo = client.seedRepo({ name: 'mi-repo', permissionGrantedAt: new Date().toISOString() })
+    const other = client.seedRepo({ name: 'otro-repo' })
+    await renderWithApp(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+      client,
+    )
+    const card = (await screen.findByRole('heading', { name: 'Repos conectados' })).closest('.card') as HTMLElement
+    const repoLink = within(card).getByRole('link', { name: /^mi-repo/ })
     expect(repoLink.getAttribute('href')).toBe(`/repos/${repo.id}`)
     expect(repoLink.textContent).toContain('Con permiso')
-    expect(screen.getByRole('link', { name: /otro-repo/ }).textContent).toContain('Sin permiso')
+    const otherLink = within(card).getByRole('link', { name: /^otro-repo/ })
+    expect(otherLink.getAttribute('href')).toBe(`/repos/${other.id}`)
+    expect(otherLink.textContent).toContain('Sin permiso')
   })
 
   test('"Nuevo aprendizaje" lleva a /new', async () => {
@@ -112,7 +177,7 @@ describe('Home', () => {
       </MemoryRouter>,
       new FakeClient({ apiKeys: { anthropic: 'sk-ant' } }),
     )
-    await user.click(screen.getByRole('link', { name: 'Nuevo aprendizaje' }))
+    await user.click(screen.getAllByRole('link', { name: '+ Nuevo aprendizaje' })[0])
     expect(await screen.findByText('nuevo aprendizaje')).toBeTruthy()
   })
 

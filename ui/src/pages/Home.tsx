@@ -12,34 +12,42 @@ type KeyCheck = { status: 'pending' } | { status: 'ok' } | { status: 'missing' }
 /** Aprendizajes y repos; `null` mientras cargan. */
 type Lists = { learnings: Learning[]; repos: Repo[] }
 
-function LearningRow({ learning }: { learning: Learning }) {
+function LearningCard({ learning }: { learning: Learning }) {
   const { t } = useTranslation()
   const { id, technology, repoName, sectionsDone, sectionsTotal } = learning
+  const percent = sectionsTotal === 0 ? 0 : Math.round((sectionsDone / sectionsTotal) * 100)
+  const finished = sectionsTotal > 0 && sectionsDone === sectionsTotal
+  const action = sectionsTotal === 0 ? 'open' : finished ? 'review' : 'continue'
   return (
-    <li>
-      <Link to={`/learnings/${id}`} className="list-row">
-        <span className="list-row__title">{technology}</span>
-        {repoName !== null ? (
-          <span className="list-row__meta">{repoName}</span>
-        ) : (
-          <span className="list-row__meta list-row__meta--muted">{t('home.learnings.noRepo')}</span>
-        )}
-        <span className="list-row__count">
-          {sectionsDone}/{sectionsTotal}
-        </span>
-        <div
-          className="progress"
-          role="progressbar"
-          aria-label={t('home.learnings.progress', { technology })}
-          aria-valuemin={0}
-          aria-valuemax={sectionsTotal}
-          aria-valuenow={sectionsDone}
-        >
+    <li className="card home-card">
+      <h3>{technology}</h3>
+      {repoName !== null ? (
+        <p className="home-card__meta">{repoName}</p>
+      ) : (
+        <p className="home-card__meta home-card__meta--muted">{t('home.learnings.noRepo')}</p>
+      )}
+      {sectionsTotal > 0 && (
+        <div className="home-card__progress">
           <div
-            className="progress__fill"
-            style={{ width: sectionsTotal === 0 ? 0 : `${(sectionsDone / sectionsTotal) * 100}%` }}
-          />
+            className="progress"
+            role="progressbar"
+            aria-label={t('home.learnings.progress', { technology })}
+            aria-valuemin={0}
+            aria-valuemax={sectionsTotal}
+            aria-valuenow={sectionsDone}
+          >
+            <div className="progress__fill" style={{ width: `${percent}%` }} />
+          </div>
+          <p className="home-card__meta">
+            {t('home.learnings.summary', { done: sectionsDone, total: sectionsTotal, percent })}
+          </p>
         </div>
+      )}
+      <Link
+        to={`/learnings/${id}`}
+        className={action === 'continue' ? 'button button--primary home-card__action' : 'button home-card__action'}
+      >
+        {t(`home.learnings.${action}`)}
       </Link>
     </li>
   )
@@ -91,9 +99,23 @@ export default function Home() {
     }
   }, [api, provider])
 
+  const learnings = lists?.learnings ?? []
+  // Hasta que cargan las listas se muestra el título neutro de la página.
+  const heading = !lists
+    ? t('home.title')
+    : learnings.length > 0
+      ? t('home.greeting.continue')
+      : t('home.greeting.start')
+
   return (
     <section>
-      <h1>{t('home.title')}</h1>
+      <h1>{heading}</h1>
+      <p className="home-subtitle">{t('home.subtitle')}</p>
+      <p>
+        <Link to="/new" className="button button--primary button--large">
+          {t('home.newLearning')}
+        </Link>
+      </p>
       {check.status === 'missing' && (
         <div role="note" className="warning-message">
           <p>
@@ -103,46 +125,39 @@ export default function Home() {
         </div>
       )}
       {check.status === 'error' && <ErrorMessage error={check.error} />}
-      <p>
-        <Link to="/new" className="button button--primary">
-          {t('home.newLearning')}
-        </Link>
-      </p>
       {listsError !== null && <ErrorMessage error={listsError} />}
       <h2>{t('home.learnings.title')}</h2>
-      {lists &&
-        (lists.learnings.length === 0 ? (
-          <p>{t('home.learnings.empty')}</p>
-        ) : (
-          <ul className="list">
-            {lists.learnings.map((learning) => (
-              <LearningRow key={learning.id} learning={learning} />
-            ))}
-          </ul>
-        ))}
-      <h2>{t('home.repos.title')}</h2>
-      {lists &&
-        (lists.repos.length === 0 ? (
-          <p>{t('home.repos.empty')}</p>
-        ) : (
-          <ul className="list">
-            {lists.repos.map((repo) => (
-              <li key={repo.id}>
-                <Link to={`/repos/${repo.id}`} className="list-row">
-                  <span className="list-row__title">{repo.name}</span>
-                  <span className="list-row__meta list-row__meta--muted">
-                    {repo.permissionGrantedAt !== null
-                      ? t('home.repos.granted')
-                      : t('home.repos.notGranted')}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ))}
-      <p>
-        <Link to="/settings">{t('home.settingsLink')}</Link>
-      </p>
+      {lists && (
+        <ul className="card-grid home-grid">
+          {learnings.length === 0 ? (
+            <li className="card home-card">
+              <p>{t('home.learnings.empty')}</p>
+              <Link to="/new" className="button button--primary home-card__action">
+                {t('home.newLearning')}
+              </Link>
+            </li>
+          ) : (
+            learnings.map((learning) => <LearningCard key={learning.id} learning={learning} />)
+          )}
+          {lists.repos.length > 0 && (
+            <li className="card home-card">
+              <h3>{t('home.repos.title')}</h3>
+              <ul className="home-repos">
+                {lists.repos.map((repo) => (
+                  <li key={repo.id}>
+                    <Link to={`/repos/${repo.id}`} className="home-repos__link">
+                      <span className="home-repos__name">{repo.name}</span>
+                      <span className={repo.permissionGrantedAt !== null ? 'chip chip--granted' : 'chip chip--neutral'}>
+                        {repo.permissionGrantedAt !== null ? t('home.repos.granted') : t('home.repos.notGranted')}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )}
+        </ul>
+      )}
     </section>
   )
 }

@@ -79,16 +79,24 @@
       "title": "My learnings",
       "empty": "You have no learnings yet.",
       "noRepo": "no repo",
-      "progress": "Progress of {{technology}}"
+      "progress": "Progress of {{technology}}",
+      "summary": "{{done}} of {{total}} sections · {{percent}}%",
+      "continue": "Continue",
+      "review": "Review",
+      "open": "Open"
     },
-    "settingsLink": "Open app settings",
-    "newLearning": "New learning",
+    "newLearning": "+ New learning",
     "repos": {
-      "title": "Repos",
+      "title": "Connected repos",
       "empty": "You have not added any repo yet.",
       "granted": "Permission granted",
       "notGranted": "No permission"
-    }
+    },
+    "greeting": {
+      "continue": "Shall we continue?",
+      "start": "Let's get started"
+    },
+    "subtitle": "Pick up where you left off or start something new."
   },
   "settings": {
     "title": "Settings",

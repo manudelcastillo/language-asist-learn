@@ -79,16 +79,24 @@
       "title": "Mis aprendizajes",
       "empty": "Aún no tienes aprendizajes.",
       "noRepo": "sin repo",
-      "progress": "Progreso de {{technology}}"
+      "progress": "Progreso de {{technology}}",
+      "summary": "{{done}} de {{total}} secciones · {{percent}}%",
+      "continue": "Continuar",
+      "review": "Repasar",
+      "open": "Abrir"
     },
-    "settingsLink": "Abrir ajustes de la app",
-    "newLearning": "Nuevo aprendizaje",
+    "newLearning": "+ Nuevo aprendizaje",
     "repos": {
-      "title": "Repos",
+      "title": "Repos conectados",
       "empty": "Aún no has añadido ningún repo.",
       "granted": "Con permiso",
       "notGranted": "Sin permiso"
-    }
+    },
+    "greeting": {
+      "continue": "¿Seguimos?",
+      "start": "Empecemos"
+    },
+    "subtitle": "Retoma donde lo dejaste o empieza algo nuevo."
   },
   "settings": {
     "title": "Ajustes",
