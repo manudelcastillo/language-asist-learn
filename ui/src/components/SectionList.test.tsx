@@ -69,7 +69,7 @@ describe('SectionList', () => {
     const current = within(rows[2]).getByRole('button', { name: /Tres/ })
     expect(current.getAttribute('aria-current')).toBe('true')
     expect(within(rows[3]).getByRole('button', { name: /Cuatro/ }).getAttribute('aria-current')).toBeNull()
-    expect(screen.getByText('2/8 hechas')).toBeTruthy()
+    expect(screen.getByText('2 de 8 hechas')).toBeTruthy()
   })
 
   test('la tarjeta lleva la tecnología como título, el repo y una barra con las hechas', async () => {

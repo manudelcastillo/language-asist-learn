@@ -24,6 +24,8 @@ function LocationProbe() {
   return <p data-testid="search">{search}</p>
 }
 
+const MISSING_ID = '00000000-0000-4000-8000-000000000000'
+
 async function renderPage(client: FakeClient, path: string) {
   await renderWithApp(
     // Como en la app: StrictMode repite los efectos al montar.
@@ -47,10 +49,12 @@ async function renderPage(client: FakeClient, path: string) {
     </StrictMode>,
     client,
   )
-  // Espera a que termine la carga inicial: el índice del plan o el aviso de plan no encontrado.
-  await screen.findByRole('navigation', { name: 'Secciones' }).catch(() =>
-    screen.findByRole('heading', { level: 1, name: 'Plan no encontrado' }),
-  )
+  // Espera a que termine la carga inicial: el índice del plan, o el aviso si el plan no existe.
+  if (path.endsWith(MISSING_ID)) {
+    await screen.findByRole('heading', { level: 1, name: 'Plan no encontrado' })
+  } else {
+    await screen.findByRole('navigation', { name: 'Secciones' })
+  }
 }
 
 function setup(seed: LearningSeed = {}) {
@@ -107,7 +111,7 @@ describe('LearningPage', () => {
     expect(within(content()).getByText('Texto de préstamos.')).toBeTruthy()
     // El "# Préstamos" del contenido queda un nivel por debajo del título de la sección.
     expect(within(content()).getByRole('heading', { name: 'Préstamos', level: 2 })).toBeTruthy()
-    expect(screen.getByText('1/3 hechas')).toBeTruthy()
+    expect(screen.getByText('1 de 3 hechas')).toBeTruthy()
   })
 
   test('la sección por defecto no se escribe en la URL y marcarla como hecha no salta a otra', async () => {
@@ -119,7 +123,7 @@ describe('LearningPage', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(screen.getByTestId('search').textContent).toBe('')
     user.click(button('Marcar como hecha'))
-    expect(await screen.findByText('1/3 hechas')).toBeTruthy()
+    expect(await screen.findByText('1 de 3 hechas')).toBeTruthy()
     expect(current().textContent).toContain('Ownership')
   })
 
@@ -156,7 +160,7 @@ describe('LearningPage', () => {
 
   test('un plan que no existe muestra el aviso y un enlace a Inicio', async () => {
     const client = new FakeClient()
-    await renderPage(client, '/learnings/00000000-0000-4000-8000-000000000000')
+    await renderPage(client, `/learnings/${MISSING_ID}`)
     expect(screen.getByRole('heading', { level: 1, name: 'Plan no encontrado' })).toBeTruthy()
     user.click(screen.getByRole('link', { name: 'Volver a Inicio' }))
     expect(await screen.findByText('página de inicio')).toBeTruthy()
@@ -292,7 +296,7 @@ describe('LearningPage', () => {
     await renderPage(client, `/learnings/${learning.id}`)
     user.click(button('Marcar como hecha'))
     expect(setDone).toHaveBeenCalledWith(learning.sections[0].id, true)
-    expect(await screen.findByText('1/3 hechas')).toBeTruthy()
+    expect(await screen.findByText('1 de 3 hechas')).toBeTruthy()
     expect(button('Marcar como pendiente')).toBeTruthy()
     expect(current().textContent).toContain('Ownership')
 

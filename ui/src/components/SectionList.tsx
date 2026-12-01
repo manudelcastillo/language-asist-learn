@@ -123,7 +123,7 @@ export default function SectionList({
                 )}
                 {section.done && (
                   <span
-                    className="section-list__done visually-hidden"
+                    className="visually-hidden"
                     role="img"
                     aria-label={t('learning.sections.done')}
                   />

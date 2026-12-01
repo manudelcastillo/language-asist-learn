@@ -33,7 +33,10 @@ export default function LessonView() {
           practicePath={`/learnings/${detail.id}/practice?s=${selected.id}`}
         />
       ) : (
-        <p className="hint">{t('learning.section.empty')}</p>
+        <>
+          <h1>{detail.technology}</h1>
+          <p className="hint">{t('learning.section.empty')}</p>
+        </>
       )}
       <OrphanExercises
         exercises={detail.exercises.filter((e) => e.sectionId === null)}

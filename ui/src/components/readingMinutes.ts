@@ -6,18 +6,20 @@ const WORDS_PER_MINUTE = 200
  * mínimo 1.
  */
 export function readingMinutes(markdown: string): number {
-  let fence: string | null = null
+  // Marcador de apertura del bloque cercado en curso, o null fuera de uno.
+  let openingFence: string | null = null
   let words = 0
   for (const line of markdown.split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence === null) {
-      if (marker) {
-        fence = marker[0]
-        continue
+    if (openingFence === null) {
+      const opening = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+      if (opening) openingFence = opening
+      else words += line.split(/\s+/).filter(Boolean).length
+    } else {
+      // Cierra el mismo carácter, con al menos su longitud y nada detrás.
+      const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1]
+      if (closing && closing[0] === openingFence[0] && closing.length >= openingFence.length) {
+        openingFence = null
       }
-      words += line.split(/\s+/).filter(Boolean).length
-    } else if (marker && marker[0] === fence) {
-      fence = null
     }
   }
   return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE))

@@ -23,4 +23,14 @@ describe('readingMinutes', () => {
   test('un bloque sin cerrar se cuenta hasta el final como código', () => {
     expect(readingMinutes(`${words(10)}\n\`\`\`\n${words(1000)}`)).toBe(1)
   })
+
+  test('el cierre exige el mismo carácter y al menos la longitud de la apertura', () => {
+    // Un bloque de 4 comillas que contiene ``` no se cierra con ellas.
+    const nested = `\`\`\`\`md\n\`\`\`\n${words(1000)}\n\`\`\`\n\`\`\`\``
+    expect(readingMinutes(`${words(10)}\n${nested}\n${words(10)}`)).toBe(1)
+    // ~~~ no cierra un bloque de comillas.
+    expect(readingMinutes(`\`\`\`\n~~~\n${words(1000)}`)).toBe(1)
+    // Texto tras el marcador: no es un cierre.
+    expect(readingMinutes(`\`\`\`\n\`\`\` ${words(1000)}`)).toBe(1)
+  })
 })

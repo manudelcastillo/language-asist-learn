@@ -301,7 +301,7 @@
     "repo": "Repo: {{name}}",
     "sections": {
       "title": "Sections",
-      "progress": "{{done}}/{{total}} done",
+      "progress": "{{done}} of {{total}} done",
       "done": "Done",
       "options": "Options for section {{position}}",
       "up": "Move up",

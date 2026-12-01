@@ -67,6 +67,9 @@
   --practice-panel-width: 22rem;
   /* Margen lateral de la página; baja a 1.5rem en ventanas estrechas (ver abajo). */
   --page-margin: 64px;
+
+  /* Realce suave al pasar el ratón sobre algo sin fondo (resuelve con el --color-text de cada tema). */
+  --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1215,7 +1218,7 @@ details[open] > summary {
 }
 
 .plan-actions > .actions > button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  background: var(--color-hover);
   color: var(--color-text);
 }
 
@@ -1275,8 +1278,8 @@ details[open] > summary {
   font-size: 0.875rem;
 }
 
-.section-list__item:hover {
-  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+.section-list__item:not(.section-list__item--done, .section-list__item--selected):hover {
+  background: var(--color-hover);
 }
 
 .section-list__item--done {

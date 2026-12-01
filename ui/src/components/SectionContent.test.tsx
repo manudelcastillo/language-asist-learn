@@ -65,7 +65,7 @@ describe('SectionContent', () => {
     expect(link.getAttribute('href')).toBe('/learnings/x/practice?s=y')
   })
 
-  test('sin practicePath, sin contenido o generando no hay enlace a la práctica', async () => {
+  test('con practicePath nulo no hay enlace a la práctica', async () => {
     await setup({ content: 'Texto', practicePath: null })
     expect(screen.queryByRole('link', { name: 'Ir a la práctica' })).toBeNull()
   })
