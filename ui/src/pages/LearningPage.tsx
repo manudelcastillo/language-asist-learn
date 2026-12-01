@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, Outlet, useParams, useSearchParams } from 'react-router'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
 import ErrorMessage from '../components/ErrorMessage'
 import OperationProgress from '../components/OperationProgress'
-import OrphanExercises from '../components/OrphanExercises'
-import PracticeBlock from '../components/PracticeBlock'
 import PlanActions from '../components/PlanActions'
-import SectionContent from '../components/SectionContent'
 import SectionList from '../components/SectionList'
 import { useOperation } from '../operations'
+import { PlanContext, type PlanContextValue } from './learning/PlanContext'
 import { useIsFromThisVisit, useSectionGeneration } from './useSectionGeneration'
 
 /** Cada cuánto se vuelve a leer el plan mientras espera una propuesta que no empezó esta visita. */
@@ -25,8 +23,9 @@ type Load =
 
 /**
  * Página de un plan (`/learnings/:learningId?s=<sectionId>`): el índice de
- * secciones a la izquierda y la sección elegida a la derecha, con las
- * acciones del plan y el uso de IA debajo.
+ * secciones a la izquierda y, a la derecha, la vista hija (la lección), con
+ * las acciones del plan y el uso de IA debajo. Guarda el estado del plan y el
+ * trabajo de IA en curso y lo comparte con la vista por `PlanContext`.
  */
 export default function LearningPage() {
   const { t } = useTranslation()
@@ -91,13 +90,24 @@ function LoadedLearning({
   const [regenerating, setRegenerating] = useState(false)
   const [error, setError] = useState<unknown>(null)
   // Secciones con una propuesta de ejercicios en curso: sigue contando al cambiar de sección.
-  const [proposing, setProposing] = useState<ReadonlySet<string>>(new Set())
+  const [proposing, setProposingSet] = useState<ReadonlySet<string>>(new Set())
   const { id, sections } = detail
   // Las que el core tiene esperando sin que las pidiera esta visita (se salió
   // y se volvió a entrar): ocupadas hasta que terminen.
   const proposingElsewhere = detail.proposingSectionIds.filter((s) => !proposing.has(s))
-  const isProposing = (sectionId: string) =>
-    proposing.has(sectionId) || detail.proposingSectionIds.includes(sectionId)
+  const isProposing = useCallback(
+    (sectionId: string) =>
+      proposing.has(sectionId) || detail.proposingSectionIds.includes(sectionId),
+    [proposing, detail.proposingSectionIds],
+  )
+  const setProposing = useCallback((sectionId: string, active: boolean) => {
+    setProposingSet((current) => {
+      const next = new Set(current)
+      if (active) next.add(sectionId)
+      else next.delete(sectionId)
+      return next
+    })
+  }, [])
 
   const requested = searchParams.get('s')
   // La elección por defecto se fija al entrar y no se escribe en la URL: un
@@ -109,6 +119,7 @@ function LoadedLearning({
     sections.find((s) => s.id === initialDefault) ??
     sections.find((s) => !s.done) ??
     sections.at(0)
+  const selectedIsExplicit = sections.some((s) => s.id === requested)
   const next = selected ? sections[sections.indexOf(selected) + 1] : undefined
 
   // Al cambiar de sección, la lectura empieza arriba.
@@ -117,9 +128,18 @@ function LoadedLearning({
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0
   }, [selectedSectionId])
-  // Sustituye la entrada del historial: no una por cada clic en el índice.
+  // Sustituye la entrada del historial (no una por cada clic en el índice) y
+  // solo cambia `?s=`: se queda en la vista actual.
   const select = useCallback(
-    (sectionId: string) => setSearchParams({ s: sectionId }, { replace: true }),
+    (sectionId: string) =>
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current)
+          params.set('s', sectionId)
+          return params
+        },
+        { replace: true },
+      ),
     [setSearchParams],
   )
 
@@ -173,6 +193,37 @@ function LoadedLearning({
     onDone: reload,
   })
 
+  const plan = useMemo<PlanContextValue>(
+    () => ({
+      detail,
+      setDetail,
+      reload,
+      selected,
+      selectedIsExplicit,
+      next,
+      select,
+      planLocked,
+      regenerating,
+      generation,
+      isProposing,
+      setProposing,
+    }),
+    [
+      detail,
+      setDetail,
+      reload,
+      selected,
+      selectedIsExplicit,
+      next,
+      select,
+      planLocked,
+      regenerating,
+      generation,
+      isProposing,
+      setProposing,
+    ],
+  )
+
   function onListChange(changed: LearningDetail, removedId?: string) {
     if (removedId !== undefined && removedId === selected?.id) {
       // La vecina: la que ocupa ahora su sitio, o la anterior si era la última.
@@ -215,49 +266,15 @@ function LoadedLearning({
           {error !== null && <ErrorMessage error={error} />}
         </header>
         <div className="learning-page__main">
-          {selected ? (
-            <SectionContent
-              section={selected}
-              total={sections.length}
-              language={detail.language}
-              generation={generation}
-              generationLocked={planLocked}
-              locked={regenerating}
-              onChange={setDetail}
-              onNext={next ? () => select(next.id) : undefined}
-            />
-          ) : (
-            <p className="hint">{t('learning.section.empty')}</p>
-          )}
-          {selected && (
-            <PracticeBlock
-              key={selected.id}
-              section={selected}
-              exercises={detail.exercises.filter((e) => e.sectionId === selected.id)}
-              locked={planLocked}
-              generating={generation.operation?.status === 'running' || generation.starting}
-              proposing={isProposing(selected.id)}
-              onProposingChange={(active) =>
-                setProposing((current) => {
-                  const next = new Set(current)
-                  if (active) next.add(selected.id)
-                  else next.delete(selected.id)
-                  return next
-                })
-              }
-              onChange={() => reload()}
-            />
-          )}
+          <PlanContext.Provider value={plan}>
+            <Outlet />
+          </PlanContext.Provider>
           <PlanActions
             learning={detail}
             exploring={exploring || reloadingAfterExploration}
             regenerating={regenerating}
             onRegeneratingChange={setRegenerating}
             onReplaced={setDetail}
-          />
-          <OrphanExercises
-            exercises={detail.exercises.filter((e) => e.sectionId === null)}
-            onChange={() => reload()}
           />
           <UsageFooter plan={detail.usage} section={generation.usage} />
         </div>

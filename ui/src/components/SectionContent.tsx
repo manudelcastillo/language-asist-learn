@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import type { LearningDetail, Section, UiLanguage } from '../api/types'
+import { useToggleDone } from '../pages/learning/useToggleDone'
 import type { SectionGeneration } from '../pages/useSectionGeneration'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
@@ -47,7 +48,8 @@ export default function SectionContent({
   const { t } = useTranslation()
   const api = useApi()
   const titleId = useId()
-  const [busy, setBusy] = useState(false)
+  const toggleDone = useToggleDone(section, onChange)
+  // Error al cancelar la generación.
   const [error, setError] = useState<unknown>(null)
   const { operation, stream, startError, starting } = generation
   const running = operation?.status === 'running'
@@ -55,21 +57,6 @@ export default function SectionContent({
   const cancelled = operation?.status === 'cancelled' && startError === null
   const hasContent = section.content !== null
   const generating = running || starting
-
-  function toggleDone() {
-    setBusy(true)
-    setError(null)
-    api.setSectionDone(section.id, !section.done).then(
-      (detail) => {
-        setBusy(false)
-        onChange(detail)
-      },
-      (e: unknown) => {
-        setBusy(false)
-        setError(e)
-      },
-    )
-  }
 
   let body = null
   if (running && stream !== '') {
@@ -144,13 +131,14 @@ export default function SectionContent({
       )}
 
       {error !== null && <ErrorMessage error={error} />}
+      {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
       <div className="actions section-content__actions">
         {/* Sin contenido no hay nada que dar por hecho; desmarcar sí se puede siempre. */}
         <button
           type="button"
-          disabled={locked || busy || generating || (!hasContent && !section.done)}
+          disabled={locked || toggleDone.busy || generating || (!hasContent && !section.done)}
           aria-busy={generating}
-          onClick={toggleDone}
+          onClick={toggleDone.toggle}
         >
           {generating && <span className="spinner" aria-hidden="true" />}
           {generating

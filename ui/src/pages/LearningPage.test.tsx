@@ -8,6 +8,7 @@ import type { LearningDetail, Operation } from '../api/types'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
 import LearningPage from './LearningPage'
+import LessonView from './learning/LessonView'
 
 const GRANTED = '2026-11-20T10:30:00Z'
 
@@ -38,7 +39,9 @@ async function renderPage(client: FakeClient, path: string) {
                 <LocationProbe />
               </>
             }
-          />
+          >
+            <Route index element={<LessonView />} />
+          </Route>
         </Routes>
       </MemoryRouter>
     </StrictMode>,
@@ -163,7 +166,9 @@ describe('LearningPage', () => {
     await renderWithApp(
       <MemoryRouter initialEntries={[`/learnings/${learning.id}`]}>
         <Routes>
-          <Route path="/learnings/:learningId" element={<LearningPage />} />
+          <Route path="/learnings/:learningId" element={<LearningPage />}>
+            <Route index element={<LessonView />} />
+          </Route>
         </Routes>
       </MemoryRouter>,
       client,

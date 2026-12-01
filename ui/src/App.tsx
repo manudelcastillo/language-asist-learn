@@ -12,6 +12,7 @@ import { OperationsProvider } from './operations'
 import Home from './pages/Home'
 import ExercisePage from './pages/ExercisePage'
 import LearningPage from './pages/LearningPage'
+import LessonView from './pages/learning/LessonView'
 import NewLearning from './pages/NewLearning'
 import Onboarding from './pages/Onboarding'
 import RepoPage from './pages/RepoPage'
@@ -26,7 +27,11 @@ const routes = [
       { path: 'onboarding', element: <Onboarding /> },
       { path: 'new', element: <NewLearning /> },
       { path: 'repos/:repoId', element: <RepoPage /> },
-      { path: 'learnings/:learningId', element: <LearningPage /> },
+      {
+        path: 'learnings/:learningId',
+        element: <LearningPage />,
+        children: [{ index: true, element: <LessonView /> }],
+      },
       { path: 'exercises/:exerciseId', element: <ExercisePage /> },
       { path: 'settings', element: <Settings /> },
       { path: '*', element: <Navigate to="/" replace /> },
