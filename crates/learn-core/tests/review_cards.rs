@@ -442,3 +442,78 @@ async fn adding_concepts_launches_cards_for_the_new_ones() {
     assert_eq!(h.saved(added[1].id).len(), 1);
     assert!(h.saved(existing.id).is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_the_concept_cancels_its_cards() {
+    let h = harness().await;
+    let concept = h.concept("decorators", None);
+    let other = h.concept("loaders", None);
+    h.with_key();
+    script(
+        &h.server,
+        vec![
+            cards(&[("q", "a")]).set_delay(Duration::from_millis(500)),
+            cards(&[("q", "a")]).set_delay(Duration::from_millis(500)),
+        ],
+    )
+    .await;
+    let id = h.app.start_concept_cards(concept.id).unwrap();
+    let kept = h.app.start_concept_cards(other.id).unwrap();
+
+    h.app.delete_concept(concept.id).unwrap();
+
+    assert_eq!(h.finished(id).await.status, OperationStatus::Cancelled);
+    // La de otro concepto sigue.
+    assert_eq!(h.finished(kept).await.status, OperationStatus::Done);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn editing_the_cards_by_hand_wins_over_the_running_generation() {
+    let h = harness().await;
+    let concept = h.concept("decorators", None);
+    h.with_key();
+    script(
+        &h.server,
+        vec![cards(&[("de la IA", "a")]).set_delay(Duration::from_millis(300))],
+    )
+    .await;
+    let id = h.app.start_concept_cards(concept.id).unwrap();
+
+    h.app
+        .set_concept_cards(
+            concept.id,
+            vec![CardInput {
+                question: "mía".into(),
+                answer: "respuesta".into(),
+            }],
+        )
+        .unwrap();
+
+    assert_eq!(h.finished(id).await.status, OperationStatus::Cancelled);
+    // Ni después de que la IA habría respondido cambia lo guardado.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        h.saved(concept.id),
+        [(1, "mía".to_owned(), "respuesta".to_owned())]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invalid_hand_edit_does_not_cancel_the_generation() {
+    let h = harness().await;
+    let concept = h.concept("decorators", None);
+    h.with_key();
+    script(
+        &h.server,
+        vec![cards(&[("de la IA", "a")]).set_delay(Duration::from_millis(200))],
+    )
+    .await;
+    let id = h.app.start_concept_cards(concept.id).unwrap();
+    let empty = CardInput {
+        question: " ".into(),
+        answer: "a".into(),
+    };
+    assert!(h.app.set_concept_cards(concept.id, vec![empty]).is_err());
+    assert_eq!(h.finished(id).await.status, OperationStatus::Done);
+    assert_eq!(h.saved(concept.id)[0].1, "de la IA");
+}

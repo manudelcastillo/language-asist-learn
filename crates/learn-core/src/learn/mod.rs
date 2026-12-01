@@ -274,6 +274,11 @@ pub(crate) fn cancel_learning_operations(operations: &Operations, learning_id: U
     cancel_running(operations, |op| op.learning_id == Some(learning_id));
 }
 
+/// Pide cancelar las operaciones en curso del concepto de repaso.
+pub(crate) fn cancel_concept_operations(operations: &Operations, concept_id: Uuid) {
+    cancel_running(operations, |op| op.concept_id == Some(concept_id));
+}
+
 /// Pide cancelar todas las operaciones en curso.
 pub(crate) fn cancel_all_operations(operations: &Operations) {
     cancel_running(operations, |_| true);

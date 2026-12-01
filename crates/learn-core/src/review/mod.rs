@@ -112,6 +112,8 @@ pub(crate) const MAX_CARDS: usize = 3;
 
 /// Si dos nombres de concepto son el mismo: sin espacios alrededor y sin
 /// distinguir mayúsculas, también fuera del ASCII ("Índices" = "índices").
+/// Es `to_lowercase`, no un plegado de mayúsculas completo: "ß" y "SS" no
+/// se igualan.
 pub(crate) fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }

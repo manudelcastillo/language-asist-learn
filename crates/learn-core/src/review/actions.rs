@@ -234,8 +234,15 @@ pub(crate) fn update_concept(
 
 /// Sustituye las tarjetas de un concepto teórico: como mucho 3, cada una
 /// con pregunta y respuesta (sin espacios alrededor). Sin ninguna, el
-/// repaso ofrece generarlas.
-pub(crate) fn set_concept_cards(store: &Store, id: Uuid, cards: Vec<CardInput>) -> Result<Concept> {
+/// repaso ofrece generarlas. `before_write` se llama una vez comprobado
+/// todo, justo antes de guardar (la fachada cancela ahí la generación en
+/// curso: la edición a mano gana).
+pub(crate) fn set_concept_cards(
+    store: &Store,
+    id: Uuid,
+    cards: Vec<CardInput>,
+    before_write: impl FnOnce(),
+) -> Result<Concept> {
     if cards.len() > MAX_CARDS {
         return Err(Error::InvalidInput(TOO_MANY_CARDS.into()));
     }
@@ -254,6 +261,7 @@ pub(crate) fn set_concept_cards(store: &Store, id: Uuid, cards: Vec<CardInput>) 
         if ConceptRepo::get_in(conn, id)?.kind == ConceptKind::Practice {
             return Err(Error::InvalidInput(PRACTICE_CARDS.into()));
         }
+        before_write();
         ConceptRepo::replace_cards_in(conn, id, &cards)?;
         ConceptRepo::get_in(conn, id)
     })

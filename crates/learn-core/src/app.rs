@@ -920,12 +920,19 @@ impl App {
 
     /// Sustituye las tarjetas de un concepto teórico (como mucho 3, con
     /// pregunta y respuesta).
+    /// La edición a mano gana: cancela la generación de tarjetas en curso
+    /// del concepto, que acaba `Cancelled` sin tocar lo guardado.
     pub fn set_concept_cards(&self, id: Uuid, cards: Vec<CardInput>) -> Result<Concept> {
-        actions::set_concept_cards(&self.inner.store, id, cards)
+        let operations = &self.inner.operations;
+        actions::set_concept_cards(&self.inner.store, id, cards, || {
+            learn::cancel_concept_operations(operations, id)
+        })
     }
 
-    /// Borra el concepto con sus tarjetas y su historial.
+    /// Borra el concepto con sus tarjetas y su historial, tras cancelar la
+    /// generación de tarjetas en curso, si la hay.
     pub fn delete_concept(&self, id: Uuid) -> Result<()> {
+        learn::cancel_concept_operations(&self.inner.operations, id);
         actions::delete_concept(&self.inner.store, id)
     }
 
