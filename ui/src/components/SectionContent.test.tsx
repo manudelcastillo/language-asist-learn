@@ -24,7 +24,7 @@ async function setup({
   generation = IDLE,
 }: {
   content: string | null
-  practicePath?: string | null
+  practicePath?: string
   generation?: SectionGeneration
 }) {
   const client = new FakeClient()
@@ -63,11 +63,6 @@ describe('SectionContent', () => {
     await setup({ content: 'Texto' })
     const link = screen.getByRole('link', { name: 'Ir a la práctica' })
     expect(link.getAttribute('href')).toBe('/learnings/x/practice?s=y')
-  })
-
-  test('con practicePath nulo no hay enlace a la práctica', async () => {
-    await setup({ content: 'Texto', practicePath: null })
-    expect(screen.queryByRole('link', { name: 'Ir a la práctica' })).toBeNull()
   })
 
   test('sin contenido no hay enlace a la práctica', async () => {

@@ -180,11 +180,11 @@ describe('PracticeView', () => {
       expect((await client.getLearning(learning.id)).exercises).toHaveLength(3)
     })
 
-    test('"Otros ejercicios" del panel añade tres más', async () => {
+    test('"Pedir más ejercicios" del panel añade tres más', async () => {
       const { client, practicePath, seedExercise } = setup()
       seedExercise('outlined')
       await renderPage(client, practicePath())
-      const more = within(progressPanel()).getByRole('button', { name: 'Otros ejercicios' })
+      const more = within(progressPanel()).getByRole('button', { name: 'Pedir más ejercicios' })
       expect(more.className).toContain('button--quiet')
       user.click(more)
       await vi.waitFor(() =>
@@ -200,6 +200,21 @@ describe('PracticeView', () => {
       user.click(button('Practicar'))
       expect(await screen.findByRole('alert')).toBeTruthy()
       expect(button('Practicar').disabled).toBe(false)
+    })
+
+    test('si la propuesta falla cuando ya se salió de la vista, el error sale en un aviso', async () => {
+      const { client, practicePath } = setup()
+      let fail: (e: unknown) => void = () => {}
+      vi.spyOn(client, 'proposeExercises').mockImplementation(
+        () => new Promise((_, reject) => (fail = reject)),
+      )
+      await renderPage(client, practicePath())
+      user.click(button('Practicar'))
+      user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
+      expect(screen.queryByRole('heading', { level: 1, name: /^Práctica/ })).toBeNull()
+
+      await act(async () => fail(new AppError('ai.network', 'sin red')))
+      expect(await screen.findByText(/sin red/)).toBeTruthy()
     })
 
     test('sin Docker avisa junto a "Practicar" de que preparar lo necesitará, sin impedir proponer', async () => {
@@ -233,7 +248,7 @@ describe('PracticeView', () => {
       expect(button('Practicar').disabled).toBe(true)
     })
 
-    test('con el plan bloqueado, "Otros ejercicios" también está deshabilitado', async () => {
+    test('con el plan bloqueado, "Pedir más ejercicios" también está deshabilitado', async () => {
       const { client, practicePath, seedExercise } = setup()
       seedExercise('ready')
       const regenerated = deferred<LearningDetail>()
@@ -241,7 +256,7 @@ describe('PracticeView', () => {
       await renderPage(client, practicePath())
       user.click(button('Regenerar plan'))
       user.click(within(screen.getByRole('group', { name: 'Regenerar plan' })).getByRole('button', { name: 'Confirmar' }))
-      expect((within(progressPanel()).getByRole('button', { name: 'Otros ejercicios' }) as HTMLButtonElement).disabled).toBe(true)
+      expect((within(progressPanel()).getByRole('button', { name: 'Pedir más ejercicios' }) as HTMLButtonElement).disabled).toBe(true)
     })
 
     test('ir a la lección y volver con una propuesta en curso no pide otra y el botón sigue ocupado', async () => {
@@ -305,7 +320,7 @@ describe('PracticeView', () => {
       client.proposingSections.delete(section.id)
       client.seedExercise({ learningId: learning.id, sectionId: section.id, title: 'Llegó después' })
       expect(await screen.findByRole('link', { name: 'Llegó después' }, { timeout: 5000 })).toBeTruthy()
-      expect((within(progressPanel()).getByRole('button', { name: 'Otros ejercicios' }) as HTMLButtonElement).disabled).toBe(
+      expect((within(progressPanel()).getByRole('button', { name: 'Pedir más ejercicios' }) as HTMLButtonElement).disabled).toBe(
         false,
       )
       expect(propose).not.toHaveBeenCalled()

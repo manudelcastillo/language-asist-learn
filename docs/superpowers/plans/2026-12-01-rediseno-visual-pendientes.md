@@ -28,6 +28,9 @@ en oscuro y en claro. Falta verlo en la app empaquetada, que usa WebKitGTK.
       pestañas del editor y del panel derecho a la misma altura, con la activa subrayada en
       acento.
 
+- [ ] Versión de webkit2gtk >= 2.40 (la rama usa `color-mix()`; con una anterior los botones
+      quedarían transparentes al pasar el ratón).
+
 ## Detalles menores que quedan
 
 - En la lección, "Regenerar" y "Siguiente sección" van detrás de los dos botones grandes y
@@ -42,3 +45,7 @@ en oscuro y en claro. Falta verlo en la app empaquetada, que usa WebKitGTK.
 - De revisiones anteriores (T3, T7), sin tocar: `SectionContent` puede pintar dos
   `ErrorMessage` a la vez (cancelar y marcar); `defineThemes` usa un único gris `#808080`
   de reserva para fondo y texto si faltan variables; `withAlpha` no aplica alfa a `#rgb`.
+- Revisión final: en la lección el índice (h2) va antes que el título de la sección (h1) en el
+  orden del DOM; la rejilla de "Otros ejercicios" queda en dos columnas a 700 px;
+  `SectionContent` puede pintar dos errores a la vez; el tema de Monaco usa un único color de
+  reserva `#808080`.

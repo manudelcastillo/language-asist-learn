@@ -6,6 +6,7 @@ import type { Direction, Exercise, LearningDetail, Section } from '../api/types'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import { withLosingSection } from './losingSection'
+import ProgressBar from './ProgressBar'
 import RowMenu from './RowMenu'
 
 interface Props {
@@ -74,19 +75,7 @@ export default function SectionList({
     <nav className="section-list card" aria-label={t('learning.sections.title')}>
       <h2 className="section-list__title">{title}</h2>
       {repoName !== null && <p className="section-list__repo">{t('learning.repo', { name: repoName })}</p>}
-      <div
-        className="progress"
-        role="progressbar"
-        aria-label={t('home.learnings.progress', { technology: title })}
-        aria-valuemin={0}
-        aria-valuemax={sections.length}
-        aria-valuenow={done}
-      >
-        <div
-          className="progress__fill"
-          style={{ width: `${sections.length === 0 ? 0 : (done / sections.length) * 100}%` }}
-        />
-      </div>
+      <ProgressBar done={done} total={sections.length} label={t('home.learnings.progress', { technology: title })} />
       <p className="section-list__progress">
         {t('learning.sections.progress', { done, total: sections.length })}
       </p>

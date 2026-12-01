@@ -26,7 +26,7 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { name: 'Mis aprendizajes' })).toBeTruthy()
     const empty = (await screen.findByText('Aún no tienes aprendizajes.')).closest('.card') as HTMLElement
     expect(empty).toBeTruthy()
-    expect(within(empty).getByRole('link', { name: '+ Nuevo aprendizaje' }).getAttribute('href')).toBe('/new')
+    expect(within(empty).getByRole('link', { name: 'Nuevo aprendizaje' }).getAttribute('href')).toBe('/new')
     expect(screen.queryByRole('heading', { name: 'Repos conectados' })).toBeNull()
   })
 

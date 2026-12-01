@@ -30,8 +30,8 @@ interface Props {
   onChange(detail: LearningDetail): void
   /** Elegir la siguiente sección, si la hay. */
   onNext?: () => void
-  /** Ruta de la práctica de esta sección; `null` oculta el enlace. */
-  practicePath: string | null
+  /** Ruta de la práctica de esta sección. */
+  practicePath: string
 }
 
 /**
@@ -146,7 +146,7 @@ export default function SectionContent({
       {error !== null && <ErrorMessage error={error} />}
       {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
       <div className="actions section-content__actions">
-        {hasContent && !generating && practicePath !== null && (
+        {hasContent && !generating && (
           <Link to={practicePath} className="button button--primary button--large">
             {t('learning.section.goPractice')}
           </Link>

@@ -46,6 +46,10 @@
   --font-mono: 'Roboto Mono Variable', ui-monospace, 'SFMono-Regular', 'DejaVu Sans Mono', Menlo, monospace;
   --font-display: var(--font-mono);
 
+  /* Medidas de maquetación. */
+  --practice-panel-width: 19.5rem;
+  --lesson-column-max-width: 44rem;
+  --card-min-width: 16rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -1196,7 +1200,7 @@ details[open] > summary {
 
   .learning-page {
     display: grid;
-    grid-template-columns: 19.5rem minmax(0, 1fr);
+    grid-template-columns: var(--practice-panel-width) minmax(0, 1fr);
     /* Una fila que ocupa el alto disponible y no crece con el contenido. */
     grid-template-rows: minmax(0, 1fr);
     gap: clamp(var(--space-8), 5vw, var(--space-16));
@@ -1246,7 +1250,7 @@ details[open] > summary {
   flex-direction: column;
   gap: var(--space-6);
   min-width: 0;
-  max-width: 44rem;
+  max-width: var(--lesson-column-max-width);
 }
 
 /* Pie: uso de IA a la izquierda y acciones del plan a la derecha, en línea tenue. */
@@ -1870,7 +1874,7 @@ textarea.code-editor--fallback {
 }
 
 .practice-view__grid {
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min-width), 1fr));
   margin: 0;
   padding: 0;
   list-style: none;

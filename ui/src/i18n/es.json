@@ -85,7 +85,7 @@
       "review": "Repasar",
       "open": "Abrir"
     },
-    "newLearning": "+ Nuevo aprendizaje",
+    "newLearning": "Nuevo aprendizaje",
     "repos": {
       "title": "Repos conectados",
       "granted": "Con permiso",
@@ -392,7 +392,7 @@
   "practice": {
     "label": "Ejercicios de la sección",
     "start": "Practicar",
-    "more": "Otros ejercicios",
+    "more": "Pedir más ejercicios",
     "preparing": "Preparando ejercicios…",
     "proposed": "Ejercicios propuestos",
     "intro": "Practica lo que has leído con ejercicios.",

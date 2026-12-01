@@ -5,6 +5,7 @@ import { useApi } from '../api/ApiContext'
 import type { Learning, Repo } from '../api/types'
 import { useAppState } from '../appState'
 import ErrorMessage from '../components/ErrorMessage'
+import ProgressBar from '../components/ProgressBar'
 
 /** Resultado de comprobar si el proveedor guardado tiene la key que necesita. */
 type KeyCheck = { status: 'pending' } | { status: 'ok' } | { status: 'missing' } | { status: 'error'; error: unknown }
@@ -29,16 +30,7 @@ function LearningCard({ learning }: { learning: Learning }) {
       )}
       {sectionsTotal > 0 && (
         <div className="home-card__progress">
-          <div
-            className="progress"
-            role="progressbar"
-            aria-label={t('home.learnings.progress', { technology })}
-            aria-valuemin={0}
-            aria-valuemax={sectionsTotal}
-            aria-valuenow={sectionsDone}
-          >
-            <div className="progress__fill" style={{ width: `${percent}%` }} />
-          </div>
+          <ProgressBar done={sectionsDone} total={sectionsTotal} label={t('home.learnings.progress', { technology })} />
           <p className="home-card__meta">
             {t('home.learnings.summary', { done: sectionsDone, total: sectionsTotal, percent })}
           </p>
@@ -115,6 +107,7 @@ export default function Home() {
       <p className="home-subtitle">{t('home.subtitle')}</p>
       <p>
         <Link to="/new" className="button button--primary button--large">
+          <span aria-hidden="true">+ </span>
           {t('home.newLearning')}
         </Link>
       </p>
@@ -135,7 +128,8 @@ export default function Home() {
             <li className="card home-card">
               <p>{t('home.learnings.empty')}</p>
               <Link to="/new" className="button button--primary home-card__action">
-                {t('home.newLearning')}
+                <span aria-hidden="true">+ </span>
+          {t('home.newLearning')}
               </Link>
             </li>
           ) : (

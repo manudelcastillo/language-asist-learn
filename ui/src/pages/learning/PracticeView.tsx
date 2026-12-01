@@ -6,6 +6,9 @@ import { useApi } from '../../api/ApiContext'
 import type { Exercise, Section } from '../../api/types'
 import DockerGate from '../../components/DockerGate'
 import ErrorMessage from '../../components/ErrorMessage'
+import { AppError } from '../../api/client'
+import { errorTitle } from '../../components/errorText'
+import ProgressBar from '../../components/ProgressBar'
 import ExerciseStatusChip, { DifficultyChip } from '../../components/ExerciseStatusChip'
 import { usePlan } from './PlanContext'
 import { recommendedExercise } from './recommended'
@@ -65,6 +68,9 @@ function Practice({ section }: { section: Section }) {
     } catch (e) {
       setError(e)
       setProposing(sectionId, false)
+      // Si ya se salió de la vista, el error de arriba se pierde: el aviso se ve siempre.
+      const { kind, message } = AppError.from(e)
+      toast.error(errorTitle(t, kind), { description: message || undefined })
       return
     }
     toast.success(t('practice.proposed'))
@@ -131,16 +137,11 @@ function Practice({ section }: { section: Section }) {
           <p className="practice-progress__count">
             {t('practice.progress.count', { done, total: sections.length })}
           </p>
-          <div
-            className="progress"
-            role="progressbar"
-            aria-label={t('home.learnings.progress', { technology: detail.technology })}
-            aria-valuemin={0}
-            aria-valuemax={sections.length}
-            aria-valuenow={done}
-          >
-            <div className="progress__fill" style={{ width: `${(done / sections.length) * 100}%` }} />
-          </div>
+          <ProgressBar
+            done={done}
+            total={sections.length}
+            label={t('home.learnings.progress', { technology: detail.technology })}
+          />
           {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
           {exercises.length > 0 && error !== null && <ErrorMessage error={error} />}
           <div className="practice-progress__actions">
