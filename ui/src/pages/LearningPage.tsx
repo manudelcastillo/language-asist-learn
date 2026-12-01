@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useMatch, useParams, useSearchParams } from 'react-router'
 import { AppError } from '../api/client'
@@ -197,36 +197,23 @@ function LoadedLearning({
     onDone: reload,
   })
 
-  const plan = useMemo<PlanContextValue>(
-    () => ({
-      detail,
-      setDetail,
-      reload,
-      selected,
-      selectedIsExplicit,
-      next,
-      select,
-      planLocked,
-      regenerating,
-      generation,
-      isProposing,
-      setProposing,
-    }),
-    [
-      detail,
-      setDetail,
-      reload,
-      selected,
-      selectedIsExplicit,
-      next,
-      select,
-      planLocked,
-      regenerating,
-      generation,
-      isProposing,
-      setProposing,
-    ],
-  )
+  // Sin memoizar: `generation` es un objeto nuevo en cada render, así que el
+  // valor del contexto también lo es. Ni él ni sus campos compuestos deben
+  // usarse como dependencia de efectos en las vistas hijas.
+  const plan: PlanContextValue = {
+    detail,
+    setDetail,
+    reload,
+    selected,
+    selectedIsExplicit,
+    next,
+    select,
+    planLocked,
+    regenerating,
+    generation,
+    isProposing,
+    setProposing,
+  }
 
   function onListChange(changed: LearningDetail, removedId?: string) {
     if (removedId !== undefined && removedId === selected?.id) {

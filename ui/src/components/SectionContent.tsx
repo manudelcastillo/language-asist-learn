@@ -94,7 +94,9 @@ export default function SectionContent({
         </p>
         <h1 id={titleId}>{section.title}</h1>
         <p className="section-content__goal">
-          <strong>{t('learning.section.goal')}:</strong> {section.goal}
+          {/* La captura no rotula el objetivo: el rótulo queda para lectores de pantalla. */}
+          <span className="visually-hidden">{t('learning.section.goal')}: </span>
+          {section.goal}
         </p>
       </header>
 

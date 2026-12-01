@@ -14,12 +14,31 @@ function hashTarget(hash: string): HTMLElement | null {
   }
 }
 
-/** Modificadores de ancho de `app-main` según la ruta. */
-function mainModifiers(pathname: string): string[] {
-  if (pathname.startsWith('/exercises/')) return ['app-main--wide', 'app-main--full']
-  if (pathname.startsWith('/learnings/')) return ['app-main--wide']
-  if (pathname === '/') return ['app-main--page']
-  return []
+/** Disposición de la página según la ruta. */
+type PageKind = 'exercise' | 'learning' | 'home' | 'form'
+
+function pageKind(pathname: string): PageKind {
+  if (pathname.startsWith('/exercises/')) return 'exercise'
+  if (pathname.startsWith('/learnings/')) return 'learning'
+  if (pathname === '/') return 'home'
+  return 'form'
+}
+
+/**
+ * Clases del marco según la página. El plan lleva índice y contenido en dos
+ * columnas con desplazamiento propio y necesita más ancho; el ejercicio
+ * (explorador, editor y enunciado) ocupa además toda la ventana, con márgenes
+ * estrechos (`app-shell--full`).
+ */
+const FRAME: Record<PageKind, { shell: string; scroll: string; main: string }> = {
+  exercise: {
+    shell: 'app-shell app-shell--full',
+    scroll: 'app-scroll app-scroll--panes',
+    main: 'app-main app-main--wide app-main--full',
+  },
+  learning: { shell: 'app-shell', scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--wide' },
+  home: { shell: 'app-shell', scroll: 'app-scroll', main: 'app-main app-main--page' },
+  form: { shell: 'app-shell', scroll: 'app-scroll', main: 'app-main' },
 }
 
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */
@@ -43,18 +62,14 @@ export default function Layout() {
     else if (changedPage) root.scrollTop = 0
   }, [pathname, hash, key])
 
-  // La página del plan lleva índice y contenido en dos columnas: necesita más ancho. La de
-  // un ejercicio (explorador, editor y enunciado) ocupa todo el ancho de la ventana.
-  const exercise = pathname.startsWith('/exercises/')
-  const wide = pathname.startsWith('/learnings/') || exercise
-  const mainClass = ['app-main', ...mainModifiers(pathname)].join(' ')
+  const frame = FRAME[pageKind(pathname)]
 
   if (!profile && pathname !== '/onboarding') {
     return <Navigate to="/onboarding" replace />
   }
 
   return (
-    <div className="app-shell">
+    <div className={frame.shell}>
       <header className="app-header">
         <Link to="/" className="app-header__name">
           {t('app.name')}
@@ -66,11 +81,8 @@ export default function Layout() {
         )}
       </header>
       {/* La ventana nunca se desplaza: lo hace esta zona (o, en el plan y el ejercicio, sus paneles). */}
-      <div ref={scrollRef}
-        className={wide ? 'app-scroll app-scroll--panes' : 'app-scroll'}
-        data-scroll-root
-      >
-        <main className={mainClass}>
+      <div ref={scrollRef} className={frame.scroll} data-scroll-root>
+        <main className={frame.main}>
           <Outlet />
         </main>
       </div>

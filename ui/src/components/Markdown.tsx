@@ -24,6 +24,15 @@ const components: Components = {
       </div>
     )
   },
+  // Un marco alrededor de cada bloque: la lección lo pinta como tarjeta; en el
+  // resto no se ve.
+  pre({ node: _node, ...props }) {
+    return (
+      <div className="markdown__code">
+        <pre {...props} />
+      </div>
+    )
+  },
   img({ alt }) {
     return alt ? <span className="markdown__image">{alt}</span> : null
   },

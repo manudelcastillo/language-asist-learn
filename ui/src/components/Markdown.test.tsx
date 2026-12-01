@@ -11,6 +11,14 @@ describe('Markdown', () => {
     expect(code?.querySelector('.hljs-keyword')?.textContent).toBe('fn')
   })
 
+  test('envuelve cada bloque de código en un marco (la lección lo pinta como tarjeta)', () => {
+    const { container } = render(<Markdown source={'```js\nlet a = 1\n```\n\nTexto `en línea`.'} />)
+    const pre = container.querySelector('pre')
+    expect(pre?.parentElement?.className).toBe('markdown__code')
+    // El código en línea no lleva marco.
+    expect(container.querySelectorAll('.markdown__code')).toHaveLength(1)
+  })
+
   test('renderiza una tabla GFM', () => {
     render(<Markdown source={'| A | B |\n|---|---|\n| 1 | 2 |'} />)
     expect(screen.getByRole('table')).toBeTruthy()

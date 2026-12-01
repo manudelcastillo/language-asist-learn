@@ -110,7 +110,7 @@ export default function Home() {
       : t('home.greeting.start')
 
   return (
-    <section>
+    <section className="home">
       <h1>{heading}</h1>
       <p className="home-subtitle">{t('home.subtitle')}</p>
       <p>

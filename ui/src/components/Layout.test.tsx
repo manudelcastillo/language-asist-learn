@@ -56,6 +56,42 @@ describe('Layout: ancho del contenido', () => {
     )
     expect(container.querySelector('main')!.className).toBe('app-main app-main--page')
   })
+
+  test('el ejercicio ocupa toda la ventana con paneles y márgenes estrechos', async () => {
+    const client = new FakeClient()
+    await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
+    const { container } = await renderWithApp(
+      <MemoryRouter initialEntries={['/exercises/e1']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/exercises/:exerciseId" element={<p>ejercicio</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    expect(container.querySelector('.app-shell')!.className).toBe('app-shell app-shell--full')
+    expect(container.querySelector('[data-scroll-root]')!.className).toBe('app-scroll app-scroll--panes')
+    expect(container.querySelector('main')!.className).toBe('app-main app-main--wide app-main--full')
+  })
+
+  test('el plan va en paneles con el ancho amplio y márgenes normales', async () => {
+    const client = new FakeClient()
+    await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
+    const { container } = await renderWithApp(
+      <MemoryRouter initialEntries={['/learnings/l1']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/learnings/:learningId" element={<p>plan</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    expect(container.querySelector('.app-shell')!.className).toBe('app-shell')
+    expect(container.querySelector('[data-scroll-root]')!.className).toBe('app-scroll app-scroll--panes')
+    expect(container.querySelector('main')!.className).toBe('app-main app-main--wide')
+  })
 })
 
 describe('Layout: desplazamiento al cambiar de ruta', () => {

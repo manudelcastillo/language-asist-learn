@@ -53,12 +53,15 @@
   --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
 
   --radius: 10px;
   --radius-card: 12px;
   /* Alto común de campos de una línea, desplegables y botones. */
   --control-height: 2.5rem;
-  --button-height-lg: 3rem;
+  --button-height-lg: 3.25rem;
   --content-width: 48rem;
   --content-width-wide: 72rem;
   --radius-pill: 999px;
@@ -67,14 +70,24 @@
   --practice-panel-width: 22rem;
   /* Margen lateral de la página; baja a 1.5rem en ventanas estrechas (ver abajo). */
   --page-margin: 64px;
+  /* Aire sobre la cabecera y entre ella y el contenido (como en las capturas). */
+  --page-top: var(--space-12);
+  /* Texto de entrada bajo un título de página, y texto de lectura de la lección. */
+  --font-size-lead: 1.125rem;
+  --font-size-reading: 1.0625rem;
 
+  /* Cuánto se tiñe del color del texto un botón con fondo al pasar el ratón. En oscuro
+     hace falta más: un botón hundido (#1b1b1b) teñido al 10 % se queda en el gris de la
+     tarjeta que lo rodea y parece desaparecer. */
+  --button-hover-mix: 10%;
   /* Realce suave al pasar el ratón sobre algo sin fondo (resuelve con el --color-text de cada tema). */
   --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
   /* Capas flotantes (menús, avisos, botón de subir): anillo fino + sombra suave, para que
      se distingan también de una tarjeta del mismo color. */
+  --shadow-drop: 0 8px 24px rgb(0 0 0 / 0.2);
   --shadow-float:
     0 0 0 1px var(--color-border),
-    0 8px 24px rgb(0 0 0 / 0.2);
+    var(--shadow-drop);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -90,6 +103,7 @@
     --color-accent-text: #10131a;
     --color-link: #6aa0f5;
     --color-focus: #6aa0f566;
+    --button-hover-mix: 16%;
 
     --color-green: #2fc95f;
     --color-yellow: #ffdd55;
@@ -103,8 +117,9 @@
     --color-warning: #ffdd55;
 
     --color-code-bg: #03003a;
-    --color-syntax-keyword: #ff7b72;
-    --color-syntax-string: #a5d6ff;
+    /* Rosa y amarillo sobre el azul del código, como en la captura de la lección. */
+    --color-syntax-keyword: #f2559b;
+    --color-syntax-string: #f1e389;
     --color-syntax-number: #79c0ff;
     --color-syntax-title: #d2a8ff;
     --color-syntax-type: #ffa657;
@@ -157,7 +172,7 @@ h1 {
 }
 
 h2 {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
 }
 
 p {
@@ -207,7 +222,8 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-5) var(--page-margin) var(--space-3);
+  padding: var(--page-top) var(--page-margin) 0;
+  font-size: var(--font-size-lead);
 }
 
 .app-header__name {
@@ -238,12 +254,13 @@ code {
   width: 100%;
   max-width: calc(var(--content-width) + 2 * var(--page-margin));
   margin: 0 auto;
-  padding: var(--space-8) var(--page-margin);
+  padding: var(--page-top) var(--page-margin);
 }
 
 @media (max-width: 800px) {
   :root {
     --page-margin: 1.5rem;
+    --page-top: var(--space-6);
   }
 }
 
@@ -383,7 +400,7 @@ button,
 .button {
   font: inherit;
   font-family: var(--font-mono);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -406,7 +423,7 @@ button,
 
 button:hover:not(:disabled),
 .button:hover {
-  background: color-mix(in srgb, var(--color-text) 10%, var(--button-bg, var(--color-surface)));
+  background: color-mix(in srgb, var(--color-text) var(--button-hover-mix), var(--button-bg, var(--color-surface)));
 }
 
 button:disabled {
@@ -424,9 +441,12 @@ button:disabled {
   background: var(--color-accent-hover);
 }
 
-/* Como el secundario, con el texto atenuado */
+/* Como el secundario, con el texto atenuado y en letra de texto (como "Regenerar
+   ejercicios" en la captura de la práctica): se lee como acción menor. */
 .button--quiet {
   color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-weight: 400;
 }
 
 /* Acción destructiva: <button class="button--danger"> */
@@ -443,7 +463,8 @@ button:disabled {
 /* Botón grande de llamada a la acción */
 .button--large {
   height: var(--button-height-lg);
-  padding-inline: var(--space-8);
+  padding-inline: var(--space-10);
+  font-size: var(--font-size-lead);
 }
 
 /* Fila de botones al pie de un formulario */
@@ -522,7 +543,7 @@ button:disabled {
 /* Título de tarjeta */
 .card > :is(h2, h3),
 .panel > h2 {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
 }
 
 /* Rejilla de tarjetas */
@@ -556,8 +577,8 @@ details[open] > summary {
   margin-bottom: var(--space-3);
 }
 
-/* Los pasos van en una tarjeta (`card`): los campos hundidos necesitan una superficie bajo ellos. */
-/* Texto introductorio bajo el título de una página */
+/* Onboarding: los pasos van en una tarjeta (`card`), porque los campos hundidos necesitan
+   una superficie bajo ellos. Texto introductorio bajo el título de cada paso: */
 .onboarding > p:not(.hint) {
   margin-bottom: var(--space-6);
   color: var(--color-text-muted);
@@ -670,7 +691,7 @@ details[open] > summary {
   font-size: 1.05rem;
 }
 
-.markdown :is(p, ul, ol, pre, .markdown__table, blockquote) {
+.markdown :is(p, ul, ol, .markdown__code, .markdown__table, blockquote) {
   margin: 0 0 var(--space-4);
 }
 
@@ -695,6 +716,7 @@ details[open] > summary {
 
 /* Los bloques largos se desplazan en horizontal en lugar de ensanchar la página. */
 .markdown pre {
+  margin: 0;
   overflow-x: auto;
   padding: var(--space-4);
   border-radius: var(--radius);
@@ -724,9 +746,10 @@ details[open] > summary {
   text-align: left;
 }
 
-
+/* Velo del color del texto: se distingue sobre la página y sobre una tarjeta. */
 .markdown th {
-  background: var(--color-code-bg);
+  background: var(--color-hover);
+  color: var(--color-text);
   font-weight: 600;
 }
 
@@ -826,9 +849,18 @@ details[open] > summary {
 
 /* --- Inicio --- */
 
+.home > h1 {
+  margin-bottom: var(--space-3);
+}
+
 .home-subtitle {
-  margin-top: calc(-1 * var(--space-2));
+  margin-bottom: var(--space-8);
   color: var(--color-text-muted);
+  font-size: var(--font-size-lead);
+}
+
+.home > h2 {
+  margin: var(--space-12) 0 var(--space-6);
 }
 
 .home-grid {
@@ -870,11 +902,13 @@ details[open] > summary {
   flex-direction: column;
   gap: var(--space-2);
   width: 100%;
-  margin-block: var(--space-2);
+  margin-block: var(--space-6) var(--space-3);
 }
 
 .home-card__action {
   margin-top: auto;
+  padding-inline: var(--space-6);
+  font-size: var(--font-size-lead);
 }
 
 .home-repos {
@@ -1091,16 +1125,9 @@ details[open] > summary {
   font-weight: 600;
 }
 
+/* Píldora del tipo (`chip`; la fila le da relleno de superficie con `--button-bg`). */
 .tech-row__kind {
   align-self: center;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 700;
-  line-height: 1.5rem;
 }
 
 .tech-row :is(.tech-row__reason, .tech-row__question, .chip-list) {
@@ -1152,7 +1179,7 @@ details[open] > summary {
 
 /* Índice y contenido en dos columnas: más ancho que el resto de páginas. */
 .app-main--wide {
-  max-width: 76rem;
+  max-width: calc(var(--content-width-wide) + 2 * var(--page-margin));
 }
 
 /* Página del plan en ventana ancha: dos paneles con desplazamiento propio
@@ -1164,15 +1191,15 @@ details[open] > summary {
 
   .app-scroll--panes > .app-main--wide {
     height: 100%;
-    padding-block: var(--space-6) 0;
+    padding-block: var(--page-top) 0;
   }
 
   .learning-page {
     display: grid;
-    grid-template-columns: 18rem minmax(0, 1fr);
+    grid-template-columns: 19.5rem minmax(0, 1fr);
     /* Una fila que ocupa el alto disponible y no crece con el contenido. */
     grid-template-rows: minmax(0, 1fr);
-    gap: var(--space-8);
+    gap: clamp(var(--space-8), 5vw, var(--space-16));
     height: 100%;
     min-height: 0;
   }
@@ -1184,10 +1211,13 @@ details[open] > summary {
     overscroll-behavior: contain;
   }
 
+  /* La barra de desplazamiento cae en el margen de la página: el contenido llega
+     hasta el mismo borde que "Ajustes" en la cabecera. */
   .learning-page__pane {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    margin-right: calc(-1 * var(--space-4));
     padding: 0 var(--space-4) var(--space-8) 0;
   }
 }
@@ -1216,7 +1246,7 @@ details[open] > summary {
   flex-direction: column;
   gap: var(--space-6);
   min-width: 0;
-  max-width: 46rem;
+  max-width: 44rem;
 }
 
 /* Pie: uso de IA a la izquierda y acciones del plan a la derecha, en línea tenue. */
@@ -1282,7 +1312,7 @@ details[open] > summary {
 
 .section-list__title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.375rem;
   overflow-wrap: anywhere;
 }
 
@@ -1456,20 +1486,36 @@ details[open] > summary {
 .section-content__goal {
   margin: 0;
   color: var(--color-text-muted);
+  font-size: var(--font-size-reading);
 }
 
 .section-content__actions {
-  margin-top: var(--space-4);
+  align-items: center;
+  margin-top: var(--space-8);
 }
 
-/* Lectura larga: interlineado amplio y aire entre bloques. */
+/* Lectura larga, en texto secundario como en la captura: los títulos, las negritas y
+   el código resaltan en el color de texto. */
 .section-content__body {
-  font-size: 1.0625rem;
-  line-height: 1.7;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-reading);
+  line-height: 1.6;
 }
 
-.section-content__body .markdown :is(p, ul, ol, pre, .markdown__table, blockquote) {
+.section-content__body .markdown :is(h1, h2, h3, h4, h5, h6, strong, th, code) {
+  color: var(--color-text);
+}
+
+.section-content__body .markdown :is(p, ul, ol, .markdown__code, .markdown__table, blockquote) {
   margin-bottom: var(--space-5);
+}
+
+/* El bloque de código va en tarjeta: un marco de superficie que sobresale del texto. */
+.section-content__body .markdown__code {
+  margin-inline: calc(-1 * var(--space-3));
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 /* Los títulos del contenido bajan un nivel (un `#` sale como h2): conservan su escala. */
@@ -1697,8 +1743,9 @@ details[open] > summary {
   --error-text: var(--color-error);
 }
 
+/* El contorno ya lo pone el borde de sonner (con los colores de arriba): solo la sombra. */
 :root [data-sonner-toast][data-styled='true'] {
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-drop);
   font-size: 0.875rem;
 }
 
@@ -1774,7 +1821,7 @@ textarea.code-editor--fallback {
 }
 
 .practice-view__header > h1 {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-3);
   font-size: 2rem;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -1783,6 +1830,7 @@ textarea.code-editor--fallback {
 .practice-view__subtitle {
   margin: 0 0 var(--space-3);
   color: var(--color-text-muted);
+  font-size: var(--font-size-lead);
 }
 
 .practice-view__back {
@@ -1793,7 +1841,7 @@ textarea.code-editor--fallback {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: var(--space-8);
+  gap: var(--space-8) clamp(var(--space-8), 5vw, var(--space-16));
   margin-top: var(--space-8);
 }
 
@@ -1802,7 +1850,7 @@ textarea.code-editor--fallback {
   display: flex;
   flex: 999 1 var(--practice-panel-width);
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-12);
   min-width: 0;
 }
 
@@ -1818,12 +1866,11 @@ textarea.code-editor--fallback {
 }
 
 .practice-view__others > h2 {
-  margin: 0 0 var(--space-5);
-  font-size: 1.25rem;
+  margin: 0 0 var(--space-6);
 }
 
 .practice-view__grid {
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1844,12 +1891,20 @@ textarea.code-editor--fallback {
 
 .card > .exercise-card__title {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.125rem;
   overflow-wrap: anywhere;
 }
 
 .card.exercise-card--recommended > .exercise-card__title {
-  font-size: 1.25rem;
+  font-size: 1.375rem;
+}
+
+.exercise-card--recommended > .exercise-card__goal {
+  font-size: var(--font-size-reading);
+}
+
+.exercise-card--recommended > .exercise-card__chips {
+  margin-top: var(--space-4);
 }
 
 .exercise-card__link {
@@ -1896,6 +1951,7 @@ textarea.code-editor--fallback {
 .practice-progress {
   flex: 1 1 var(--practice-panel-width);
   min-width: 0;
+  padding: var(--space-8);
 }
 
 .practice-progress > h2 {
@@ -1917,8 +1973,8 @@ textarea.code-editor--fallback {
 .practice-progress__actions {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
+  gap: var(--space-5);
+  margin-top: var(--space-8);
 }
 
 .practice-progress__actions > :is(button, .button) {
@@ -1934,15 +1990,16 @@ textarea.code-editor--fallback {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-sunken);
+  background: var(--button-bg, var(--color-surface));
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 700;
-  line-height: 1.5rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
 }
 
 .chip--easy,
@@ -1970,10 +2027,13 @@ textarea.code-editor--fallback {
   color: var(--color-accent-text);
 }
 
+/* Píldora neutra: como la base, con el relleno de un botón secundario en ese sitio
+   (`--button-bg`): hundida dentro de una tarjeta y de superficie sobre el fondo de página,
+   donde en oscuro el hundido no se distinguiría. */
 .chip--neutral,
 .chip--outlined,
 .chip--reviewOnly {
-  background: var(--color-sunken);
+  background: var(--button-bg, var(--color-surface));
   color: var(--color-text-muted);
 }
 
@@ -1983,6 +2043,11 @@ textarea.code-editor--fallback {
   color: var(--color-text-muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Sobre el verde o el acento, el texto secundario no se lee: toma el de la fila. */
+:is(.section-list__item--done, .section-list__item--selected) .section-list__exercises {
+  color: inherit;
 }
 
 /* --- Pantalla del ejercicio --- */
@@ -2000,7 +2065,13 @@ textarea.code-editor--fallback {
   border: 0;
 }
 
-/* A todo el ancho de la ventana */
+/* A todo el ancho de la ventana, con márgenes estrechos también en la cabecera: el
+   editor necesita el sitio más que el aire de las páginas de lectura. */
+.app-shell--full {
+  --page-margin: var(--space-6);
+  --page-top: var(--space-5);
+}
+
 .app-main--full {
   max-width: none;
 }
@@ -2105,7 +2176,6 @@ textarea.code-editor--fallback {
   gap: var(--space-1);
   padding: 0 var(--space-2);
   overflow: hidden;
-  border-color: transparent;
   background: transparent;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -2316,6 +2386,8 @@ textarea.code-editor--fallback {
 }
 
 .output-panel__toggle {
+  /* El triángulo es un hijo flexible: su espacio final no cuenta, lo pone el hueco. */
+  gap: var(--space-2);
   margin-right: auto;
   background: transparent;
   font-weight: 600;
@@ -2579,7 +2651,7 @@ textarea.code-editor--fallback {
    por su cuenta; la zona común no se mueve. */
 @media (min-width: 801px) {
   .app-scroll--panes > .app-main--full {
-    padding: var(--space-4);
+    padding: var(--space-4) var(--page-margin) var(--page-margin);
   }
 
   .exercise-page {

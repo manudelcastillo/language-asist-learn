@@ -291,7 +291,7 @@ function Row({ technology, children }: { technology: Technology; children: React
         <span id={nameId} className="tech-row__name">
           {technology.name}
         </span>
-        <span className="tech-row__kind">{t(`repo.tech.kinds.${technology.kind}`)}</span>
+        <span className="chip tech-row__kind">{t(`repo.tech.kinds.${technology.kind}`)}</span>
       </div>
       {children}
     </li>
