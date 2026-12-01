@@ -111,7 +111,7 @@ function Practice({ section }: { section: Section }) {
             <>
               {recommended && <ExerciseCard exercise={recommended} recommended />}
               {others.length > 0 && (
-                <section className="practice-view__others" aria-labelledby={othersId}>
+                <div className="practice-view__others">
                   <h2 id={othersId}>{recommended ? t('practice.others') : t('practice.label')}</h2>
                   <ul className="card-grid practice-view__grid" aria-labelledby={othersId}>
                     {others.map((exercise) => (
@@ -120,7 +120,7 @@ function Practice({ section }: { section: Section }) {
                       </li>
                     ))}
                   </ul>
-                </section>
+                </div>
               )}
             </>
           )}

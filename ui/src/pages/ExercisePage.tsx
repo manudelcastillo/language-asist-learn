@@ -110,7 +110,11 @@ function LoadedExercise({
     <header className="exercise-page__header">
       <Link to={exitPath} className="exercise-page__back">
         <span aria-hidden="true">← </span>
-        {planGone ? t('exercise.backHome') : t('exercise.backToPlan')}
+        {planGone
+          ? t('exercise.backHome')
+          : exercise.sectionId === null
+            ? t('exercise.backToPlan')
+            : t('exercise.backToPractice')}
       </Link>
       <div className="exercise-page__title">
         <h1>{t('exercise.heading', { position: exercise.position, title: exercise.title })}</h1>

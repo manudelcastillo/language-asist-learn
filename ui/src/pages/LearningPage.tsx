@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Outlet, useLocation, useParams, useSearchParams } from 'react-router'
+import { Link, Outlet, useLocation, useMatch, useParams, useSearchParams } from 'react-router'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
@@ -24,8 +24,8 @@ type Load =
 /**
  * Página de un plan (`/learnings/:learningId?s=<sectionId>`): el índice de
  * secciones (tarjeta con la tecnología y el progreso) a la izquierda y, a la
- * derecha, la vista hija (la lección, o la práctica en `practice`), con el
- * uso de IA y las acciones del plan en el pie. Guarda el estado del plan y el
+ * derecha, la vista hija (la lección, o la práctica en `practice`, que ocupa
+ * todo el ancho sin índice), con el uso de IA y las acciones del plan en el pie. Guarda el estado del plan y el
  * trabajo de IA en curso y lo comparte con la vista por `PlanContext`.
  */
 export default function LearningPage() {
@@ -127,6 +127,8 @@ function LoadedLearning({
   const paneRef = useRef<HTMLDivElement>(null)
   const selectedSectionId = selected?.id
   const { pathname } = useLocation()
+  // La práctica va sin índice y a todo el ancho; el estado sigue aquí igual.
+  const practicing = useMatch('/learnings/:learningId/practice') !== null
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0
   }, [selectedSectionId, pathname])
@@ -236,17 +238,19 @@ function LoadedLearning({
   }
 
   return (
-    <div className="learning-page">
-      <SectionList
-        sections={sections}
-        exercises={detail.exercises}
-        selectedId={selected?.id ?? null}
-        title={detail.technology}
-        repoName={detail.repoName}
-        onSelect={select}
-        onChange={onListChange}
-        disabled={planLocked}
-      />
+    <div className={practicing ? 'learning-page learning-page--practice' : 'learning-page'}>
+      {!practicing && (
+        <SectionList
+          sections={sections}
+          exercises={detail.exercises}
+          selectedId={selected?.id ?? null}
+          title={detail.technology}
+          repoName={detail.repoName}
+          onSelect={select}
+          onChange={onListChange}
+          disabled={planLocked}
+        />
+      )}
       {/* En ventanas anchas este panel se desplaza por su cuenta, junto al índice. */}
       <div className="learning-page__pane" data-scroll-root ref={paneRef}>
         <header className="learning-page__header">

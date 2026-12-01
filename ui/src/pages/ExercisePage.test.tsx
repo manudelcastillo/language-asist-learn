@@ -75,11 +75,11 @@ describe('ExercisePage: cabecera', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ejercicio 1 · Sumar')
     expect(screen.getByText('Fácil')).toBeTruthy()
     expect(screen.getByText('Listo')).toBeTruthy()
-    const back = screen.getByRole('link', { name: /Volver al plan/ })
+    const back = screen.getByRole('link', { name: /Volver a la práctica/ })
     expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}/practice?s=${exercise.sectionId}`)
   })
 
-  test('un ejercicio sin sección vuelve a la lección del plan, donde se lista', async () => {
+  test('un ejercicio sin sección vuelve "al plan", a su lección, donde se lista', async () => {
     const { client, exercise } = setup({ sectionId: null })
     await renderPage(client, exercise.id)
     const back = screen.getByRole('link', { name: /Volver al plan/ })
@@ -343,7 +343,7 @@ describe('ExercisePage: preparado', () => {
   test('salir con cambios pendientes los guarda antes de irse', async () => {
     const { client, exercise } = await ready()
     fireEvent.change(editor('src/main.py'), { target: { value: 'antes de salir' } })
-    await act(async () => user.click(screen.getByRole('link', { name: /Volver al plan/ })))
+    await act(async () => user.click(screen.getByRole('link', { name: /Volver a la práctica/ })))
     expect(await screen.findByText('práctica de la sección')).toBeTruthy()
     expect((await client.readExerciseFile(exercise.id, 'src/main.py')).text).toBe('antes de salir')
   })
@@ -352,7 +352,7 @@ describe('ExercisePage: preparado', () => {
     const { client } = await ready()
     client.failWith('writeExerciseFile', new AppError('io', 'disco lleno'))
     fireEvent.change(editor('src/main.py'), { target: { value: 'no se guarda' } })
-    const back = () => screen.getByRole('link', { name: /Volver al plan/ })
+    const back = () => screen.getByRole('link', { name: /Volver a la práctica/ })
     await act(async () => user.click(back()))
     const dialog = await screen.findByRole('alertdialog', { name: 'Cambios sin guardar' })
     expect(dialog.textContent).toContain('src/main.py')

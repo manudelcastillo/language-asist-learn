@@ -540,6 +540,16 @@ describe('LearningPage', () => {
       expect(screen.queryByRole('button', { name: 'Practicar' })).toBeNull()
     })
 
+    test('con una propuesta de ejercicios en curso, "Ir a la práctica" sigue activo', async () => {
+      const { client, learning } = setup()
+      const section = learning.sections[0].id
+      client.proposingSections.add(section)
+      await renderPage(client, `/learnings/${learning.id}`)
+      const link = screen.getByRole('link', { name: 'Ir a la práctica' })
+      expect(link.getAttribute('href')).toBe(`/learnings/${learning.id}/practice?s=${section}`)
+      expect(link.getAttribute('aria-disabled')).toBeNull()
+    })
+
     test('los ejercicios sin sección salen en su bloque y se pueden borrar (la carpeta se conserva)', async () => {
       const { client, learning } = setup()
       client.seedExercise({ learningId: learning.id, sectionId: null, title: 'Huérfano' })

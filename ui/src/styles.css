@@ -1679,9 +1679,15 @@ textarea.code-editor--fallback {
 /* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
    derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
 
-/* La lección se queda en una columna de lectura; la práctica usa todo el ancho. */
-.learning-page__main:has(> .practice-view) {
+/* La lección se queda en una columna de lectura; la práctica, sin índice, usa todo el ancho. */
+.learning-page--practice .learning-page__main {
   max-width: none;
+}
+
+@media (min-width: 801px) {
+  .learning-page--practice {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .practice-view__header > h1 {

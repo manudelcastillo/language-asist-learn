@@ -46,7 +46,8 @@ async function renderPage(client: FakeClient, path: string) {
     </StrictMode>,
     client,
   )
-  await screen.findByRole('navigation', { name: 'Secciones' })
+  // Espera a la vista cargada: la práctica o, tras redirigir, la lección.
+  await screen.findByRole('heading', { level: 1 })
 }
 
 function setup(seed: LearningSeed = {}) {
@@ -84,8 +85,8 @@ describe('PracticeView', () => {
     expect(screen.getByRole('link', { name: /Volver a la lección/ }).getAttribute('href')).toBe(
       `/learnings/${learning.id}?s=${section.id}`,
     )
-    // El índice del plan sigue a mano.
-    expect(within(nav()).getByRole('button', { current: true }).textContent).toContain('Ownership')
+    // Como en la captura, la práctica va sin el índice de secciones.
+    expect(screen.queryByRole('navigation', { name: 'Secciones' })).toBeNull()
   })
 
   describe('ejercicios', () => {
@@ -255,6 +256,8 @@ describe('PracticeView', () => {
 
       user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
       expect(screen.queryByRole('heading', { level: 1, name: /^Práctica/ })).toBeNull()
+      // En la lección vuelve el índice.
+      expect(screen.getByRole('navigation', { name: 'Secciones' })).toBeTruthy()
       user.click(screen.getByRole('link', { name: 'Ir a la práctica' }))
       expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Ownership' })).toBeTruthy()
       expect(button(/Preparando ejercicios/).disabled).toBe(true)
@@ -275,11 +278,15 @@ describe('PracticeView', () => {
       user.click(button('Practicar'))
       expect(button(/Preparando ejercicios/).disabled).toBe(true)
 
-      // Elegir otra sección desde el índice se queda en la práctica.
-      user.click(within(nav()).getByRole('button', { name: /Préstamos/ }))
+      // A la lección de la siguiente, a su práctica (libre) y de vuelta a la primera.
+      user.click(within(progressPanel()).getByRole('link', { name: 'Siguiente sección' }))
+      user.click(screen.getByRole('link', { name: 'Ir a la práctica' }))
       expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Préstamos' })).toBeTruthy()
       expect(button('Practicar').disabled).toBe(false)
+      user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
       user.click(within(nav()).getByRole('button', { name: /Ownership/ }))
+      user.click(screen.getByRole('link', { name: 'Ir a la práctica' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Ownership' })).toBeTruthy()
       expect(button(/Preparando ejercicios/).disabled).toBe(true)
       expect(propose).toHaveBeenCalledTimes(1)
 
@@ -368,13 +375,6 @@ describe('PracticeView', () => {
       await client.startSection(section.id)
       await renderPage(client, practicePath())
       await vi.waitFor(() => expect(location()).toBe(`/learnings/${learning.id}?s=${section.id}`))
-    })
-
-    test('elegir en el índice una sección sin contenido lleva a su lección', async () => {
-      const { client, learning, practicePath } = setup({ sections: [...WRITTEN!, { title: 'Vacía' }] })
-      await renderPage(client, practicePath())
-      user.click(within(nav()).getByRole('button', { name: /Vacía/ }))
-      await vi.waitFor(() => expect(location()).toBe(`/learnings/${learning.id}?s=${learning.sections[3].id}`))
     })
   })
 })

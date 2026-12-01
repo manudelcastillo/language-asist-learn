@@ -433,6 +433,7 @@
     "heading": "Exercise {{position}} · {{title}}",
     "notFound": "Exercise not found",
     "backToPlan": "Back to the plan",
+    "backToPractice": "Back to practice",
     "backHome": "Back to Home",
     "goal": "Goal",
     "failedNote": "Reason: {{note}}",
