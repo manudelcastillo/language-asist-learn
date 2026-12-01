@@ -575,5 +575,18 @@
   "code": {
     "copy": "Copy code",
     "copied": "Copied"
+  },
+  "review": {
+    "struggle": {
+      "button": "I'm struggling",
+      "title": "What's hard for you?",
+      "note": "What isn't clear? (optional)",
+      "add": "Add to my reviews",
+      "added": "Added to your reviews"
+    },
+    "exercise": {
+      "struggle": "I'm struggling",
+      "alreadyAdded": "Already in your reviews"
+    }
   }
 }

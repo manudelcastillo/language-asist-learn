@@ -1065,6 +1065,26 @@ describe('FakeClient: repaso', () => {
     expect(await client.listConcepts()).toHaveLength(1)
   })
 
+  test('un "Comprobar" con el tiempo agotado no sugiere, aunque ya hubiera dos fallos', async () => {
+    const { client } = setup()
+    const attempt = (passed: boolean) => ({
+      id: crypto.randomUUID(),
+      kind: 'check' as const,
+      passed,
+      exitCode: 1,
+      timedOut: false,
+      durationMs: 10,
+      output: '',
+      createdAt: new Date().toISOString(),
+    })
+    const exercise = client.seedExercise({ attempts: [attempt(false), attempt(false)] })
+    expect(await client.listConcepts()).toEqual([])
+
+    const id = await client.startCheck(exercise.id)
+    client.completeOperation(id, { attempt: { passed: false, timedOut: true } })
+    expect(await client.listConcepts()).toEqual([])
+  })
+
   test('sugiere con una pista, y un "Comprobar" que pasa no cuenta', async () => {
     const { client } = setup()
     const withHint = client.seedExercise()

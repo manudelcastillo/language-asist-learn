@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
@@ -7,6 +7,7 @@ import type { ExerciseAction } from '../pages/useExerciseAction'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import RowMenu from './RowMenu'
+import { notifyReviewChanged } from './reviewEvents'
 import { useDockerReady } from './dockerStatus'
 
 interface Props {
@@ -87,6 +88,13 @@ export default function ExerciseMenu(props: Props) {
 
   const openFolder = () => perform(() => api.openExerciseFolder(exercise.id))
 
+  const struggle = () =>
+    perform(async () => {
+      await api.addExerciseConcept(exercise.id)
+      toast.success(t('review.struggle.added'))
+      notifyReviewChanged()
+    })
+
   return (
     <div className="exercise-menu">
       <RowMenu label={t('exercise.menu.label')} disabled={props.resetting}>
@@ -120,6 +128,9 @@ export default function ExerciseMenu(props: Props) {
                   {t('exercise.menu.rebuild')}
                 </button>
               )}
+              {(exercise.status === 'ready' || exercise.status === 'passed') && (
+                <StruggleItem exerciseId={exercise.id} disabled={working} onAdd={then(struggle)} />
+              )}
               <button type="button" disabled={working} onClick={then(openFolder)}>
                 {t('exercise.menu.openFolder')}
               </button>
@@ -144,5 +155,45 @@ export default function ExerciseMenu(props: Props) {
       )}
       {error !== null && <ErrorMessage error={error} />}
     </div>
+  )
+}
+
+/**
+ * "Me cuesta" del menú. Vive solo mientras el menú está abierto, así que
+ * consulta los repasos al abrirlo (no al montar la página) para saber si el
+ * ejercicio ya está entre los activos.
+ */
+function StruggleItem({
+  exerciseId,
+  disabled,
+  onAdd,
+}: {
+  exerciseId: string
+  disabled: boolean
+  onAdd: () => void
+}) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const [already, setAlready] = useState(false)
+  useEffect(() => {
+    let current = true
+    api
+      .listConcepts()
+      .then((concepts) => {
+        if (current) {
+          setAlready(concepts.some((c) => c.exerciseId === exerciseId && c.status === 'active'))
+        }
+      })
+      // Sin la lista, la entrada sigue disponible: añadir es idempotente.
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [api, exerciseId])
+
+  return (
+    <button type="button" disabled={disabled || already} onClick={onAdd}>
+      {already ? t('review.exercise.alreadyAdded') : t('review.exercise.struggle')}
+    </button>
   )
 }

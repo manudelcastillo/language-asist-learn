@@ -12,6 +12,7 @@ import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
 import { readingMinutes } from './readingMinutes'
 import StreamingMarkdown from './StreamingMarkdown'
+import StruggleButton from './StruggleButton'
 
 /** El título de la sección es el h1: un `#` del contenido sale como h2. */
 const CONTENT_HEADING_OFFSET = 1
@@ -175,6 +176,7 @@ export default function SectionContent({
             onConfirm={generation.start}
           />
         )}
+        {hasContent && !generating && <StruggleButton section={section} />}
         {onNext && (
           <button type="button" onClick={onNext}>
             {t('learning.section.next')}

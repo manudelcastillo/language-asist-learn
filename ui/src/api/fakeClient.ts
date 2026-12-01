@@ -1930,7 +1930,8 @@ export class FakeClient implements ApiClient {
     })
     if (passed === true) stored.exercise.status = 'passed'
     stored.exercise.updatedAt = now()
-    if (passed === false) this.suggestIfStuck(stored)
+    // Como el núcleo: un "Comprobar" con el tiempo agotado no dispara la detección.
+    if (passed === false && !timedOut) this.suggestIfStuck(stored)
   }
 
   /**

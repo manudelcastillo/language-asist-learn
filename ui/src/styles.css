@@ -1754,6 +1754,39 @@ details[open] > summary {
   font-variant-numeric: tabular-nums;
 }
 
+/* Panel flotante de "Me cuesta": mismo aire que `.row-menu`, con campos dentro. */
+.struggle-panel {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(26rem, calc(100vw - 2rem));
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
+}
+
+.struggle-panel__title {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.struggle-panel__label {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.struggle-panel textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+/* Las píldoras sobre el panel: fondo hundido para que se distingan de la superficie. */
+.struggle-panel .filter-chips > button:not([aria-pressed='true']) {
+  --button-bg: var(--color-sunken);
+}
+
 /* --- Docker --- */
 
 /* "Comprobando Docker…" mientras llega el estado */

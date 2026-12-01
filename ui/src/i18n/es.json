@@ -575,5 +575,18 @@
   "code": {
     "copy": "Copiar código",
     "copied": "Copiado"
+  },
+  "review": {
+    "struggle": {
+      "button": "Me cuesta",
+      "title": "¿Qué te cuesta?",
+      "note": "¿Qué no te queda claro? (opcional)",
+      "add": "Añadir a mis repasos",
+      "added": "Añadido a tus repasos"
+    },
+    "exercise": {
+      "struggle": "Me cuesta",
+      "alreadyAdded": "Ya está en tus repasos"
+    }
   }
 }
