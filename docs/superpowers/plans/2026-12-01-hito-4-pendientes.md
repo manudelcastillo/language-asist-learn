@@ -73,3 +73,11 @@ De las revisiones de las tareas, sin arreglar:
   se pierde); es anterior al hito.
 - La confirmación de "Rehacer ejercicio" usa el estilo de peligro de `ConfirmButton`
   (rojo), aunque no se pierde nada (queda la copia).
+
+## Práctica con preguntas (rama `practica-preguntas`)
+
+- `QuizRepo::finish` relee los conceptos sugeridos con `ConceptRepo::get_in(...)?` fuera del bloque best-effort: si esa lectura fallara, se perdería también el intento. Muy improbable (lee filas recién insertadas en la misma transacción).
+- Comentarios de documentación largos sin partir en `learn/mod.rs` y `app.rs` (`with_proposing`).
+- Las opciones se rotan con un desplazamiento aleatorio, no se barajan del todo; suficiente para que la mejor no salga siempre en la misma posición.
+- La lista de enunciados anteriores que se manda a la IA crece sin límite con muchas rondas en la misma sección.
+- Al reabrir una ronda terminada no se muestra la línea "Ir a Repasar" (solo justo al terminar).
