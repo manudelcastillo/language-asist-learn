@@ -1096,7 +1096,7 @@ export class FakeClient implements ApiClient {
     if (this.quizProposingSections.has(sectionId)) {
       throw new AppError(
         'invalidInput',
-        'entrada no válida: ya se están proponiendo preguntas para esta sección: espera a que termine',
+        'entrada no válida: ya se está preparando una ronda de preguntas para esta sección: espera a que termine',
       )
     }
     const position = this.rounds.filter((r) => r.sectionId === sectionId).length + 1

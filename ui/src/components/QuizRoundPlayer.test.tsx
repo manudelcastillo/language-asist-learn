@@ -90,6 +90,51 @@ describe('QuizRoundPlayer', () => {
     expect(propose).not.toHaveBeenCalled()
   })
 
+  test('tras Ver resultado el foco pasa al resultado y tras repetir, a la pregunta 1', async () => {
+    await setup()
+    for (let i = 0; i < 4; i++) await answer(0)
+    await answer(0, true)
+    await screen.findByRole('button', { name: 'Repetir esta ronda' })
+    expect(document.activeElement).toBe(screen.getByRole('article', { name: 'Ronda 1' }))
+    await user.click(screen.getByRole('button', { name: 'Repetir esta ronda' }))
+    expect(document.activeElement).toBe(screen.getByRole('article', { name: 'Ronda 1' }))
+    expect(screen.getByText('Pregunta 1 de 5')).toBeTruthy()
+  })
+
+  test('al cargar la vista no se roba el foco', async () => {
+    await setup()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  test('mientras se guarda, el botón de resultado queda ocupado y solo se guarda una vez', async () => {
+    const { client } = await setup()
+    const finish = vi.spyOn(client, 'finishQuiz')
+    for (let i = 0; i < 4; i++) await answer(0)
+    await user.click(within(screen.getByRole('list')).getAllByRole('button')[0])
+    const button = screen.getByRole('button', { name: 'Ver resultado' }) as HTMLButtonElement
+    await user.click(button)
+    await user.click(button)
+    expect(finish).toHaveBeenCalledTimes(1)
+    await screen.findByRole('button', { name: 'Repetir esta ronda' })
+  })
+
+  test('las preguntas falladas muestran el código en línea sin backticks', async () => {
+    const { client, round } = await setup()
+    const q = round.questions[0]
+    const withCode = { ...round, questions: [{ ...q, prompt: 'Usa `Vec` aquí' }, ...round.questions.slice(1)] }
+    vi.spyOn(client, 'finishQuiz')
+    const { QuizResultView } = await import('./QuizRoundPlayer')
+    const attempt = { correct: 0, total: 5, answers: [9, 9, 9, 9, 9] } as never
+    await renderWithApp(
+      <MemoryRouter>
+        <QuizResultView round={withCode} result={{ attempt, suggested: [] }} onRepeat={() => {}} proposing={false} />
+      </MemoryRouter>,
+      client,
+    )
+    expect(screen.getByText('Vec', { selector: 'code' })).toBeTruthy()
+    expect(screen.queryByText(/`Vec`/)).toBeNull()
+  })
+
   test('suggestions_link_to_review', async () => {
     await setup()
     // Todas mal: hay conceptos que sugerir.

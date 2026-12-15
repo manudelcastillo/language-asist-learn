@@ -24,7 +24,8 @@ const EXERCISES: &str = "exercises";
 /// Ejercicios que se guardan como mucho por propuesta.
 const MAX_PROPOSED: usize = 3;
 
-/// Secciones con una propuesta de ejercicios esperando a la IA, con su plan.
+/// Secciones con una propuesta (de ejercicios o de una ronda de preguntas)
+/// esperando a la IA, con su plan.
 /// Evita pagar dos veces la misma propuesta (p. ej. al salir y volver a la
 /// página del plan mientras se espera).
 pub(crate) struct Proposals {

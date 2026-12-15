@@ -130,7 +130,7 @@ export interface ApiClient {
   setSectionCodeExercises(sectionId: string, on: boolean): Promise<LearningDetail>
   /** Pide a la IA una ronda de preguntas para la sección. Espera a la IA. */
   proposeQuiz(sectionId: string): Promise<QuizRound>
-  /** Rondas guardadas de la sección, de la más antigua a la más reciente. */
+  /** Rondas guardadas de la sección, de la más reciente a la más antigua. */
   quizRounds(sectionId: string): Promise<QuizRound[]>
   /** Guarda el intento (una opción por pregunta) y sugiere repasos de lo fallado. */
   finishQuiz(roundId: string, answers: number[]): Promise<QuizResult>

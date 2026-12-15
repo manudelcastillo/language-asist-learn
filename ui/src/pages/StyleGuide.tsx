@@ -1,4 +1,3 @@
-import { MemoryRouter } from 'react-router'
 import { ApiProvider } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import { FakeClient } from '../api/fakeClient'
@@ -252,9 +251,7 @@ export default function StyleGuide() {
           <h2>Tarjeta de pregunta</h2>
           <p className="hint">Elige una opción para ver los estados: mejor, elegida errónea y atenuada.</p>
         </section>
-        <MemoryRouter>
-          <QuizRoundPlayer round={quizRound} onFinished={() => {}} />
-        </MemoryRouter>
+        <QuizRoundPlayer round={quizRound} onFinished={() => {}} />
       </ApiProvider>
 
       <section className="card">

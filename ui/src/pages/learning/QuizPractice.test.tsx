@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
+import { AppError } from '../../api/client'
 import { FakeClient } from '../../api/fakeClient'
 import { renderWithApp } from '../../test/renderWithApp'
 import { userShim as user } from '../../test/userShim'
@@ -92,6 +93,9 @@ describe('QuizPractice', () => {
     await renderPractice(client, learning.id, section.id)
     const another = await screen.findByRole('button', { name: 'Pedir otra ronda' })
     await user.click(another)
+    expect(another.getAttribute('aria-busy')).toBe('true')
+    expect((another as HTMLButtonElement).disabled).toBe(true)
+    expect(another.textContent).toContain('Preparando preguntas…')
     await user.click(another)
     expect(propose).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Pregunta 1 de 5')).toBeTruthy()
@@ -105,5 +109,17 @@ describe('QuizPractice', () => {
     expect(await screen.findByText('5 de 5')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Repetir esta ronda' })).toBeTruthy()
     expect(screen.queryByText('Pregunta 1 de 5')).toBeNull()
+  })
+
+  test('si falla pedir otra ronda, el error se queda a la vista', async () => {
+    const { client, learning, section } = setup()
+    await client.proposeQuiz(section.id)
+    client.failWith('proposeQuiz', new AppError('internal', 'sin red'))
+    await renderPractice(client, learning.id, section.id)
+    await user.click(await screen.findByRole('button', { name: 'Pedir otra ronda' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    // Deja correr la relectura que dispara soltar la marca de "proponiendo".
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole('alert')).toBeTruthy()
   })
 })

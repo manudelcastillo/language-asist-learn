@@ -25,7 +25,10 @@ export default function QuizPractice({ section }: { section: Section }) {
   const previousId = useId()
   // `null` mientras carga.
   const [rounds, setRounds] = useState<QuizRound[] | null>(null)
-  const [error, setError] = useState<unknown>(null)
+  // Errores aparte: releer las rondas tras proponer no debe borrar el de la propuesta.
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [proposeError, setProposeError] = useState<unknown>(null)
+  const error = proposeError ?? loadError
   // Ronda que se repite desde las anteriores (`n` reinicia el reproductor); `null`: la más reciente.
   const [replay, setReplay] = useState<{ id: string; n: number } | null>(null)
   const proposing = isProposingQuiz(section.id)
@@ -38,9 +41,9 @@ export default function QuizPractice({ section }: { section: Section }) {
       .then((r) => {
         if (cancelled) return
         setRounds([...r].sort((a, b) => b.position - a.position))
-        setError(null)
+        setLoadError(null)
       })
-      .catch((e) => !cancelled && setError(e))
+      .catch((e) => !cancelled && setLoadError(e))
     return () => {
       cancelled = true
     }
@@ -50,13 +53,13 @@ export default function QuizPractice({ section }: { section: Section }) {
     if (isProposingQuiz(section.id)) return
     const sectionId = section.id
     setProposingQuiz(sectionId, true)
-    setError(null)
+    setProposeError(null)
     try {
       const round = await api.proposeQuiz(sectionId)
       setRounds((current) => [round, ...(current ?? [])])
       setReplay(null)
     } catch (e) {
-      setError(e)
+      setProposeError(e)
       // Si ya se salió de la vista, el error de abajo se pierde: el aviso se ve siempre.
       const { kind, message } = AppError.from(e)
       toast.error(errorTitle(t, kind), { description: message || undefined })

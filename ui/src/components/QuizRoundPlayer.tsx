@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useApi } from '../api/ApiContext'
@@ -36,6 +36,9 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
   const [finishing, setFinishing] = useState(false)
   const nextRef = useRef<HTMLButtonElement>(null)
   const cardRef = useRef<HTMLElement>(null)
+  const resultRef = useRef<HTMLElement>(null)
+  // El foco solo se mueve tras una acción del usuario, no al abrir la vista (salvo al repetir desde la lista).
+  const acted = useRef(replay)
 
   const question = round.questions[index]
   const picked = answers[index] as number | undefined
@@ -47,14 +50,14 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
     if (answered) nextRef.current?.focus()
   }, [answered, index])
 
-  // Tras "Siguiente" el botón desaparece: el foco va a la tarjeta de la pregunta nueva.
-  const firstRender = useRef(true)
+  // Tras "Siguiente", "Ver resultado" o repetir, el botón pulsado desaparece: el foco va a la tarjeta que toca.
   useEffect(() => {
-    if (firstRender.current) firstRender.current = false
-    else if (index > 0) cardRef.current?.focus()
-  }, [index])
+    if (acted.current) (result ? resultRef : cardRef).current?.focus()
+  }, [index, result])
 
   async function finish() {
+    if (finishing) return
+    acted.current = true
     setFinishing(true)
     setFinishError(null)
     try {
@@ -70,13 +73,14 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
   }
 
   function repeat() {
+    acted.current = true
     setAnswers([])
     setIndex(0)
     setResult(null)
   }
 
   if (result) {
-    return <QuizResultView round={round} result={result} onRepeat={repeat} onNew={onNew} proposing={proposing} />
+    return <QuizResultView ref={resultRef} round={round} result={result} onRepeat={repeat} onNew={onNew} proposing={proposing} />
   }
 
   return (
@@ -126,7 +130,13 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
       {answered && (
         <div className="actions">
           {finishError !== null ? (
-            <button type="button" className="button--primary" disabled={finishing} onClick={() => void finish()}>
+            <button
+              type="button"
+              className="button--primary"
+              disabled={finishing}
+              aria-busy={finishing}
+              onClick={() => void finish()}
+            >
               {t('quiz.retry')}
             </button>
           ) : (
@@ -136,7 +146,11 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
               className="button--primary"
               disabled={finishing}
               aria-busy={finishing}
-              onClick={() => (last ? void finish() : setIndex(index + 1))}
+              onClick={() => {
+                if (last) return void finish()
+                acted.current = true
+                setIndex(index + 1)
+              }}
             >
               {last ? t('quiz.seeResult') : t('quiz.next')}
             </button>
@@ -148,6 +162,7 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
 }
 
 interface ResultProps {
+  ref?: Ref<HTMLElement>
   round: QuizRound
   result: QuizResult
   onRepeat(): void
@@ -156,12 +171,12 @@ interface ResultProps {
 }
 
 /** "4 de 5", las preguntas falladas con su concepto y las sugerencias de Repasar. */
-export function QuizResultView({ round, result, onRepeat, onNew, proposing }: ResultProps) {
+export function QuizResultView({ ref, round, result, onRepeat, onNew, proposing }: ResultProps) {
   const { t } = useTranslation()
   const { attempt, suggested } = result
   const failed = round.questions.filter((q, i) => attempt.answers[i] !== q.best)
   return (
-    <article className="card quiz-card quiz-result" aria-label={t('quiz.round', { n: round.position })}>
+    <article ref={ref} tabIndex={-1} className="card quiz-card quiz-result" aria-label={t('quiz.round', { n: round.position })}>
       <p className="eyebrow">{t('quiz.round', { n: round.position })}</p>
       <p className="quiz-result__score">{t('quiz.score', { correct: attempt.correct, total: attempt.total })}</p>
       {failed.length > 0 && (
@@ -170,7 +185,9 @@ export function QuizResultView({ round, result, onRepeat, onNew, proposing }: Re
           <ul className="quiz-result__failed">
             {failed.map((q) => (
               <li key={q.id}>
-                <span className="quiz-result__prompt">{q.prompt}</span>
+                <span className="quiz-result__prompt">
+                  <InlineCode text={q.prompt} />
+                </span>
                 <span className="chip chip--neutral">
                   <InlineCode text={q.concept} />
                 </span>

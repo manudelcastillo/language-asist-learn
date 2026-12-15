@@ -358,12 +358,12 @@ pub async fn propose_quiz(app: State<'_, App>, section_id: Uuid) -> Result<QuizR
 }
 
 #[tauri::command]
-pub fn quiz_rounds(app: State<'_, App>, section_id: Uuid) -> Result<Vec<QuizRound>, Error> {
+pub async fn quiz_rounds(app: State<'_, App>, section_id: Uuid) -> Result<Vec<QuizRound>, Error> {
     app.quiz_rounds(section_id)
 }
 
 #[tauri::command]
-pub fn finish_quiz(
+pub async fn finish_quiz(
     app: State<'_, App>,
     round_id: Uuid,
     answers: Vec<u32>,
