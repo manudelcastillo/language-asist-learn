@@ -8,7 +8,7 @@ use learn_core::repos::{DEFAULT_EXCLUSIONS, FileRead, Repo};
 use learn_core::settings::{AiSettings, AppSettings, ProviderKind};
 use learn_core::technologies::{TechStatus, Technology};
 use learn_core::{App, ConnectionReport, DockerReport, Error, FileContent, FileNode, ImagesUsage};
-use learn_core::{CardInput, Concept, Grade, ReviewSummary};
+use learn_core::{CardInput, Concept, Grade, QuizResult, QuizRound, ReviewSummary};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -45,6 +45,7 @@ pub const COMMANDS: &[&str] = &[
     "get_learning",
     "delete_learning",
     "set_section_done",
+    "set_section_code_exercises",
     "move_section",
     "remove_section",
     "regenerate_plan",
@@ -55,6 +56,9 @@ pub const COMMANDS: &[&str] = &[
     "pick_folder",
     "docker_status",
     "propose_exercises",
+    "propose_quiz",
+    "quiz_rounds",
+    "finish_quiz",
     "start_exercise",
     "get_exercise",
     "exercise_tree",
@@ -266,6 +270,15 @@ pub async fn set_section_done(
 }
 
 #[tauri::command]
+pub async fn set_section_code_exercises(
+    app: State<'_, App>,
+    section_id: Uuid,
+    on: bool,
+) -> Result<LearningDetail, Error> {
+    app.set_section_code_exercises(section_id, on)
+}
+
+#[tauri::command]
 pub async fn move_section(
     app: State<'_, App>,
     section_id: Uuid,
@@ -337,6 +350,25 @@ pub async fn propose_exercises(
     section_id: Uuid,
 ) -> Result<Vec<Exercise>, Error> {
     app.propose_exercises(section_id).await
+}
+
+#[tauri::command]
+pub async fn propose_quiz(app: State<'_, App>, section_id: Uuid) -> Result<QuizRound, Error> {
+    app.propose_quiz(section_id).await
+}
+
+#[tauri::command]
+pub fn quiz_rounds(app: State<'_, App>, section_id: Uuid) -> Result<Vec<QuizRound>, Error> {
+    app.quiz_rounds(section_id)
+}
+
+#[tauri::command]
+pub fn finish_quiz(
+    app: State<'_, App>,
+    round_id: Uuid,
+    answers: Vec<u32>,
+) -> Result<QuizResult, Error> {
+    app.finish_quiz(round_id, answers)
 }
 
 #[tauri::command]
@@ -639,6 +671,7 @@ mod tests {
                 "get_learning",
                 "delete_learning",
                 "set_section_done",
+                "set_section_code_exercises",
                 "move_section",
                 "remove_section",
                 "regenerate_plan",
@@ -649,6 +682,9 @@ mod tests {
                 "pick_folder",
                 "docker_status",
                 "propose_exercises",
+                "propose_quiz",
+                "quiz_rounds",
+                "finish_quiz",
                 "start_exercise",
                 "get_exercise",
                 "exercise_tree",
