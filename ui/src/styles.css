@@ -88,6 +88,8 @@
      hace falta más: un botón hundido (#1b1b1b) teñido al 10 % se queda en el gris de la
      tarjeta que lo rodea y parece desaparecer. */
   --button-hover-mix: 10%;
+  /* Cuánto azul lleva una opción de pregunta al pasar el ratón. */
+  --option-hover-mix: 14%;
   /* Realce suave al pasar el ratón sobre algo sin fondo (resuelve con el --color-text de cada tema). */
   --color-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
   /* Capas flotantes (menús, avisos, botón de subir): anillo fino + sombra suave, para que
@@ -112,6 +114,7 @@
     --color-link: #6aa0f5;
     --color-focus: #6aa0f566;
     --button-hover-mix: 16%;
+    --option-hover-mix: 55%;
 
     --color-green: #2fc95f;
     --color-yellow: #ffdd55;
@@ -3450,7 +3453,7 @@ textarea.code-editor--fallback {
 }
 
 .quiz-option:has(> .quiz-option__button:hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-sunken));
+  background: color-mix(in srgb, var(--color-accent) var(--option-hover-mix), var(--color-sunken));
 }
 
 .quiz-option__button:hover:not(:disabled) {
