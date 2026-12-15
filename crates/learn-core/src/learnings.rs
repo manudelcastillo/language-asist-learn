@@ -38,6 +38,8 @@ pub struct Section {
     /// Markdown generado; `None` hasta que se genera.
     pub content: Option<String>,
     pub done: bool,
+    /// Interruptor "Ejercicios de código" de la práctica de la sección.
+    pub code_exercises: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -314,7 +316,8 @@ fn learning_from_row(r: &Row) -> rusqlite::Result<Learning> {
     })
 }
 
-const SECTION_COLUMNS: &str = "id, learning_id, position, title, goal, concepts, content, done";
+const SECTION_COLUMNS: &str =
+    "id, learning_id, position, title, goal, concepts, content, done, code_exercises";
 
 fn section_from_row(r: &Row) -> rusqlite::Result<Section> {
     let concepts: String = r.get(5)?;
@@ -328,6 +331,7 @@ fn section_from_row(r: &Row) -> rusqlite::Result<Section> {
         concepts: serde_json::from_str(&concepts).unwrap_or_default(),
         content: r.get(6)?,
         done: r.get(7)?,
+        code_exercises: r.get(8)?,
     })
 }
 
@@ -587,6 +591,21 @@ impl LearningRepo {
             conn.execute(
                 "UPDATE sections SET done = ?1, updated_at = ?2 WHERE id = ?3",
                 (done, &ts, section_id.to_string()),
+            )?;
+            Self::touch(conn, learning_id, &ts)
+        })
+    }
+
+    pub fn set_section_code_exercises(
+        store: &Store,
+        section_id: Uuid,
+        on: bool,
+    ) -> Result<LearningDetail> {
+        Self::with_section(store, section_id, |conn, learning_id, _| {
+            let ts = now()?;
+            conn.execute(
+                "UPDATE sections SET code_exercises = ?1, updated_at = ?2 WHERE id = ?3",
+                (on, &ts, section_id.to_string()),
             )?;
             Self::touch(conn, learning_id, &ts)
         })

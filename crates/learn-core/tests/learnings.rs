@@ -442,3 +442,28 @@ fn plan_schema_bounds() {
     assert_eq!(focused["properties"]["notes"]["type"], "string");
     assert_eq!(sections_schema(&focused), sections);
 }
+
+#[test]
+fn set_section_code_exercises_toggles_and_new_sections_start_off() {
+    let store = Store::open_in_memory().unwrap();
+    let learning = plan(&store, "Rust", 5);
+    let sections = LearningRepo::detail(&store, learning.id).unwrap().sections;
+    assert!(sections.iter().all(|s| !s.code_exercises));
+
+    let detail = LearningRepo::set_section_code_exercises(&store, sections[1].id, true).unwrap();
+    assert_eq!(
+        detail
+            .sections
+            .iter()
+            .map(|s| s.code_exercises)
+            .collect::<Vec<_>>(),
+        [false, true, false, false, false]
+    );
+    let detail = LearningRepo::set_section_code_exercises(&store, sections[1].id, false).unwrap();
+    assert!(detail.sections.iter().all(|s| !s.code_exercises));
+
+    assert!(matches!(
+        LearningRepo::set_section_code_exercises(&store, Uuid::new_v4(), true),
+        Err(Error::NotFound(_))
+    ));
+}

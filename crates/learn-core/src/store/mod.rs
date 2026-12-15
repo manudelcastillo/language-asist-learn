@@ -12,6 +12,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("migrations/0002_learn.sql")),
         M::up(include_str!("migrations/0003_exercises.sql")),
         M::up(include_str!("migrations/0004_review.sql")),
+        M::up(include_str!("migrations/0005_quiz.sql")),
     ])
 });
 
@@ -62,5 +63,35 @@ impl Store {
         let value = f(&tx)?;
         tx.commit()?;
         Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migration_turns_code_exercises_on_for_sections_with_exercises() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        MIGRATIONS.to_version(&mut conn, 4).unwrap();
+        conn.execute_batch(
+            "INSERT INTO learnings(id, technology, language, created_at, updated_at)
+                 VALUES ('l', 'Rust', 'es', 't', 't');
+             INSERT INTO sections(id, learning_id, position, title, goal, created_at, updated_at)
+                 VALUES ('con', 'l', 1, 'a', 'g', 't', 't'), ('sin', 'l', 2, 'b', 'g', 't', 't');
+             INSERT INTO exercises(id, learning_id, section_id, position, title, goal,
+                     difficulty, status, created_at, updated_at)
+                 VALUES ('e', 'l', 'con', 1, 't', 'g', 'easy', 'proposed', 't', 't');",
+        )
+        .unwrap();
+        MIGRATIONS.to_latest(&mut conn).unwrap();
+        let on: Vec<String> = conn
+            .prepare("SELECT id FROM sections WHERE code_exercises = 1")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(on, ["con"]);
     }
 }

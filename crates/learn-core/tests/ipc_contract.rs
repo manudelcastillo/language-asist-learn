@@ -302,6 +302,7 @@ fn learning_and_section_keys_match_ui_types() {
         concepts: vec!["useState".into()],
         content: None,
         done: false,
+        code_exercises: false,
     };
     let section_json = json!({
         "id": "44444444-4444-4444-8444-444444444444",
@@ -311,7 +312,8 @@ fn learning_and_section_keys_match_ui_types() {
         "goal": "Usar useState",
         "concepts": ["useState"],
         "content": null,
-        "done": false
+        "done": false,
+        "codeExercises": false
     });
     assert_eq!(serde_json::to_value(&section).unwrap(), section_json);
 

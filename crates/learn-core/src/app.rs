@@ -489,6 +489,14 @@ impl App {
         ))
     }
 
+    pub fn set_section_code_exercises(&self, section_id: Uuid, on: bool) -> Result<LearningDetail> {
+        self.with_proposing(LearningRepo::set_section_code_exercises(
+            &self.inner.store,
+            section_id,
+            on,
+        ))
+    }
+
     pub fn move_section(&self, section_id: Uuid, direction: Direction) -> Result<LearningDetail> {
         self.with_proposing(LearningRepo::move_section(
             &self.inner.store,

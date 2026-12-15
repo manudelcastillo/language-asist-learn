@@ -561,6 +561,7 @@ mod tests {
             concepts: concepts.iter().map(|c| (*c).to_owned()).collect(),
             content: Some("CONTENIDO-PREVIO".into()),
             done: false,
+            code_exercises: false,
         }
     }
 
