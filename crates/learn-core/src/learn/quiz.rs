@@ -21,6 +21,8 @@ const QUIZ: &str = "quiz";
 const MAX_QUESTIONS: usize = 5;
 /// Opciones por pregunta (mínimo y máximo).
 const OPTIONS: std::ops::RangeInclusive<usize> = 3..=5;
+/// Enunciados más cortos son de relleno (la IA llegó a devolver "x").
+const MIN_QUESTION_CHARS: usize = 20;
 
 /// Esquema de la respuesta; sin límites de ítems (el número se comprueba al leer).
 fn output_schema() -> Value {
@@ -34,9 +36,9 @@ fn output_schema() -> Value {
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["prompt", "concept", "options", "best"],
+                    "required": ["question", "concept", "options", "best"],
                     "properties": {
-                        "prompt": {"type": "string", "description": "The scenario and the decision to make."},
+                        "question": {"type": "string", "description": "The full question shown to the learner: a concrete scenario in 1 to 3 sentences that ends with the decision to make. Never a placeholder."},
                         "concept": {"type": "string", "description": "1 to 4 words: what the question evaluates."},
                         "options": {
                             "type": "array",
@@ -67,10 +69,11 @@ fn trimmed(entry: &Value, key: &str) -> String {
         .to_owned()
 }
 
-/// Una pregunta bien formada, o `None`: enunciado y concepto no vacíos, de 3
+/// Una pregunta bien formada, o `None`: enunciado de al menos
+/// [`MIN_QUESTION_CHARS`] caracteres, concepto no vacío, de 3
 /// a 5 opciones con texto y porqué, y `best` dentro de rango.
 fn parse_question(entry: &Value) -> Option<QuestionDraft> {
-    let prompt = trimmed(entry, "prompt");
+    let prompt = trimmed(entry, "question");
     let concept = trimmed(entry, "concept");
     let options: Vec<QuizOption> = entry
         .get("options")?
@@ -82,7 +85,7 @@ fn parse_question(entry: &Value) -> Option<QuestionDraft> {
         })
         .collect();
     let best = u32::try_from(entry.get("best")?.as_u64()?).ok()?;
-    let valid = !prompt.is_empty()
+    let valid = prompt.chars().count() >= MIN_QUESTION_CHARS
         && !concept.is_empty()
         && OPTIONS.contains(&options.len())
         && options
@@ -211,7 +214,7 @@ mod tests {
 
     fn question(options: usize, best: i64) -> Value {
         json!({
-            "prompt": "  ¿Qué haces?  ",
+            "question": "  ¿Qué haces con la caché?  ",
             "concept": " Ownership ",
             "options": (0..options).map(|i| json!({"text": format!(" op{i} "), "why": " porque "})).collect::<Vec<_>>(),
             "best": best,
@@ -230,12 +233,15 @@ mod tests {
         no_why["options"][1]["why"] = json!("  ");
         let mut no_concept = question(3, 0);
         no_concept.as_object_mut().unwrap().remove("concept");
+        let mut placeholder = question(3, 0);
+        placeholder["question"] = json!(" x ");
         let value = json!({"questions": [
-            question(2, 0), question(6, 0), question(3, 4), no_why, no_concept, question(3, 2)
+            question(2, 0), question(6, 0), question(3, 4), no_why, no_concept, placeholder,
+            question(3, 2)
         ]});
         let drafts = parse_questions(&value).unwrap();
         assert_eq!(drafts.len(), 1);
-        assert_eq!(drafts[0].prompt, "¿Qué haces?");
+        assert_eq!(drafts[0].prompt, "¿Qué haces con la caché?");
         assert_eq!(drafts[0].concept, "Ownership");
         assert_eq!(drafts[0].options[0].text, "op0");
         assert_eq!(drafts[0].best, 2);

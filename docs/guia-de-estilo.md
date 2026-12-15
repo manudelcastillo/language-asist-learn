@@ -170,7 +170,7 @@ Para pedir uno o dos datos sin cambiar de página (hoy, "Me cuesta" en la lecci�
 - **Elegida errónea:** banda `--color-red`, icono ✗ y texto accesible "Tu respuesta".
 - **Atenuada:** el resto, con opacidad reducida.
 
-Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "Siguiente" / "Ver resultado". El color nunca va solo: icono y texto lo repiten. El resultado (`QuizResultView`) lleva "N de M" grande, las falladas con su concepto como `.chip` y, si las hay, el enlace a Repasar.
+Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "Siguiente" / "Ver resultado". Cada opción lleva su letra (A, B, C…) en un círculo; al responder, el de la mejor pasa a ✓ en verde y el de la elegida errónea a ✗ en rojo. El color nunca va solo: el signo y un texto oculto ("Mejor opción", "Tu respuesta") lo repiten. El texto largo salta de línea dentro de la opción. El resultado (`QuizResultView`) lleva "N de M" grande, las falladas con su concepto como `.chip` y, si las hay, el enlace a Repasar.
 
 ---
 

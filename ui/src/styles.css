@@ -3398,21 +3398,28 @@ textarea.code-editor--fallback {
 .quiz-options {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: quiz-option;
 }
 
+/* Cada opción es una tarjeta hundida: el botón ocupa todo el ancho y el
+   porqué aparece debajo, alineado con el texto (tras la letra). */
 .quiz-option {
+  --quiz-letter-size: 1.75rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-1);
+  min-width: 0;
   border-radius: var(--radius);
   background: var(--color-sunken);
-  /* Dentro de la tarjeta, lo hundido lleva sus botones en superficie. */
-  --button-bg: var(--color-surface);
+  counter-increment: quiz-option;
+}
+
+.quiz-option:has(> .quiz-option__button:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--color-sunken), var(--color-text) 6%);
 }
 
 .quiz-option--best {
@@ -3423,50 +3430,72 @@ textarea.code-editor--fallback {
   box-shadow: inset var(--accent-band-width) 0 0 var(--color-red);
 }
 
-.quiz-option--dim > .quiz-option__button {
-  opacity: 0.6;
-}
-
 .quiz-option__button {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  align-items: flex-start;
+  gap: var(--space-3);
   width: 100%;
+  min-width: 0;
   height: auto;
-  min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   justify-content: flex-start;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: transparent;
   font-family: var(--font-sans);
   font-weight: 400;
+  line-height: 1.5;
+}
+
+.quiz-option__button::before {
+  content: counter(quiz-option, upper-alpha);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--quiz-letter-size);
+  height: var(--quiz-letter-size);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+/* Respondida: el círculo cambia la letra por ✓ o ✗ (con texto oculto para lectores). */
+.quiz-option--best > .quiz-option__button::before {
+  content: '✓';
+  background: var(--color-green);
+  color: var(--color-on-status);
+}
+
+.quiz-option--wrong > .quiz-option__button::before {
+  content: '✕';
+  background: var(--color-red);
+  color: var(--color-on-status);
+}
+
+.quiz-option__button > span:last-child {
+  min-width: 0;
+  padding-top: 0.125rem;
 }
 
 .quiz-option__button:disabled {
   opacity: 1;
+  cursor: default;
   color: var(--color-text);
 }
 
+/* Atenuada con el color tenue, no con opacidad, para no bajar del contraste AA. */
 .quiz-option--dim > .quiz-option__button:disabled {
-  opacity: 0.6;
-}
-
-.quiz-option__icon {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-}
-
-.quiz-option--best .quiz-option__icon {
-  color: var(--color-success);
-}
-
-.quiz-option--wrong .quiz-option__icon {
-  color: var(--color-error);
+  color: var(--color-text-muted);
 }
 
 .quiz-option__why {
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--quiz-letter-size) + var(--space-3));
   color: var(--color-text-muted);
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
 .quiz-option__why > :last-child {

@@ -101,18 +101,8 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
                 disabled={answered}
                 onClick={() => setAnswers([...answers.slice(0, index), i])}
               >
-                {state === 'best' && (
-                  <>
-                    <CheckIcon />
-                    <span className="visually-hidden">{t('quiz.best')}. </span>
-                  </>
-                )}
-                {state === 'wrong' && (
-                  <>
-                    <CrossIcon />
-                    <span className="visually-hidden">{t('quiz.yourAnswer')}. </span>
-                  </>
-                )}
+                {state === 'best' && <span className="visually-hidden">{t('quiz.best')}. </span>}
+                {state === 'wrong' && <span className="visually-hidden">{t('quiz.yourAnswer')}. </span>}
                 <span>
                   <InlineCode text={option.text} />
                 </span>
@@ -217,18 +207,4 @@ export function QuizResultView({ ref, round, result, onRepeat, onNew, proposing 
   )
 }
 
-function CheckIcon() {
-  return (
-    <svg className="quiz-option__icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 8.5l3.5 3.5L13 4.5" />
-    </svg>
-  )
-}
 
-function CrossIcon() {
-  return (
-    <svg className="quiz-option__icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 4l8 8M12 4l-8 8" />
-    </svg>
-  )
-}
