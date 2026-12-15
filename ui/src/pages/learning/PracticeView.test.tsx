@@ -395,11 +395,10 @@ describe('PracticeView', () => {
 
   describe('interruptor de ejercicios de código', () => {
     test('apagado muestra la práctica con preguntas y no consulta Docker', async () => {
-      const { client } = setup({
-        sections: [{ title: 'Ownership', codeExercises: false, content: '# Ownership\n\nTexto.' }],
+      const { client, learning } = setup({
+        sections: [{ title: 'A', content: 'x', codeExercises: false }],
       })
       const docker = vi.spyOn(client, 'dockerStatus')
-      const { learning } = { learning: client.seedLearning({ sections: [{ title: 'A', content: 'x', codeExercises: false }] }) }
       await renderPage(client, `/learnings/${learning.id}/practice?s=${learning.sections[0].id}`)
       expect(await screen.findByRole('button', { name: 'Empezar ronda' })).toBeTruthy()
       expect(screen.getByRole('switch', { name: 'Ejercicios de código' }).getAttribute('aria-checked')).toBe('false')

@@ -688,10 +688,22 @@
     "proposed": "Round ready",
     "loading": "Loading rounds…",
     "round": "Round {{n}}",
-    "roundQuestions": "Round {{n}} · {{count}} questions",
     "score": "{{correct}} of {{total}}",
     "previous": "Previous rounds",
     "unfinished": "Unfinished",
-    "play": "Play"
+    "questionOf": "Question {{n}} of {{total}}",
+    "progress": "Round progress",
+    "best": "Best option",
+    "yourAnswer": "Your answer",
+    "next": "Next",
+    "seeResult": "See result",
+    "retry": "Retry",
+    "failed": "Missed questions",
+    "suggested_one": "We suggested reviewing {{count}} concept.",
+    "suggested_other": "We suggested reviewing {{count}} concepts.",
+    "goReview": "Go to Review",
+    "repeat": "Repeat this round",
+    "repeatShort": "Repeat",
+    "repeatNamed": "Repeat round {{n}}"
   }
 }

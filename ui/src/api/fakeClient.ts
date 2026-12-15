@@ -1126,7 +1126,8 @@ export class FakeClient implements ApiClient {
   async quizRounds(sectionId: string): Promise<QuizRound[]> {
     this.check('quizRounds')
     this.findSection(sectionId)
-    return structuredClone(this.rounds.filter((r) => r.sectionId === sectionId))
+    // Como el core: la más reciente primero.
+    return structuredClone(this.rounds.filter((r) => r.sectionId === sectionId).reverse())
   }
 
   async finishQuiz(roundId: string, answers: number[]): Promise<QuizResult> {

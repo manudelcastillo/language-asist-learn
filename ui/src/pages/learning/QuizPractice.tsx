@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../../api/ApiContext'
 import { AppError } from '../../api/client'
-import type { QuizRound, Section } from '../../api/types'
+import type { QuizAttempt, QuizRound, Section } from '../../api/types'
 import ErrorMessage from '../../components/ErrorMessage'
+import QuizRoundPlayer from '../../components/QuizRoundPlayer'
 import { errorTitle } from '../../components/errorText'
 import { formatDateTime } from '../../components/formatDate'
 import { usePlan } from './PlanContext'
@@ -25,6 +26,8 @@ export default function QuizPractice({ section }: { section: Section }) {
   // `null` mientras carga.
   const [rounds, setRounds] = useState<QuizRound[] | null>(null)
   const [error, setError] = useState<unknown>(null)
+  // Ronda que se repite desde las anteriores (`n` reinicia el reproductor); `null`: la más reciente.
+  const [replay, setReplay] = useState<{ id: string; n: number } | null>(null)
   const proposing = isProposingQuiz(section.id)
 
   // Se vuelve a leer al soltar el core una propuesta (la de otra visita incluida).
@@ -32,7 +35,11 @@ export default function QuizPractice({ section }: { section: Section }) {
     let cancelled = false
     api
       .quizRounds(section.id)
-      .then((r) => !cancelled && setRounds([...r].sort((a, b) => b.position - a.position)))
+      .then((r) => {
+        if (cancelled) return
+        setRounds([...r].sort((a, b) => b.position - a.position))
+        setError(null)
+      })
       .catch((e) => !cancelled && setError(e))
     return () => {
       cancelled = true
@@ -47,6 +54,7 @@ export default function QuizPractice({ section }: { section: Section }) {
     try {
       const round = await api.proposeQuiz(sectionId)
       setRounds((current) => [round, ...(current ?? [])])
+      setReplay(null)
     } catch (e) {
       setError(e)
       // Si ya se salió de la vista, el error de abajo se pierde: el aviso se ve siempre.
@@ -59,36 +67,43 @@ export default function QuizPractice({ section }: { section: Section }) {
     toast.success(t('quiz.proposed'))
   }
 
-  /** "Empezar ronda" (principal, sin rondas) o "Nueva ronda" (tenue). */
-  const proposeButton = (first: boolean) => (
-    <button
-      type="button"
-      className={first ? 'button--primary button--large' : 'button--quiet button--large'}
-      disabled={planLocked || proposing}
-      aria-busy={proposing}
-      onClick={() => void propose()}
-    >
-      {proposing && <span className="spinner" aria-hidden="true" />}
-      {proposing ? t('quiz.preparing') : first ? t('quiz.start') : t('quiz.more')}
-    </button>
-  )
+  const shown = (replay && rounds?.find((r) => r.id === replay.id)) || rounds?.[0]
+  const previous = (rounds ?? []).filter((r) => r !== shown)
 
-  const [active, ...previous] = rounds ?? []
+  function finished(roundId: string, attempt: QuizAttempt) {
+    setRounds((current) => current && current.map((r) => (r.id === roundId ? { ...r, lastAttempt: attempt } : r)))
+  }
 
   return (
     <div className="practice-view__body">
       <div className="practice-view__exercises">
         {rounds === null ? (
           error === null ? <p role="status">{t('quiz.loading')}</p> : <ErrorMessage error={error} />
-        ) : active === undefined ? (
+        ) : shown === undefined ? (
           <div className="card practice-view__empty">
             <p>{t('quiz.intro')}</p>
             {error !== null && <ErrorMessage error={error} />}
-            {proposeButton(true)}
+            <button
+              type="button"
+              className="button--primary button--large"
+              disabled={planLocked || proposing}
+              aria-busy={proposing}
+              onClick={() => void propose()}
+            >
+              {proposing && <span className="spinner" aria-hidden="true" />}
+              {proposing ? t('quiz.preparing') : t('quiz.start')}
+            </button>
           </div>
         ) : (
           <>
-            <ActiveRound round={active} />
+            <QuizRoundPlayer
+              key={`${shown.id}:${replay?.n ?? 0}`}
+              round={shown}
+              replay={replay !== null}
+              onFinished={({ attempt }) => finished(shown.id, attempt)}
+              onNew={planLocked ? undefined : () => void propose()}
+              proposing={proposing}
+            />
             {previous.length > 0 && (
               <div className="practice-view__others">
                 <h2 id={previousId}>{t('quiz.previous')}</h2>
@@ -99,6 +114,14 @@ export default function QuizPractice({ section }: { section: Section }) {
                       <span className="quiz-rounds__meta">
                         {formatDateTime(round.createdAt, i18n.language)} · {roundScore(t, round) ?? t('quiz.unfinished')}
                       </span>
+                      <button
+                        type="button"
+                        className="button--quiet"
+                        aria-label={t('quiz.repeatNamed', { n: round.position })}
+                        onClick={() => setReplay({ id: round.id, n: (replay?.n ?? 0) + 1 })}
+                      >
+                        {t('quiz.repeatShort')}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -107,9 +130,7 @@ export default function QuizPractice({ section }: { section: Section }) {
           </>
         )}
       </div>
-      <PracticePanel section={section} error={rounds !== null && active ? error : null}>
-        {active && proposeButton(false)}
-      </PracticePanel>
+      <PracticePanel section={section} error={rounds !== null && shown ? error : null} />
     </div>
   )
 }
@@ -117,25 +138,4 @@ export default function QuizPractice({ section }: { section: Section }) {
 function roundScore(t: TFunction, round: QuizRound): string | null {
   const a = round.lastAttempt
   return a && t('quiz.score', { correct: a.correct, total: a.total })
-}
-
-/** Marcador de la ronda activa; el reproductor y el resultado lo sustituyen. */
-function ActiveRound({ round }: { round: QuizRound }) {
-  const { t } = useTranslation()
-  const score = roundScore(t, round)
-  return (
-    <article className="card quiz-active">
-      <h2>{t('quiz.round', { n: round.position })}</h2>
-      {score ? (
-        <p className="quiz-active__score">{score}</p>
-      ) : (
-        <>
-          <p>{t('quiz.roundQuestions', { n: round.position, count: round.questions.length })}</p>
-          <button type="button" className="button--primary button--large" disabled>
-            {t('quiz.play')}
-          </button>
-        </>
-      )}
-    </article>
-  )
 }

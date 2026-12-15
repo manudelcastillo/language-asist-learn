@@ -40,7 +40,7 @@ describe('QuizPractice', () => {
     await user.click(start)
     await user.click(start)
     expect(propose).toHaveBeenCalledTimes(1)
-    expect(await screen.findByText('Ronda 1 · 5 preguntas')).toBeTruthy()
+    expect(await screen.findByText('Pregunta 1 de 5')).toBeTruthy()
   })
 
   test('con la sección proponiendo, el botón sale ocupado', async () => {
@@ -57,11 +57,31 @@ describe('QuizPractice', () => {
     const first = await client.proposeQuiz(section.id)
     await client.finishQuiz(first.id, first.questions.map((q) => q.best))
     await client.proposeQuiz(section.id)
-    const second = (await client.quizRounds(section.id)).at(-1)!
+    const second = (await client.quizRounds(section.id))[0]
     await client.finishQuiz(second.id, second.questions.map((q) => (q.best + 1) % q.options.length))
     await renderPractice(client, learning.id, section.id)
     expect(await screen.findByText('0 de 5')).toBeTruthy()
     expect(screen.getByText(/5 de 5/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Nueva ronda' })).toBeTruthy()
+  })
+
+  test('repetir una ronda anterior la juega sin pedir IA y la puntuación se actualiza al terminar', async () => {
+    const { client, learning, section } = setup()
+    const first = await client.proposeQuiz(section.id)
+    await client.finishQuiz(first.id, first.questions.map((q) => q.best))
+    const second = await client.proposeQuiz(section.id)
+    await client.finishQuiz(second.id, second.questions.map((q) => q.best))
+    const propose = vi.spyOn(client, 'proposeQuiz')
+    await renderPractice(client, learning.id, section.id)
+    await user.click(await screen.findByRole('button', { name: 'Repetir la ronda 1' }))
+    expect(screen.getByText('Pregunta 1 de 5')).toBeTruthy()
+    for (const q of first.questions) {
+      await user.click(screen.getAllByRole('button', { name: /^Opción/ })[(q.best + 1) % q.options.length])
+      await user.click(screen.getByRole('button', { name: q.position === 5 ? 'Ver resultado' : 'Siguiente' }))
+    }
+    expect(await screen.findByText('0 de 5')).toBeTruthy()
+    // La lista refleja la nueva nota sin recargar.
+    expect(screen.getByText(/5 de 5/)).toBeTruthy()
+    expect(propose).not.toHaveBeenCalled()
   })
 })

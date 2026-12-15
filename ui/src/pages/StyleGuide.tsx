@@ -1,12 +1,15 @@
+import { MemoryRouter } from 'react-router'
 import { ApiProvider } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import { FakeClient } from '../api/fakeClient'
+import type { QuizRound } from '../api/types'
 import BrandMark from '../components/BrandMark'
 import ConfirmButton from '../components/ConfirmButton'
 import ErrorMessage from '../components/ErrorMessage'
 import { DifficultyChip } from '../components/ExerciseStatusChip'
 import Markdown from '../components/Markdown'
 import ProgressBar from '../components/ProgressBar'
+import QuizRoundPlayer from '../components/QuizRoundPlayer'
 import ReviewCard from '../components/ReviewCard'
 import ReviewGradeButtons from '../components/ReviewGradeButtons'
 import StruggleButton from '../components/StruggleButton'
@@ -47,6 +50,29 @@ const SAMPLE_MARKDOWN = [
   '}',
   '```',
 ].join('\n')
+
+// Ronda de ejemplo para la tarjeta de pregunta (no se guarda: es solo para ver los estados).
+const quizRound: QuizRound = {
+  id: 'muestra',
+  sectionId: 'muestra',
+  position: 1,
+  createdAt: '2026-01-01T00:00:00Z',
+  lastAttempt: null,
+  questions: [
+    {
+      id: 'q1',
+      position: 1,
+      prompt: 'Necesitas leer un valor sin cambiarlo en dos funciones. ¿Cómo se lo pasas?',
+      concept: 'Préstamos',
+      best: 1,
+      options: [
+        { text: 'Moverlo con `fn f(v: Vec<u8>)`', why: 'Se pierde la propiedad y no podrías usarlo después.' },
+        { text: 'Prestarlo con `&v`', why: 'Un préstamo inmutable permite leerlo sin perderlo.' },
+        { text: 'Clonarlo con `v.clone()`', why: 'Funciona, pero copia datos que no hace falta copiar.' },
+      ],
+    },
+  ],
+}
 
 /*
  * Las piezas del repaso llaman a la API al pulsarlas: en la muestra usan un
@@ -205,6 +231,16 @@ export default function StyleGuide() {
           <ReviewGradeButtons concept={reviewConcept} onGraded={() => {}} />
         </section>
         <ReviewCard concept={reviewConcept} onGraded={() => {}} onSkip={() => {}} />
+      </ApiProvider>
+
+      <ApiProvider client={reviewClient}>
+        <section className="card">
+          <h2>Tarjeta de pregunta</h2>
+          <p className="hint">Elige una opción para ver los estados: mejor, elegida errónea y atenuada.</p>
+        </section>
+        <MemoryRouter>
+          <QuizRoundPlayer round={quizRound} onFinished={() => {}} />
+        </MemoryRouter>
       </ApiProvider>
 
       <section className="card">

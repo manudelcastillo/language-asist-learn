@@ -138,6 +138,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Píldoras seleccionables | `.filter-chips` con `<button aria-pressed>`, en un `role="group"` con nombre propio | filtrar o elegir varias opciones cortas |
 | Calificación | `ReviewGradeButtons` (`.review-grade__button`) | Otra vez / Bien / Fácil, cada uno con cuándo vuelve; "Bien" es el principal |
 | Tarjeta de repaso | `ReviewCard` (`.review-card`) | un concepto del repaso: antetítulo con el plan, pregunta, respuesta hundida al descubrirla y calificación |
+| Tarjeta de pregunta | `QuizRoundPlayer` (`.quiz-card`, `.quiz-option`) | una pregunta de decisión de la práctica, con su resultado (`QuizResultView`) |
 | Contador en la cabecera | `.chip.chip--recommended.app-header__count` con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
 | Aviso | `.warning-message` (`role="note"`) | algo a saber antes de seguir |
@@ -159,6 +160,17 @@ Para pedir uno o dos datos sin cambiar de página (hoy, "Me cuesta" en la lecci�
 - Las píldoras sobre el panel llevan fondo hundido; si van en un grupo, el grupo tiene nombre propio (no el del diálogo).
 - Una sola acción principal, deshabilitada mientras no haya nada que enviar; el error va dentro del panel y no lo cierra; el éxito cierra y se confirma con un aviso de sonner.
 - El contenido se monta al abrir: cada vez empieza en blanco.
+
+### Tarjeta de pregunta
+
+`QuizRoundPlayer` pinta una `.card` con antetítulo "Pregunta 2 de 5", `ProgressBar`, el enunciado (`Markdown`) y las opciones en un `<ol>` de `<button>` (`InlineCode` para el código entre comillas invertidas). Cada opción es una cajita hundida con cuatro estados:
+
+- **Sin responder:** botón normal, sin porqué.
+- **Mejor:** banda `--color-green` a la izquierda, icono ✓ y texto accesible "Mejor opción".
+- **Elegida errónea:** banda `--color-red`, icono ✗ y texto accesible "Tu respuesta".
+- **Atenuada:** el resto, con opacidad reducida.
+
+Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "Siguiente" / "Ver resultado". El color nunca va solo: icono y texto lo repiten. El resultado (`QuizResultView`) lleva "N de M" grande, las falladas con su concepto como `.chip` y, si las hay, el enlace a Repasar.
 
 ---
 

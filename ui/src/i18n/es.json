@@ -688,10 +688,22 @@
     "proposed": "Ronda preparada",
     "loading": "Cargando rondas…",
     "round": "Ronda {{n}}",
-    "roundQuestions": "Ronda {{n}} · {{count}} preguntas",
     "score": "{{correct}} de {{total}}",
     "previous": "Rondas anteriores",
     "unfinished": "Sin terminar",
-    "play": "Jugar"
+    "questionOf": "Pregunta {{n}} de {{total}}",
+    "progress": "Progreso de la ronda",
+    "best": "Mejor opción",
+    "yourAnswer": "Tu respuesta",
+    "next": "Siguiente",
+    "seeResult": "Ver resultado",
+    "retry": "Reintentar",
+    "failed": "Preguntas falladas",
+    "suggested_one": "Te hemos sugerido repasar {{count}} concepto.",
+    "suggested_other": "Te hemos sugerido repasar {{count}} conceptos.",
+    "goReview": "Ir a Repasar",
+    "repeat": "Repetir esta ronda",
+    "repeatShort": "Repetir",
+    "repeatNamed": "Repetir la ronda {{n}}"
   }
 }
