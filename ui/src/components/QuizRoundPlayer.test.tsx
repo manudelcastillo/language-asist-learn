@@ -43,6 +43,12 @@ describe('QuizRoundPlayer', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Siguiente' }))
   })
 
+  test('tras Siguiente el foco pasa a la pregunta nueva', async () => {
+    await setup()
+    await answer(0)
+    expect(document.activeElement).toBe(screen.getByRole('article', { name: 'Ronda 1' }))
+  })
+
   test('finishes_with_answers_in_order', async () => {
     const { client } = await setup()
     const finish = vi.spyOn(client, 'finishQuiz')

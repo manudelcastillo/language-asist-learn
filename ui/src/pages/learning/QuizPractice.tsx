@@ -130,7 +130,20 @@ export default function QuizPractice({ section }: { section: Section }) {
           </>
         )}
       </div>
-      <PracticePanel section={section} error={rounds !== null && shown ? error : null} />
+      <PracticePanel section={section} error={rounds !== null && shown ? error : null}>
+        {shown && (
+          <button
+            type="button"
+            className="button--quiet button--large"
+            disabled={planLocked || proposing}
+            aria-busy={proposing}
+            onClick={() => void propose()}
+          >
+            {proposing && <span className="spinner" aria-hidden="true" />}
+            {proposing ? t('quiz.preparing') : t('quiz.another')}
+          </button>
+        )}
+      </PracticePanel>
     </div>
   )
 }

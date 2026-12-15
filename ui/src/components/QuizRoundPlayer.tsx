@@ -35,6 +35,7 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
   const [finishError, setFinishError] = useState<unknown>(null)
   const [finishing, setFinishing] = useState(false)
   const nextRef = useRef<HTMLButtonElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
 
   const question = round.questions[index]
   const picked = answers[index] as number | undefined
@@ -45,6 +46,13 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
   useEffect(() => {
     if (answered) nextRef.current?.focus()
   }, [answered, index])
+
+  // Tras "Siguiente" el botón desaparece: el foco va a la tarjeta de la pregunta nueva.
+  const firstRender = useRef(true)
+  useEffect(() => {
+    if (firstRender.current) firstRender.current = false
+    else if (index > 0) cardRef.current?.focus()
+  }, [index])
 
   async function finish() {
     setFinishing(true)
@@ -72,7 +80,7 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
   }
 
   return (
-    <article className="card quiz-card" aria-label={t('quiz.round', { n: round.position })}>
+    <article ref={cardRef} tabIndex={-1} className="card quiz-card" aria-label={t('quiz.round', { n: round.position })}>
       <p className="eyebrow">{t('quiz.questionOf', { n: index + 1, total })}</p>
       <ProgressBar done={index + (answered ? 1 : 0)} total={total} label={t('quiz.progress')} />
       <div className="quiz-card__prompt">

@@ -74,6 +74,20 @@ const quizRound: QuizRound = {
   ],
 }
 
+// Cliente de la muestra: la ronda de ejemplo no existe en el falso, así que terminarla calcula el resultado aquí.
+const quizClient = new FakeClient()
+quizClient.finishQuiz = async (_roundId, answers) => ({
+  attempt: {
+    id: 'muestra',
+    roundId: quizRound.id,
+    answers,
+    correct: quizRound.questions.filter((q, i) => answers[i] === q.best).length,
+    total: quizRound.questions.length,
+    createdAt: quizRound.createdAt,
+  },
+  suggested: [],
+})
+
 /*
  * Las piezas del repaso llaman a la API al pulsarlas: en la muestra usan un
  * cliente falso propio, para no tocar datos reales.
@@ -233,7 +247,7 @@ export default function StyleGuide() {
         <ReviewCard concept={reviewConcept} onGraded={() => {}} onSkip={() => {}} />
       </ApiProvider>
 
-      <ApiProvider client={reviewClient}>
+      <ApiProvider client={quizClient}>
         <section className="card">
           <h2>Tarjeta de pregunta</h2>
           <p className="hint">Elige una opción para ver los estados: mejor, elegida errónea y atenuada.</p>

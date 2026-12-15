@@ -84,4 +84,26 @@ describe('QuizPractice', () => {
     expect(screen.getByText(/5 de 5/)).toBeTruthy()
     expect(propose).not.toHaveBeenCalled()
   })
+
+  test('el panel pide otra ronda una sola vez y sale ocupado', async () => {
+    const { client, learning, section } = setup()
+    await client.proposeQuiz(section.id)
+    const propose = vi.spyOn(client, 'proposeQuiz')
+    await renderPractice(client, learning.id, section.id)
+    const another = await screen.findByRole('button', { name: 'Pedir otra ronda' })
+    await user.click(another)
+    await user.click(another)
+    expect(propose).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Pregunta 1 de 5')).toBeTruthy()
+  })
+
+  test('una ronda terminada se abre en su resultado', async () => {
+    const { client, learning, section } = setup()
+    const round = await client.proposeQuiz(section.id)
+    await client.finishQuiz(round.id, round.questions.map((q) => q.best))
+    await renderPractice(client, learning.id, section.id)
+    expect(await screen.findByText('5 de 5')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Repetir esta ronda' })).toBeTruthy()
+    expect(screen.queryByText('Pregunta 1 de 5')).toBeNull()
+  })
 })

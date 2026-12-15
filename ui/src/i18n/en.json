@@ -704,6 +704,7 @@
     "goReview": "Go to Review",
     "repeat": "Repeat this round",
     "repeatShort": "Repeat",
+    "another": "Ask for another round",
     "repeatNamed": "Repeat round {{n}}"
   }
 }
