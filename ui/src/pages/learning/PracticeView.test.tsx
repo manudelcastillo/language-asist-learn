@@ -13,9 +13,9 @@ import PracticeView from './PracticeView'
 
 /** Secciones con contenido: la página no genera nada al entrar. */
 const WRITTEN: LearningSeed['sections'] = [
-  { title: 'Ownership', content: '# Ownership\n\nTexto de ownership.' },
-  { title: 'Préstamos', content: '# Préstamos\n\nTexto de préstamos.' },
-  { title: 'Traits', content: '# Traits\n\nTexto de traits.' },
+  { title: 'Ownership', codeExercises: true, content: '# Ownership\n\nTexto de ownership.' },
+  { title: 'Préstamos', codeExercises: true, content: '# Préstamos\n\nTexto de préstamos.' },
+  { title: 'Traits', codeExercises: true, content: '# Traits\n\nTexto de traits.' },
 ]
 
 function LocationProbe() {
@@ -390,6 +390,35 @@ describe('PracticeView', () => {
       await client.startSection(section.id)
       await renderPage(client, practicePath())
       await vi.waitFor(() => expect(location()).toBe(`/learnings/${learning.id}?s=${section.id}`))
+    })
+  })
+
+  describe('interruptor de ejercicios de código', () => {
+    test('apagado muestra la práctica con preguntas y no consulta Docker', async () => {
+      const { client } = setup({
+        sections: [{ title: 'Ownership', codeExercises: false, content: '# Ownership\n\nTexto.' }],
+      })
+      const docker = vi.spyOn(client, 'dockerStatus')
+      const { learning } = { learning: client.seedLearning({ sections: [{ title: 'A', content: 'x', codeExercises: false }] }) }
+      await renderPage(client, `/learnings/${learning.id}/practice?s=${learning.sections[0].id}`)
+      expect(await screen.findByRole('button', { name: 'Empezar ronda' })).toBeTruthy()
+      expect(screen.getByRole('switch', { name: 'Ejercicios de código' }).getAttribute('aria-checked')).toBe('false')
+      expect(docker).not.toHaveBeenCalled()
+    })
+
+    test('encenderlo guarda el interruptor y pasa a los ejercicios sin pedir IA', async () => {
+      const { client } = setup()
+      const learning = client.seedLearning({ sections: [{ title: 'A', content: 'x', codeExercises: false }] })
+      const set = vi.spyOn(client, 'setSectionCodeExercises')
+      const proposeExercises = vi.spyOn(client, 'proposeExercises')
+      const proposeQuiz = vi.spyOn(client, 'proposeQuiz')
+      await renderPage(client, `/learnings/${learning.id}/practice?s=${learning.sections[0].id}`)
+      await user.click(await screen.findByRole('switch', { name: 'Ejercicios de código' }))
+      expect(set).toHaveBeenCalledWith(learning.sections[0].id, true)
+      expect(await screen.findByRole('button', { name: 'Practicar' })).toBeTruthy()
+      expect(screen.getByRole('switch', { name: 'Ejercicios de código' }).getAttribute('aria-checked')).toBe('true')
+      expect(proposeExercises).not.toHaveBeenCalled()
+      expect(proposeQuiz).not.toHaveBeenCalled()
     })
   })
 })

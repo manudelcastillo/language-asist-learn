@@ -1,0 +1,67 @@
+import { screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { describe, expect, test, vi } from 'vitest'
+import { FakeClient } from '../../api/fakeClient'
+import { renderWithApp } from '../../test/renderWithApp'
+import { userShim as user } from '../../test/userShim'
+import LearningPage from '../LearningPage'
+import PracticeView from './PracticeView'
+
+function setup() {
+  const client = new FakeClient()
+  const learning = client.seedLearning({
+    technology: 'Rust',
+    sections: [{ title: 'Ownership', content: '# Ownership\n\nTexto.' }],
+  })
+  return { client, learning, section: learning.sections[0] }
+}
+
+async function renderPractice(client: FakeClient, learningId: string, sectionId: string) {
+  await renderWithApp(
+    <MemoryRouter initialEntries={[`/learnings/${learningId}/practice?s=${sectionId}`]}>
+      <Routes>
+        <Route path="/learnings/:learningId" element={<LearningPage />}>
+          <Route path="practice" element={<PracticeView />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+    client,
+  )
+  await screen.findByRole('heading', { level: 1 })
+}
+
+describe('QuizPractice', () => {
+  test('abrir la vista no pide ninguna ronda y "Empezar ronda" la pide una sola vez', async () => {
+    const { client, learning, section } = setup()
+    const propose = vi.spyOn(client, 'proposeQuiz')
+    await renderPractice(client, learning.id, section.id)
+    const start = await screen.findByRole('button', { name: 'Empezar ronda' })
+    expect(propose).not.toHaveBeenCalled()
+    await user.click(start)
+    await user.click(start)
+    expect(propose).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Ronda 1 · 5 preguntas')).toBeTruthy()
+  })
+
+  test('con la sección proponiendo, el botón sale ocupado', async () => {
+    const { client, learning, section } = setup()
+    client.quizProposingSections.add(section.id)
+    await renderPractice(client, learning.id, section.id)
+    const busy = (await screen.findByRole('button', { name: 'Preparando preguntas…' })) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+  })
+
+  test('una ronda terminada muestra su resultado y la anterior, su fecha', async () => {
+    const { client, learning, section } = setup()
+    const first = await client.proposeQuiz(section.id)
+    await client.finishQuiz(first.id, first.questions.map((q) => q.best))
+    await client.proposeQuiz(section.id)
+    const second = (await client.quizRounds(section.id)).at(-1)!
+    await client.finishQuiz(second.id, second.questions.map((q) => (q.best + 1) % q.options.length))
+    await renderPractice(client, learning.id, section.id)
+    expect(await screen.findByText('0 de 5')).toBeTruthy()
+    expect(screen.getByText(/5 de 5/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Nueva ronda' })).toBeTruthy()
+  })
+})

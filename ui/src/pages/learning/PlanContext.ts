@@ -25,6 +25,9 @@ export interface PlanContextValue {
   generation: SectionGeneration
   isProposing(sectionId: string): boolean
   setProposing(sectionId: string, active: boolean): void
+  /** Lo mismo para las rondas de preguntas. */
+  isProposingQuiz(sectionId: string): boolean
+  setProposingQuiz(sectionId: string, active: boolean): void
 }
 
 export const PlanContext = createContext<PlanContextValue | null>(null)

@@ -133,6 +133,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Menú de fila | `RowMenu` | acciones de un elemento de lista; se ve al pasar o con foco |
 | Panel flotante con campos | `.struggle-panel` con `@floating-ui/react` (`useRole` `dialog`, `FloatingFocusManager`), abierto por un botón tenue (`StruggleButton`) | apuntar algo breve sin salir de la página ("Me cuesta"): título `h3`, píldoras seleccionables, un campo y una sola acción principal |
 | Píldora | `.chip` + `--easy/--medium/--hard/--ready/--passed/--granted/--preparing/--failed/--recommended/--neutral` | estado o categoría corta |
+| Interruptor | `button.switch` con `role="switch"` y `aria-checked`, pista `.switch__track` y el texto al lado | activar o desactivar una opción que se guarda al momento ("Ejercicios de código") |
 | Barra de progreso | `ProgressBar` | "N de M" hechas |
 | Píldoras seleccionables | `.filter-chips` con `<button aria-pressed>`, en un `role="group"` con nombre propio | filtrar o elegir varias opciones cortas |
 | Calificación | `ReviewGradeButtons` (`.review-grade__button`) | Otra vez / Bien / Fácil, cada uno con cuándo vuelve; "Bien" es el principal |

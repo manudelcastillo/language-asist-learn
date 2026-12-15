@@ -156,6 +156,16 @@ export default function StyleGuide() {
           </button>
           <ConfirmButton label="Con confirmación" message="Se borra algo." onConfirm={() => {}} />
         </div>
+        <div className="actions">
+          <button type="button" role="switch" aria-checked="true" className="switch">
+            <span className="switch__track" aria-hidden="true" />
+            Interruptor encendido
+          </button>
+          <button type="button" role="switch" aria-checked="false" className="switch">
+            <span className="switch__track" aria-hidden="true" />
+            Interruptor apagado
+          </button>
+        </div>
       </section>
 
       <section className="card">

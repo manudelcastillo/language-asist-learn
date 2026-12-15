@@ -430,7 +430,8 @@
       "deleteConfirmPath": "The exercise is deleted from the app. The files folder is kept at {{path}}.",
       "deleted": "Exercise deleted"
     },
-    "dockerLater": "You can ask for exercises, but preparing them will need Docker."
+    "dockerLater": "You can ask for exercises, but preparing them will need Docker.",
+    "codeExercises": "Code exercises"
   },
   "exercise": {
     "title": "Exercise",
@@ -677,5 +678,20 @@
       "suggested_one": "{{count}} suggestion",
       "suggested_other": "{{count}} suggestions"
     }
+  },
+  "quiz": {
+    "pageSubtitle": "Answer as if the AI were asking how you'd solve it.",
+    "intro": "Practice by deciding: the AI asks you questions about this section, like when it asks how to do something.",
+    "start": "Start round",
+    "more": "New round",
+    "preparing": "Preparing questions…",
+    "proposed": "Round ready",
+    "loading": "Loading rounds…",
+    "round": "Round {{n}}",
+    "roundQuestions": "Round {{n}} · {{count}} questions",
+    "score": "{{correct}} of {{total}}",
+    "previous": "Previous rounds",
+    "unfinished": "Unfinished",
+    "play": "Play"
   }
 }

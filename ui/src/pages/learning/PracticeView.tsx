@@ -8,11 +8,11 @@ import DockerGate from '../../components/DockerGate'
 import ErrorMessage from '../../components/ErrorMessage'
 import { AppError } from '../../api/client'
 import { errorTitle } from '../../components/errorText'
-import ProgressBar from '../../components/ProgressBar'
 import ExerciseStatusChip, { DifficultyChip } from '../../components/ExerciseStatusChip'
+import PracticePanel from './PracticePanel'
 import { usePlan } from './PlanContext'
+import QuizPractice from './QuizPractice'
 import { recommendedExercise } from './recommended'
-import { useToggleDone } from './useToggleDone'
 
 /**
  * Vista de práctica del plan (`/learnings/:id/practice?s=<sección>`). Solo
@@ -31,6 +31,57 @@ export default function PracticeView() {
   return <Practice key={selected.id} section={selected} />
 }
 
+/** Cabecera con el interruptor de ejercicios de código y el modo que toque. */
+function Practice({ section }: { section: Section }) {
+  const { t } = useTranslation()
+  const api = useApi()
+  const { detail, setDetail } = usePlan()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const code = section.codeExercises
+
+  // Solo guarda el interruptor: nunca lanza IA ni toca Docker.
+  async function toggleCode() {
+    setSaving(true)
+    setError(null)
+    try {
+      setDetail(await api.setSectionCodeExercises(section.id, !code))
+    } catch (e) {
+      setError(e)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="practice-view">
+      <header className="practice-view__header">
+        <h1>{t('practice.pageTitle', { section: section.title })}</h1>
+        <p className="practice-view__subtitle">{t(code ? 'practice.pageSubtitle' : 'quiz.pageSubtitle')}</p>
+        <div className="practice-view__bar">
+          <Link to={`/learnings/${detail.id}?s=${section.id}`} className="practice-view__back">
+            <span aria-hidden="true">← </span>
+            {t('practice.backToLesson')}
+          </Link>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={code}
+            className="switch"
+            disabled={saving}
+            onClick={() => void toggleCode()}
+          >
+            <span className="switch__track" aria-hidden="true" />
+            {t('practice.codeExercises')}
+          </button>
+        </div>
+        {error !== null && <ErrorMessage error={error} />}
+      </header>
+      {code ? <CodePractice section={section} /> : <QuizPractice section={section} />}
+    </div>
+  )
+}
+
 /**
  * Los ejercicios de la sección (el recomendado en grande y el resto en
  * rejilla) y el panel "Tu progreso". Proponer ejercicios espera a la IA: el
@@ -39,13 +90,11 @@ export default function PracticeView() {
  * ejercicio (con Docker) se hace en su página; sin Docker se avisa ya, para
  * no descubrirlo después de pagar los esquemas.
  */
-function Practice({ section }: { section: Section }) {
+function CodePractice({ section }: { section: Section }) {
   const { t } = useTranslation()
   const api = useApi()
-  const { detail, setDetail, reload, next, planLocked, regenerating, isProposing, setProposing } = usePlan()
+  const { detail, planLocked, reload, isProposing, setProposing } = usePlan()
   const othersId = useId()
-  const progressId = useId()
-  const toggleDone = useToggleDone(section, setDetail)
   // Error al proponer.
   const [error, setError] = useState<unknown>(null)
 
@@ -55,8 +104,6 @@ function Practice({ section }: { section: Section }) {
   const recommended = recommendedExercise(exercises)
   const others = exercises.filter((e) => e !== recommended)
   const proposing = isProposing(section.id)
-  const sections = detail.sections
-  const done = sections.filter((s) => s.done).length
 
   async function propose() {
     if (isProposing(section.id)) return
@@ -95,16 +142,6 @@ function Practice({ section }: { section: Section }) {
   )
 
   return (
-    <div className="practice-view">
-      <header className="practice-view__header">
-        <h1>{t('practice.pageTitle', { section: section.title })}</h1>
-        <p className="practice-view__subtitle">{t('practice.pageSubtitle')}</p>
-        <Link to={`/learnings/${detail.id}?s=${section.id}`} className="practice-view__back">
-          <span aria-hidden="true">← </span>
-          {t('practice.backToLesson')}
-        </Link>
-      </header>
-
       <div className="practice-view__body">
         <div className="practice-view__exercises">
           {exercises.length === 0 ? (
@@ -132,37 +169,10 @@ function Practice({ section }: { section: Section }) {
           )}
         </div>
 
-        <aside className="card card--compact practice-progress" aria-labelledby={progressId}>
-          <h2 id={progressId}>{t('practice.progress.title')}</h2>
-          <p className="practice-progress__count">
-            {t('practice.progress.count', { done, total: sections.length })}
-          </p>
-          <ProgressBar
-            done={done}
-            total={sections.length}
-            label={t('home.learnings.progress', { technology: detail.technology })}
-          />
-          {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
-          {exercises.length > 0 && error !== null && <ErrorMessage error={error} />}
-          <div className="practice-progress__actions">
-            {next && (
-              <Link to={`/learnings/${detail.id}?s=${next.id}`} className="button button--primary button--large">
-                {t('learning.section.next')}
-              </Link>
-            )}
-            <button
-              type="button"
-              className="button--large"
-              disabled={regenerating || toggleDone.busy}
-              onClick={toggleDone.toggle}
-            >
-              {section.done ? t('learning.section.markPending') : t('learning.section.markDone')}
-            </button>
-            {exercises.length > 0 && proposeButton(false)}
-          </div>
-        </aside>
+        <PracticePanel section={section} error={exercises.length > 0 ? error : null}>
+          {exercises.length > 0 && proposeButton(false)}
+        </PracticePanel>
       </div>
-    </div>
   )
 }
 

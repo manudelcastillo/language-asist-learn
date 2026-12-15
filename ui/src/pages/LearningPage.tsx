@@ -92,6 +92,7 @@ function LoadedLearning({
   const [error, setError] = useState<unknown>(null)
   // Secciones con una propuesta de ejercicios en curso: sigue contando al cambiar de sección.
   const [proposing, setProposingSet] = useState<ReadonlySet<string>>(new Set())
+  const [proposingQuiz, setProposingQuizSet] = useState<ReadonlySet<string>>(new Set())
   const { id, sections } = detail
   // Las que el core tiene esperando sin que las pidiera esta visita (se salió
   // y se volvió a entrar): ocupadas hasta que terminen.
@@ -103,6 +104,21 @@ function LoadedLearning({
   )
   const setProposing = useCallback((sectionId: string, active: boolean) => {
     setProposingSet((current) => {
+      const next = new Set(current)
+      if (active) next.add(sectionId)
+      else next.delete(sectionId)
+      return next
+    })
+  }, [])
+
+  const quizElsewhere = detail.quizProposingSectionIds.filter((s) => !proposingQuiz.has(s))
+  const isProposingQuiz = useCallback(
+    (sectionId: string) =>
+      proposingQuiz.has(sectionId) || detail.quizProposingSectionIds.includes(sectionId),
+    [proposingQuiz, detail.quizProposingSectionIds],
+  )
+  const setProposingQuiz = useCallback((sectionId: string, active: boolean) => {
+    setProposingQuizSet((current) => {
       const next = new Set(current)
       if (active) next.add(sectionId)
       else next.delete(sectionId)
@@ -165,7 +181,7 @@ function LoadedLearning({
 
   // Una propuesta de otra visita no avisa al terminar: se relee el plan cada
   // pocos segundos hasta que el core la suelte (con sus esquemas guardados).
-  const waitingElsewhere = proposingElsewhere.length > 0
+  const waitingElsewhere = proposingElsewhere.length > 0 || quizElsewhere.length > 0
   useEffect(() => {
     if (!waitingElsewhere) return
     const timer = window.setInterval(() => reload(), PROPOSING_POLL_MS)
@@ -213,6 +229,8 @@ function LoadedLearning({
     generation,
     isProposing,
     setProposing,
+    isProposingQuiz,
+    setProposingQuiz,
   }
 
   function onListChange(changed: LearningDetail, removedId?: string) {
