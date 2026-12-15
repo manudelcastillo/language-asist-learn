@@ -84,6 +84,15 @@ const COMMAND_CASES: [string, (client: ApiClient) => Promise<unknown>, string, u
   // --- Ejercicios ---
   ['dockerStatus', (c) => c.dockerStatus(), 'docker_status', undefined],
   ['proposeExercises', (c) => c.proposeExercises(ID), 'propose_exercises', { sectionId: ID }],
+  [
+    'setSectionCodeExercises',
+    (c) => c.setSectionCodeExercises(ID, true),
+    'set_section_code_exercises',
+    { sectionId: ID, on: true },
+  ],
+  ['proposeQuiz', (c) => c.proposeQuiz(ID), 'propose_quiz', { sectionId: ID }],
+  ['quizRounds', (c) => c.quizRounds(ID), 'quiz_rounds', { sectionId: ID }],
+  ['finishQuiz', (c) => c.finishQuiz(ID, [0, 1]), 'finish_quiz', { roundId: ID, answers: [0, 1] }],
   ['startExercise', (c) => c.startExercise(ID), 'start_exercise', { exerciseId: ID }],
   ['getExercise', (c) => c.getExercise(ID), 'get_exercise', { id: ID }],
   ['exerciseTree', (c) => c.exerciseTree(ID), 'exercise_tree', { id: ID }],

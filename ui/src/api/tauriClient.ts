@@ -25,6 +25,8 @@ import type {
   ModelInfo,
   Operation,
   ProviderKind,
+  QuizResult,
+  QuizRound,
   Repo,
   ReviewSummary,
   StartedLearning,
@@ -185,6 +187,22 @@ export class TauriClient implements ApiClient {
 
   proposeExercises(sectionId: string): Promise<Exercise[]> {
     return call('propose_exercises', { sectionId })
+  }
+
+  setSectionCodeExercises(sectionId: string, on: boolean): Promise<LearningDetail> {
+    return call('set_section_code_exercises', { sectionId, on })
+  }
+
+  proposeQuiz(sectionId: string): Promise<QuizRound> {
+    return call('propose_quiz', { sectionId })
+  }
+
+  quizRounds(sectionId: string): Promise<QuizRound[]> {
+    return call('quiz_rounds', { sectionId })
+  }
+
+  finishQuiz(roundId: string, answers: number[]): Promise<QuizResult> {
+    return call('finish_quiz', { roundId, answers })
   }
 
   startExercise(exerciseId: string): Promise<string> {

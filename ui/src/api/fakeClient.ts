@@ -32,6 +32,8 @@ import type {
   OperationError,
   OperationKind,
   ProviderKind,
+  QuizResult,
+  QuizRound,
   Repo,
   Review,
   ReviewSummary,
@@ -328,7 +330,7 @@ export interface ConceptSeed
 /** Plan guardado: el `Learning` sin los campos que se calculan al leer. */
 type StoredLearning = Omit<
   LearningDetail,
-  'sectionsTotal' | 'sectionsDone' | 'repoName' | 'exercises' | 'proposingSectionIds'
+  'sectionsTotal' | 'sectionsDone' | 'repoName' | 'exercises' | 'proposingSectionIds' | 'quizProposingSectionIds'
 >
 
 type OperationTarget = Pick<
@@ -399,6 +401,10 @@ export class FakeClient implements ApiClient {
    * y quitan a mano para simular una petición de otra visita.
    */
   readonly proposingSections = new Set<string>()
+  /** Lo mismo para las rondas de preguntas (`quizProposingSectionIds`). */
+  readonly quizProposingSections = new Set<string>()
+  /** Rondas guardadas, por orden de creación. */
+  private rounds: QuizRound[] = []
   private docker: DockerReport
   /** En orden de inicio. */
   private concepts: Concept[] = []
@@ -1068,6 +1074,108 @@ export class FakeClient implements ApiClient {
     ).map(({ attempts: _a, messages: _m, review: _r, ...exercise }) => exercise)
   }
 
+  // --- Práctica con preguntas ---
+
+  async setSectionCodeExercises(sectionId: string, on: boolean): Promise<LearningDetail> {
+    this.check('setSectionCodeExercises')
+    const { learning, section } = this.findSection(sectionId)
+    section.codeExercises = on
+    return this.detail(learning)
+  }
+
+  async proposeQuiz(sectionId: string): Promise<QuizRound> {
+    this.check('proposeQuiz')
+    const { learning, section } = this.findSection(sectionId)
+    if ((section.content ?? '').trim() === '') {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: la sección aún no tiene contenido: genéralo antes de pedir preguntas',
+      )
+    }
+    this.requireNotExploring(learning.id)
+    if (this.quizProposingSections.has(sectionId)) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: ya se están proponiendo preguntas para esta sección: espera a que termine',
+      )
+    }
+    const position = this.rounds.filter((r) => r.sectionId === sectionId).length + 1
+    const round: QuizRound = {
+      id: crypto.randomUUID(),
+      sectionId,
+      position,
+      // Preguntas de 3, 4 y 5 opciones; la mejor, en sitios distintos.
+      questions: [3, 4, 5, 3, 4].map((n, i) => ({
+        id: crypto.randomUUID(),
+        position: i + 1,
+        prompt: `Pregunta ${i + 1} de ${section.title}`,
+        concept: `Concepto de pregunta ${i + 1}`,
+        options: Array.from({ length: n }, (_, o) => ({
+          text: `Opción ${o + 1}`,
+          why: `Porqué de la opción ${o + 1}`,
+        })),
+        best: i % n,
+      })),
+      lastAttempt: null,
+      createdAt: now(),
+    }
+    this.rounds.push(round)
+    return structuredClone(round)
+  }
+
+  async quizRounds(sectionId: string): Promise<QuizRound[]> {
+    this.check('quizRounds')
+    this.findSection(sectionId)
+    return structuredClone(this.rounds.filter((r) => r.sectionId === sectionId))
+  }
+
+  async finishQuiz(roundId: string, answers: number[]): Promise<QuizResult> {
+    this.check('finishQuiz')
+    const round = this.rounds.find((r) => r.id === roundId)
+    if (!round) throw new AppError('notFound', `no encontrado: ronda de preguntas ${roundId}`)
+    const { questions } = round
+    if (
+      answers.length !== questions.length ||
+      answers.some((a, i) => !Number.isInteger(a) || a < 0 || a >= questions[i].options.length)
+    ) {
+      throw new AppError(
+        'invalidInput',
+        'entrada no válida: las respuestas no encajan con las preguntas de la ronda',
+      )
+    }
+    const failed = questions.filter((q, i) => answers[i] !== q.best)
+    const attempt = {
+      id: crypto.randomUUID(),
+      roundId,
+      answers: [...answers],
+      correct: questions.length - failed.length,
+      total: questions.length,
+      createdAt: now(),
+    }
+    round.lastAttempt = attempt
+    const { learning } = this.findSection(round.sectionId)
+    const known = (name: string) =>
+      this.concepts.some(
+        (c) => c.learningId === learning.id && c.name.trim().toLowerCase() === name.trim().toLowerCase(),
+      )
+    const suggested: Concept[] = []
+    for (const { concept } of failed) {
+      if (concept.trim() === '' || known(concept)) continue
+      suggested.push(
+        this.seedConcept({
+          learningId: learning.id,
+          sectionId: round.sectionId,
+          name: concept.trim(),
+          kind: 'theory',
+          status: 'suggested',
+          source: 'auto',
+          reason: 'quiz',
+        }),
+      )
+    }
+    return structuredClone({ attempt, suggested })
+  }
+
   async startExercise(exerciseId: string): Promise<string> {
     this.check('startExercise')
     const { exercise } = this.findExercise(exerciseId)
@@ -1513,6 +1621,9 @@ export class FakeClient implements ApiClient {
       sectionsDone: stored.sections.filter((s) => s.done).length,
       exercises: this.exercisesOf(stored),
       proposingSectionIds: stored.sections.filter((s) => this.proposingSections.has(s.id)).map((s) => s.id),
+      quizProposingSectionIds: stored.sections
+        .filter((s) => this.quizProposingSections.has(s.id))
+        .map((s) => s.id),
     })
   }
 
@@ -1555,6 +1666,7 @@ export class FakeClient implements ApiClient {
       concepts: [`concepto ${position}`],
       content: null,
       done: false,
+      codeExercises: false,
     }
   }
 

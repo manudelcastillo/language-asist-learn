@@ -630,7 +630,8 @@
       "suggestions": "Suggestions",
       "reason": {
         "failedChecks": "You failed several checks",
-        "hint": "You asked for a hint"
+        "hint": "You asked for a hint",
+        "quiz": "You missed a practice question"
       },
       "add": "Add",
       "dismiss": "Dismiss",

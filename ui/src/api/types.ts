@@ -164,6 +164,8 @@ export interface Section {
   /** Markdown generado; `null` hasta que se genera. */
   content: string | null
   done: boolean
+  /** Interruptor: la práctica de la sección incluye ejercicios de código. */
+  codeExercises: boolean
 }
 
 /** `learnings::LearningDetail`: el aprendizaje va aplanado (`#[serde(flatten)]`). */
@@ -179,6 +181,53 @@ export interface LearningDetail extends Learning {
   usage: Usage
   /** Secciones con una propuesta de ejercicios esperando a la IA (en esta sesión de la app). */
   proposingSectionIds: string[]
+  /** Secciones con una ronda de preguntas esperando a la IA (en esta sesión de la app). */
+  quizProposingSectionIds: string[]
+}
+
+/** `quiz::QuizOption` */
+export interface QuizOption {
+  text: string
+  /** Por qué esta opción es buena o mala. */
+  why: string
+}
+
+/** `quiz::QuizQuestion`: 3 a 5 opciones, exactamente una mejor. */
+export interface QuizQuestion {
+  id: string
+  position: number
+  prompt: string
+  concept: string
+  options: QuizOption[]
+  /** Índice de la mejor opción. */
+  best: number
+}
+
+/** `quiz::QuizAttempt` */
+export interface QuizAttempt {
+  id: string
+  roundId: string
+  /** Opción elegida en cada pregunta, por posición. */
+  answers: number[]
+  correct: number
+  total: number
+  createdAt: string
+}
+
+/** `quiz::QuizRound` */
+export interface QuizRound {
+  id: string
+  sectionId: string
+  position: number
+  questions: QuizQuestion[]
+  lastAttempt: QuizAttempt | null
+  createdAt: string
+}
+
+/** `quiz::QuizResult`: el intento y los conceptos sugeridos a Repasar. */
+export interface QuizResult {
+  attempt: QuizAttempt
+  suggested: Concept[]
 }
 
 /** `learnings::Direction` */
@@ -377,7 +426,7 @@ export interface Concept {
   /** `auto`: sugerido por la detección. */
   source: 'manual' | 'auto'
   /** Por qué se sugirió; `null` si no es una sugerencia automática. */
-  reason: 'failedChecks' | 'hint' | null
+  reason: 'failedChecks' | 'hint' | 'quiz' | null
   /** La "caja", de 0 a 5. */
   level: number
   /** Fecha local `YYYY-MM-DD` del próximo repaso. */

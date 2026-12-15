@@ -21,6 +21,8 @@ import type {
   ModelInfo,
   Operation,
   ProviderKind,
+  QuizResult,
+  QuizRound,
   Repo,
   ReviewSummary,
   StartedLearning,
@@ -121,6 +123,17 @@ export interface ApiClient {
    */
   startExercise(exerciseId: string): Promise<string>
   getExercise(id: string): Promise<ExerciseDetail>
+
+  // --- Práctica con preguntas ---
+
+  /** Enciende o apaga los ejercicios de código de la sección. */
+  setSectionCodeExercises(sectionId: string, on: boolean): Promise<LearningDetail>
+  /** Pide a la IA una ronda de preguntas para la sección. Espera a la IA. */
+  proposeQuiz(sectionId: string): Promise<QuizRound>
+  /** Rondas guardadas de la sección, de la más antigua a la más reciente. */
+  quizRounds(sectionId: string): Promise<QuizRound[]>
+  /** Guarda el intento (una opción por pregunta) y sugiere repasos de lo fallado. */
+  finishQuiz(roundId: string, answers: number[]): Promise<QuizResult>
 
   // Archivos de la carpeta de trabajo de un ejercicio preparado. Las rutas
   // son relativas, con `/`, sin `.`, `..` ni partes vacías.

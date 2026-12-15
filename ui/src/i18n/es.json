@@ -630,7 +630,8 @@
       "suggestions": "Sugerencias",
       "reason": {
         "failedChecks": "Has fallado varias comprobaciones",
-        "hint": "Pediste una pista"
+        "hint": "Pediste una pista",
+        "quiz": "Fallaste una pregunta de práctica"
       },
       "add": "Añadir",
       "dismiss": "Descartar",

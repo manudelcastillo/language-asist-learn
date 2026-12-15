@@ -1181,3 +1181,41 @@ describe('FakeClient: repaso', () => {
     expect(await client.listConcepts()).toEqual([])
   })
 })
+
+describe('FakeClient: práctica con preguntas', () => {
+  async function roundOf(client: FakeClient) {
+    const { sections } = client.seedLearning({ sections: [{ content: 'Texto' }] })
+    return client.proposeQuiz(sections[0].id)
+  }
+
+  test('proposeQuiz crea una ronda de 5 preguntas y quizRounds la devuelve', async () => {
+    const client = new FakeClient()
+    const round = await roundOf(client)
+    expect(round.questions.map((q) => q.options.length)).toEqual([3, 4, 5, 3, 4])
+    expect(await client.quizRounds(round.sectionId)).toEqual([round])
+  })
+
+  test('finishQuiz rechaza respuestas de longitud o índice incorrectos', async () => {
+    const client = new FakeClient()
+    const round = await roundOf(client)
+    expect((await rejection(client.finishQuiz(round.id, [0, 0]))).kind).toBe('invalidInput')
+    expect((await rejection(client.finishQuiz(round.id, [9, 0, 0, 0, 0]))).kind).toBe('invalidInput')
+    expect((await client.quizRounds(round.sectionId))[0].lastAttempt).toBeNull()
+  })
+
+  test('finishQuiz cuenta aciertos y sugiere un concepto por nombre', async () => {
+    const client = new FakeClient()
+    const round = await roundOf(client)
+    // Dos preguntas fallan con el mismo concepto: una sola sugerencia.
+    const stored = (client as unknown as { rounds: typeof round[] }).rounds[0]
+    stored.questions[1].concept = stored.questions[0].concept
+    const answers = round.questions.map((q) => q.best)
+    answers[0] = (round.questions[0].best + 1) % 3
+    answers[1] = (round.questions[1].best + 1) % 4
+    const result = await client.finishQuiz(round.id, answers)
+    expect(result.attempt).toMatchObject({ correct: 3, total: 5 })
+    expect(result.suggested).toHaveLength(1)
+    expect(result.suggested[0]).toMatchObject({ kind: 'theory', status: 'suggested', reason: 'quiz' })
+    expect((await client.finishQuiz(round.id, answers)).suggested).toEqual([])
+  })
+})
