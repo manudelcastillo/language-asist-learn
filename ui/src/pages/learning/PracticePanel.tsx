@@ -8,7 +8,7 @@ import { usePlan } from './PlanContext'
 import { useToggleDone } from './useToggleDone'
 
 /**
- * Panel "Tu progreso" de la práctica (código o preguntas). `children` es la
+ * Franja "Tu progreso" de la práctica (código o preguntas), encima del contenido. `children` es la
  * acción propia de cada modo ("Pedir más ejercicios", "Nueva ronda") y `error`
  * su fallo, si lo hay.
  */
@@ -30,13 +30,15 @@ export default function PracticePanel({
 
   return (
     <aside className="card card--compact practice-progress" aria-labelledby={progressId}>
-      <h2 id={progressId}>{t('practice.progress.title')}</h2>
-      <p className="practice-progress__count">{t('practice.progress.count', { done, total: sections.length })}</p>
-      <ProgressBar
-        done={done}
-        total={sections.length}
-        label={t('home.learnings.progress', { technology: detail.technology })}
-      />
+      <div className="practice-progress__summary">
+        <h2 id={progressId}>{t('practice.progress.title')}</h2>
+        <p className="practice-progress__count">{t('practice.progress.count', { done, total: sections.length })}</p>
+        <ProgressBar
+          done={done}
+          total={sections.length}
+          label={t('home.learnings.progress', { technology: detail.technology })}
+        />
+      </div>
       {toggleDone.error !== null && <ErrorMessage error={toggleDone.error} />}
       {error !== null && <ErrorMessage error={error} />}
       <div className="practice-progress__actions">

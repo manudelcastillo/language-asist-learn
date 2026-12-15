@@ -143,6 +143,9 @@ function CodePractice({ section }: { section: Section }) {
 
   return (
       <div className="practice-view__body">
+        <PracticePanel section={section} error={exercises.length > 0 ? error : null}>
+          {exercises.length > 0 && proposeButton(false)}
+        </PracticePanel>
         <div className="practice-view__exercises">
           {exercises.length === 0 ? (
             <div className="card practice-view__empty">
@@ -169,9 +172,6 @@ function CodePractice({ section }: { section: Section }) {
           )}
         </div>
 
-        <PracticePanel section={section} error={exercises.length > 0 ? error : null}>
-          {exercises.length > 0 && proposeButton(false)}
-        </PracticePanel>
       </div>
   )
 }

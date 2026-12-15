@@ -107,18 +107,16 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
                   <InlineCode text={option.text} />
                 </span>
               </button>
-              {answered && (
-                <div className="quiz-option__why">
-                  <Markdown source={option.why} headingOffset={2} />
-                </div>
-              )}
+              {/* Siempre en el DOM, invisible hasta responder: al mostrarse no mueve nada. */}
+              <div className={answered ? 'quiz-option__why' : 'quiz-option__why is-pending'} aria-hidden={!answered}>
+                <Markdown source={option.why} headingOffset={2} />
+              </div>
             </li>
           )
         })}
       </ol>
       {finishError !== null && <ErrorMessage error={finishError} />}
-      {answered && (
-        <div className="actions">
+      <div className={answered ? 'actions' : 'actions is-pending'} aria-hidden={!answered} inert={!answered}>
           {finishError !== null ? (
             <button
               type="button"
@@ -145,8 +143,7 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
               {last ? t('quiz.seeResult') : t('quiz.next')}
             </button>
           )}
-        </div>
-      )}
+      </div>
     </article>
   )
 }
