@@ -779,8 +779,26 @@ details[open] > summary {
 
 /* El lenguaje va en una cajita a caballo del borde superior, cerca de la
    esquina izquierda, como la etiqueta flotante de un campo de formulario. */
-.markdown__code--labelled {
-  margin-top: var(--space-5);
+/* Más aire que un párrafo, y arriba algo más para la etiqueta: con el mismo
+   peso que la regla general de `.markdown`, que si no la pisa. */
+.markdown .markdown__code {
+  margin: var(--space-6) 0;
+}
+
+.markdown .markdown__code--labelled {
+  margin-top: var(--space-10);
+}
+
+.markdown > .markdown__code--labelled:first-child {
+  margin-top: var(--space-4);
+}
+
+.markdown > .markdown__code:not(.markdown__code--labelled):first-child {
+  margin-top: 0;
+}
+
+.markdown > .markdown__code:last-child {
+  margin-bottom: 0;
 }
 
 .markdown__language {
@@ -1665,7 +1683,7 @@ details[open] > summary {
   color: var(--color-text);
 }
 
-.section-content__body .markdown :is(p, ul, ol, .markdown__code, .markdown__table, blockquote) {
+.section-content__body .markdown :is(p, ul, ol, .markdown__table, blockquote) {
   margin-bottom: var(--space-5);
 }
 
