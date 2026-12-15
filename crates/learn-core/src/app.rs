@@ -22,6 +22,7 @@ use crate::learnings::{
 use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget, Operations};
 use crate::paths::AppPaths;
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
+use crate::quiz::{QuizRepo, QuizResult, QuizRound};
 use crate::repos::{FileRead, Repo, RepoRepo};
 use crate::review::{
     CardInput, Concept, ConceptKind, ConceptRepo, ConceptStatus, Grade, ReviewSummary, local_today,
@@ -966,6 +967,17 @@ impl App {
         actions::begin_practice_review(&inner.store, id, |exercise_id| {
             learn::reset_exercise(&inner.store, &inner.operations, paths, exercise_id)
         })
+    }
+
+    /// Las rondas de preguntas de la sección, la más reciente primero.
+    pub fn quiz_rounds(&self, section_id: Uuid) -> Result<Vec<QuizRound>> {
+        QuizRepo::rounds(&self.inner.store, section_id)
+    }
+
+    /// Corrige una ronda con una respuesta por pregunta, guarda el intento y
+    /// sugiere a Repasar el concepto de cada pregunta fallada.
+    pub fn finish_quiz(&self, round_id: Uuid, answers: Vec<u32>) -> Result<QuizResult> {
+        QuizRepo::finish(&self.inner.store, round_id, answers)
     }
 
     /// Todos los conceptos (también sugeridos y descartados), por plan y

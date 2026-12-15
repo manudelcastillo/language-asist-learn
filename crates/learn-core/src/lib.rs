@@ -12,6 +12,7 @@ pub mod ops;
 pub mod paths;
 pub mod profile;
 mod prompts;
+pub mod quiz;
 pub mod repo_fs;
 pub mod repos;
 pub mod review;
@@ -28,6 +29,7 @@ pub use error::{Error, Result};
 // comandos.
 pub use exercise_fs::{FileContent, FileNode, NodeKind};
 pub use exercises::{Exercise, ExerciseDetail};
+pub use quiz::{QuizAttempt, QuizOption, QuizQuestion, QuizResult, QuizRound};
 pub use review::{
     Card, CardInput, Concept, ConceptKind, ConceptRepo, ConceptSource, ConceptStatus, Grade,
     ReviewSummary, SuggestionReason,

@@ -41,6 +41,7 @@ pub enum ConceptSource {
 pub enum SuggestionReason {
     FailedChecks,
     Hint,
+    Quiz,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -151,7 +152,7 @@ fn serialize_date<S: Serializer>(date: &Date, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&format_date(*date))
 }
 
-fn serialize_time<S: Serializer>(t: &OffsetDateTime, s: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn serialize_time<S: Serializer>(t: &OffsetDateTime, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&format_time(*t))
 }
 
