@@ -3436,8 +3436,39 @@ textarea.code-editor--fallback {
   counter-increment: quiz-option;
 }
 
+/* Sin responder, toda la tarjeta es la zona del botón (su ::after la cubre)
+   y al pasar el ratón se tiñe entera con el azul de la app, suave. */
+.quiz-option:has(> .quiz-option__button:not(:disabled)) {
+  position: relative;
+}
+
+.quiz-option__button:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
 .quiz-option:has(> .quiz-option__button:hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--color-sunken), var(--color-text) 6%);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-sunken));
+}
+
+.quiz-option__button:hover:not(:disabled) {
+  background: transparent;
+}
+
+/* El anillo de foco rodea toda la tarjeta (si el motor no tiene :has, queda el del botón). */
+@supports selector(:has(*)) {
+  .quiz-option:has(> .quiz-option__button:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 4px var(--color-focus);
+  }
+
+  .quiz-option__button:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
 }
 
 .quiz-option--best {
