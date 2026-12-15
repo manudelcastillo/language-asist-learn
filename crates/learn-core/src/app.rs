@@ -61,6 +61,8 @@ struct AppInner {
     regenerations: Regenerations,
     /// Secciones con una propuesta de ejercicios esperando a la IA.
     proposals: learn::Proposals,
+    /// Secciones con una propuesta de ronda de preguntas esperando a la IA.
+    quiz_proposals: learn::Proposals,
     /// Motor de contenedores (Docker, o un doble en los tests).
     runtime: Arc<dyn ContainerRuntime>,
     /// `None` si el sistema no da una carpeta de datos: las operaciones de
@@ -131,7 +133,8 @@ impl App {
                 http: http_clients(),
                 operations: Operations::new(sink),
                 regenerations: Regenerations::default(),
-                proposals: learn::Proposals::default(),
+                proposals: learn::Proposals::exercises(),
+                quiz_proposals: learn::Proposals::quiz(),
                 runtime,
                 paths,
                 delete_wait: std::sync::Mutex::new(learn::DELETE_WAIT),
@@ -458,10 +461,12 @@ impl App {
         self.with_proposing(LearningRepo::detail(&self.inner.store, id))
     }
 
-    /// Rellena `proposing_section_ids`, que no está en la base de datos.
+    /// Rellena `proposing_section_ids` y `quiz_proposing_section_ids`, que no está en la base de datos.
     fn with_proposing(&self, detail: Result<LearningDetail>) -> Result<LearningDetail> {
         let mut detail = detail?;
         detail.proposing_section_ids = self.inner.proposals.sections_of(detail.learning.id);
+        detail.quiz_proposing_section_ids =
+            self.inner.quiz_proposals.sections_of(detail.learning.id);
         Ok(detail)
     }
 
@@ -548,6 +553,27 @@ impl App {
             &inner.operations,
             &inner.regenerations,
             &inner.proposals,
+            section_id,
+        )
+        .await
+    }
+
+    /// Pide a la IA una ronda de cinco preguntas de decisión sobre la sección
+    /// (que debe tener contenido) y la guarda como la ronda más reciente.
+    /// Espera a la IA, sin operación en segundo plano. Se niega
+    /// (`InvalidInput`) sin contenido, si el plan se está regenerando o
+    /// explorando, o si ya se prepara una ronda para la sección. Las preguntas
+    /// mal formadas se descartan; si no queda ninguna válida es
+    /// `InvalidResponse` y no se guarda nada.
+    pub async fn propose_quiz(&self, section_id: Uuid) -> Result<QuizRound> {
+        let inner = &self.inner;
+        learn::propose_quiz(
+            &inner.store,
+            inner.secrets.as_ref(),
+            inner.http.clone(),
+            &inner.operations,
+            &inner.regenerations,
+            &inner.quiz_proposals,
             section_id,
         )
         .await

@@ -5,7 +5,7 @@
 //! Aquí viven las piezas comunes; cada caso de uso tiene su módulo:
 //! [`detect`] (tecnologías del repo), [`plan`] (planes de estudio),
 //! [`section`] (contenido de una sección), [`exercises`] (propuesta de
-//! ejercicios), [`prepare`] (preparación de un ejercicio), [`practice`]
+//! ejercicios), [`quiz`] (propuesta de rondas de preguntas), [`prepare`] (preparación de un ejercicio), [`practice`]
 //! (ejecutar, comprobar y reconstruir un ejercicio preparado), [`tutor`]
 //! (pistas y revisión de un ejercicio) y [`lifecycle`] (archivos, solución,
 //! restablecer y borrar un ejercicio; imágenes y estado de Docker).
@@ -16,6 +16,7 @@ mod lifecycle;
 mod plan;
 mod practice;
 mod prepare;
+mod quiz;
 mod section;
 mod tutor;
 
@@ -51,6 +52,7 @@ pub(crate) use practice::{Practice, prepare_practice, run_practice};
 #[cfg(any(test, feature = "test-util"))]
 pub(crate) use prepare::CommitHook;
 pub(crate) use prepare::{prepare_exercise, run_prepare};
+pub(crate) use quiz::propose_quiz;
 pub(crate) use section::{prepare_section, run_section};
 pub(crate) use tutor::{Tutoring, mark_passed, prepare_tutor, run_tutor};
 

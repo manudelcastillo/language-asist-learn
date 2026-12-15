@@ -328,12 +328,14 @@ fn learning_and_section_keys_match_ui_types() {
             output_tokens: 3,
         },
         proposing_section_ids: vec![uuid(4)],
+        quiz_proposing_section_ids: vec![uuid(5)],
     };
     let mut detail_json = learning_json;
     detail_json["sections"] = json!([section_json]);
     detail_json["exercises"] = json!([exercise_json()]);
     detail_json["usage"] = json!({"inputTokens": 1, "cachedInputTokens": 2, "outputTokens": 3});
     detail_json["proposingSectionIds"] = json!(["44444444-4444-4444-8444-444444444444"]);
+    detail_json["quizProposingSectionIds"] = json!(["55555555-5555-4555-8555-555555555555"]);
     assert_eq!(serde_json::to_value(&detail).unwrap(), detail_json);
 
     assert_eq!(serde_json::to_value(Direction::Up).unwrap(), json!("up"));

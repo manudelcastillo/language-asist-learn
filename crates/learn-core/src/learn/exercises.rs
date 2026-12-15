@@ -27,20 +27,40 @@ const MAX_PROPOSED: usize = 3;
 /// Secciones con una propuesta de ejercicios esperando a la IA, con su plan.
 /// Evita pagar dos veces la misma propuesta (p. ej. al salir y volver a la
 /// página del plan mientras se espera).
-#[derive(Default)]
 pub(crate) struct Proposals {
     sections: Mutex<HashMap<Uuid, Uuid>>,
+    /// Mensaje de `InvalidInput` cuando la sección ya tiene una propuesta.
+    busy: &'static str,
 }
 
 impl Proposals {
+    /// Propuestas de ejercicios de código.
+    pub(crate) fn exercises() -> Self {
+        Self::with_busy(
+            "ya se están proponiendo ejercicios para esta sección: espera a que termine",
+        )
+    }
+
+    /// Propuestas de rondas de preguntas.
+    pub(crate) fn quiz() -> Self {
+        Self::with_busy(
+            "ya se está preparando una ronda de preguntas para esta sección: espera a que termine",
+        )
+    }
+
+    fn with_busy(busy: &'static str) -> Self {
+        Proposals {
+            sections: Mutex::default(),
+            busy,
+        }
+    }
+
     /// Marca la sección hasta que se suelte la guarda (también si la
     /// propuesta falla o se abandona). `InvalidInput` si ya había una.
-    fn begin(&self, section_id: Uuid, learning_id: Uuid) -> Result<ProposalGuard<'_>> {
+    pub(super) fn begin(&self, section_id: Uuid, learning_id: Uuid) -> Result<ProposalGuard<'_>> {
         let mut sections = self.lock();
         if sections.contains_key(&section_id) {
-            return Err(Error::InvalidInput(
-                "ya se están proponiendo ejercicios para esta sección: espera a que termine".into(),
-            ));
+            return Err(Error::InvalidInput(self.busy.into()));
         }
         sections.insert(section_id, learning_id);
         Ok(ProposalGuard {
@@ -68,7 +88,7 @@ impl Proposals {
 }
 
 /// Suelta la marca de [`Proposals::begin`] al destruirse.
-struct ProposalGuard<'a> {
+pub(super) struct ProposalGuard<'a> {
     proposals: &'a Proposals,
     section_id: Uuid,
 }

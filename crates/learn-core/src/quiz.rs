@@ -65,7 +65,6 @@ pub struct QuizResult {
 
 /// Una pregunta ya validada, por guardar.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(not(test), allow(dead_code))] // lo usa la propuesta de rondas (tarea 3); quitar al usarlo
 pub(crate) struct QuestionDraft {
     pub prompt: String,
     pub concept: String,
@@ -129,7 +128,6 @@ fn last_attempt_in(conn: &Connection, round_id: Uuid) -> Result<Option<QuizAttem
 }
 
 impl QuizRepo {
-    #[cfg_attr(not(test), allow(dead_code))] // lo usa la propuesta de rondas (tarea 3); quitar al usarlo
     pub(crate) fn add_round(
         store: &Store,
         section_id: Uuid,

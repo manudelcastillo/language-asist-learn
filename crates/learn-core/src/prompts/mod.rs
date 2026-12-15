@@ -22,6 +22,8 @@ const SECTION_SYSTEM: &str = include_str!("section_system.md");
 const SECTION_TASK: &str = include_str!("section_task.md");
 const EXERCISE_OUTLINE_SYSTEM: &str = include_str!("exercise_outline_system.md");
 const EXERCISE_OUTLINE_TASK: &str = include_str!("exercise_outline_task.md");
+const QUIZ_SYSTEM: &str = include_str!("quiz_system.md");
+const QUIZ_TASK: &str = include_str!("quiz_task.md");
 const EXERCISE_SYSTEM: &str = include_str!("exercise_system.md");
 const EXERCISE_TASK: &str = include_str!("exercise_task.md");
 const EXERCISE_REPAIR: &str = include_str!("exercise_repair.md");
@@ -243,6 +245,50 @@ pub(crate) fn exercise_outline_task(
             ("content", section.content.as_deref().unwrap_or_default()),
             ("existing", &existing),
             ("repo_notes", &notes),
+        ],
+    )
+}
+
+/// Prompt de sistema de la propuesta de una ronda de preguntas: el bloque de
+/// perfil y el idioma del plan.
+pub(crate) fn quiz_system(profile: &str, lang: UiLanguage) -> String {
+    render(
+        QUIZ_SYSTEM,
+        &[("profile", profile), ("language", language_name(lang))],
+    )
+}
+
+/// Prompt de tarea de la ronda de preguntas de `section` (que debe tener
+/// contenido) del plan de `technology`; `previous_prompts` son los enunciados
+/// de las rondas anteriores, para no repetirlos.
+pub(crate) fn quiz_task(
+    technology: &str,
+    section: &Section,
+    previous_prompts: &[String],
+) -> String {
+    let concepts = if section.concepts.is_empty() {
+        "(none listed)".to_owned()
+    } else {
+        section.concepts.join(", ")
+    };
+    let previous = if previous_prompts.is_empty() {
+        "(none yet)".to_owned()
+    } else {
+        previous_prompts
+            .iter()
+            .map(|prompt| format!("- {prompt}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    render(
+        QUIZ_TASK,
+        &[
+            ("title", &section.title),
+            ("technology", technology),
+            ("goal", &section.goal),
+            ("concepts", &concepts),
+            ("content", section.content.as_deref().unwrap_or_default()),
+            ("previous", &previous),
         ],
     )
 }
