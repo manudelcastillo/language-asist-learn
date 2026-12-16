@@ -62,41 +62,10 @@ function LoadedLearning({
   const [searchParams, setSearchParams] = useSearchParams()
   const [regenerating, setRegenerating] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  // Secciones con una propuesta de ejercicios en curso: sigue contando al cambiar de sección.
-  const [proposing, setProposingSet] = useState<ReadonlySet<string>>(new Set())
-  const [proposingQuiz, setProposingQuizSet] = useState<ReadonlySet<string>>(new Set())
+  // Secciones con una propuesta de ejercicios (o de preguntas) en curso.
+  const exercises = useSectionFlags(detail.proposingSectionIds)
+  const quiz = useSectionFlags(detail.quizProposingSectionIds)
   const { id, sections } = detail
-  // Las que el core tiene esperando sin que las pidiera esta visita (se salió
-  // y se volvió a entrar): ocupadas hasta que terminen.
-  const proposingElsewhere = detail.proposingSectionIds.filter((s) => !proposing.has(s))
-  const isProposing = useCallback(
-    (sectionId: string) =>
-      proposing.has(sectionId) || detail.proposingSectionIds.includes(sectionId),
-    [proposing, detail.proposingSectionIds],
-  )
-  const setProposing = useCallback((sectionId: string, active: boolean) => {
-    setProposingSet((current) => {
-      const next = new Set(current)
-      if (active) next.add(sectionId)
-      else next.delete(sectionId)
-      return next
-    })
-  }, [])
-
-  const quizElsewhere = detail.quizProposingSectionIds.filter((s) => !proposingQuiz.has(s))
-  const isProposingQuiz = useCallback(
-    (sectionId: string) =>
-      proposingQuiz.has(sectionId) || detail.quizProposingSectionIds.includes(sectionId),
-    [proposingQuiz, detail.quizProposingSectionIds],
-  )
-  const setProposingQuiz = useCallback((sectionId: string, active: boolean) => {
-    setProposingQuizSet((current) => {
-      const next = new Set(current)
-      if (active) next.add(sectionId)
-      else next.delete(sectionId)
-      return next
-    })
-  }, [])
 
   const requested = searchParams.get('s')
   // La elección por defecto se fija al entrar y no se escribe en la URL: un
@@ -161,7 +130,7 @@ function LoadedLearning({
 
   // Una propuesta de otra visita no avisa al terminar: se relee el plan cada
   // pocos segundos hasta que el core la suelte (con sus esquemas guardados).
-  const waitingElsewhere = proposingElsewhere.length > 0 || quizElsewhere.length > 0
+  const waitingElsewhere = exercises.elsewhere.length > 0 || quiz.elsewhere.length > 0
   useEffect(() => {
     if (!waitingElsewhere) return
     const timer = window.setInterval(() => reload(), PROPOSING_POLL_MS)
@@ -207,10 +176,10 @@ function LoadedLearning({
     planLocked,
     regenerating,
     generation,
-    isProposing,
-    setProposing,
-    isProposingQuiz,
-    setProposingQuiz,
+    isProposing: exercises.has,
+    setProposing: exercises.set,
+    isProposingQuiz: quiz.has,
+    setProposingQuiz: quiz.set,
     sideSlot: practicing ? sideSlot : null,
   }
 
@@ -291,4 +260,28 @@ function UsageFooter({ plan, section }: { plan: Usage; section: Usage | undefine
       {section && <span>{t('learning.usage.section', { tokens: format(section) })}</span>}
     </footer>
   )
+}
+
+/**
+ * Secciones con una propuesta en curso: las pedidas en esta visita (siguen
+ * contando al cambiar de sección) más las que el core tiene esperando sin que
+ * las pidiera esta visita (se salió y se volvió a entrar), ocupadas hasta que
+ * terminen.
+ */
+function useSectionFlags(coreIds: string[]) {
+  const [mine, setMine] = useState<ReadonlySet<string>>(new Set())
+  const elsewhere = coreIds.filter((s) => !mine.has(s))
+  const has = useCallback(
+    (sectionId: string) => mine.has(sectionId) || coreIds.includes(sectionId),
+    [mine, coreIds],
+  )
+  const set = useCallback((sectionId: string, active: boolean) => {
+    setMine((current) => {
+      const next = new Set(current)
+      if (active) next.add(sectionId)
+      else next.delete(sectionId)
+      return next
+    })
+  }, [])
+  return { elsewhere, has, set }
 }
