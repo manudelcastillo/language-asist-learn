@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
 import type { Concept, ExerciseDetail } from '../api/types'
-import { useOperation, useOperationDone, useOperationsLoaded } from '../operations'
+import { useOperationDone, useOperationsLoaded } from '../operations'
 import ConfirmButton from './ConfirmButton'
 import { DockerStatusProvider, useDockerReady } from './dockerStatus'
 import ErrorMessage from './ErrorMessage'
@@ -14,6 +14,7 @@ import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
 import ReviewGradeButtons from './ReviewGradeButtons'
 import InlineCode from './InlineCode'
+import { useCardsGeneration } from './useCardsGeneration'
 
 interface Props {
   concept: Concept
@@ -59,14 +60,10 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
   // ofrecer "Generar tarjetas": su operación pudo terminar después de pedirla.
   const [fresh, setFresh] = useState(concept.cards.length > 0)
   const [revealed, setRevealed] = useState(false)
-  const [startError, setStartError] = useState<unknown>(null)
-  // Lanzada desde aquí: `true` hasta que el id se ve en las operaciones conocidas.
-  const [pending, setPending] = useState<{ id: string | null } | null>(null)
-  const startingRef = useRef(false)
+  const [reloadError, setReloadError] = useState<unknown>(null)
   const loaded = useOperationsLoaded()
-  const operation = useOperation({ kind: 'cards', conceptId: concept.id })
-  const generating = operation?.status === 'running'
-  const starting = pending !== null && (pending.id === null || operation?.id !== pending.id)
+  const { operation, generating, starting, startError, generate } = useCardsGeneration(concept.id)
+  const error = startError ?? reloadError
 
   const reloadCards = useCallback(
     () =>
@@ -76,7 +73,7 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
           if (found) setCards(found.cards)
           setFresh(true)
         },
-        (error: unknown) => setStartError(error),
+        (error: unknown) => setReloadError(error),
       ),
     [api, concept.id],
   )
@@ -88,32 +85,13 @@ function TheoryReview({ concept, onGraded, onSkip }: Props) {
   // Al terminar la generación, las tarjetas nuevas.
   useOperationDone(operation, () => void reloadCards())
 
-  const generate = () => {
-    // Nunca dos a la vez: ni por doble clic ni con una ya en curso o recién pedida.
-    if (startingRef.current || starting || generating) return
-    startingRef.current = true
-    setPending({ id: null })
-    setStartError(null)
-    api.startConceptCards(concept.id).then(
-      (id) => {
-        startingRef.current = false
-        setPending({ id })
-      },
-      (error: unknown) => {
-        startingRef.current = false
-        setPending(null)
-        setStartError(error)
-      },
-    )
-  }
-
   if (cards.length === 0) {
     return (
       <>
         {operation && operation.status !== 'done' && (
           <OperationProgress operation={operation} onCancel={() => void api.cancelOperation(operation.id)} />
         )}
-        {startError !== null && <ErrorMessage error={startError} />}
+        {error !== null && <ErrorMessage error={error} />}
         {!generating && fresh && <p className="hint">{t('review.session.noCards')}</p>}
         {/* "Saltar" siempre: también mientras se escriben o si no se han podido releer. */}
         <div className="actions">

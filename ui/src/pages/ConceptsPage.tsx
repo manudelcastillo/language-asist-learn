@@ -12,8 +12,9 @@ import ProgressBar from '../components/ProgressBar'
 import { daysUntil } from '../components/reviewDates'
 import { notifyReviewChanged } from '../components/reviewEvents'
 import RowMenu from '../components/RowMenu'
-import { useOperation, useOperationDone, useOperationsLoaded } from '../operations'
+import { useOperationDone, useOperationsLoaded } from '../operations'
 import InlineCode from '../components/InlineCode'
+import { useCardsGeneration } from '../components/useCardsGeneration'
 
 /** Última caja (`review::MAX_LEVEL`). */
 const MAX_LEVEL = 5
@@ -260,13 +261,7 @@ function ActiveRow({
   const { t } = useTranslation()
   const api = useApi()
   const loaded = useOperationsLoaded()
-  const operation = useOperation({ kind: 'cards', conceptId: concept.id })
-  const generating = operation?.status === 'running'
-  // Lanzada desde aquí: `true` hasta que el id se ve en las operaciones conocidas.
-  const [pending, setPending] = useState<{ id: string | null } | null>(null)
-  const [startError, setStartError] = useState<unknown>(null)
-  const startingRef = useRef(false)
-  const starting = pending !== null && (pending.id === null || operation?.id !== pending.id)
+  const { operation, generating, starting, startError, generate } = useCardsGeneration(concept.id)
 
   useOperationDone(operation, () => void reload())
 
@@ -277,25 +272,6 @@ function ActiveRow({
   useEffect(() => {
     if (noCards && !fresh) void reload().then(() => setFresh(true))
   }, [noCards, fresh, reload])
-
-  const generate = () => {
-    // Nunca dos a la vez: ni por doble clic ni con una en curso o recién pedida.
-    if (startingRef.current || starting || generating) return
-    startingRef.current = true
-    setPending({ id: null })
-    setStartError(null)
-    api.startConceptCards(concept.id).then(
-      (id) => {
-        startingRef.current = false
-        setPending({ id })
-      },
-      (error: unknown) => {
-        startingRef.current = false
-        setPending(null)
-        setStartError(error)
-      },
-    )
-  }
 
   const where = placeOf(concept)
   return (
