@@ -3,17 +3,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{Connection, Row};
-use serde::de::DeserializeOwned;
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::ai::AiError;
 use crate::lenient;
-use crate::store::Store;
+use crate::store::{Store, db_enum, db_value, now};
 use crate::{Error, Result};
 
 /// Rutas de evidencia que se guardan como mucho por tecnología.
@@ -191,25 +188,6 @@ pub struct TechRepo;
 const COLUMNS: &str =
     "id, repo_id, name, kind, reason, evidence, confidence, question, origin, status";
 
-fn now() -> Result<String> {
-    OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|e| Error::InvalidInput(e.to_string()))
-}
-
-/// El texto con que se guarda un valor de enum (el mismo que en el IPC).
-fn db_value(value: impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(Value::String(s)) => s,
-        other => unreachable!("los enums de tecnologías se serializan como texto: {other:?}"),
-    }
-}
-
-/// Un enum guardado; un valor desconocido cae a `fallback`.
-fn db_enum<T: DeserializeOwned>(raw: String, fallback: T) -> T {
-    serde_json::from_value(Value::String(raw)).unwrap_or(fallback)
-}
-
 fn from_row(r: &Row) -> rusqlite::Result<Technology> {
     let unreadable = |index: usize, msg: String| {
         rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, msg.into())
@@ -232,14 +210,6 @@ fn from_row(r: &Row) -> rusqlite::Result<Technology> {
         origin: db_enum(r.get(8)?, TechOrigin::Ai),
         status: db_enum(r.get(9)?, TechStatus::Proposed),
     })
-}
-
-fn optional<T>(r: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
-    match r {
-        Ok(v) => Ok(Some(v)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e),
-    }
 }
 
 fn to_json(evidence: &[String]) -> Result<String> {
@@ -302,11 +272,12 @@ impl TechRepo {
     pub fn get(store: &Store, id: Uuid) -> Result<Technology> {
         store
             .with_conn(|conn| {
-                optional(conn.query_row(
+                conn.query_row(
                     &format!("SELECT {COLUMNS} FROM technologies WHERE id = ?1"),
                     [id.to_string()],
                     from_row,
-                ))
+                )
+                .optional()
             })?
             .ok_or_else(|| Error::NotFound(format!("tecnología {id}")))
     }
@@ -321,20 +292,24 @@ impl TechRepo {
         }
         let ts = now()?;
         let id = store.with_tx(|conn| {
-            let repo_exists = optional(conn.query_row(
-                "SELECT 1 FROM repos WHERE id = ?1",
-                [repo_id.to_string()],
-                |_| Ok(()),
-            ))?
-            .is_some();
+            let repo_exists = conn
+                .query_row(
+                    "SELECT 1 FROM repos WHERE id = ?1",
+                    [repo_id.to_string()],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
             if !repo_exists {
                 return Err(Error::NotFound(format!("repositorio {repo_id}")));
             }
-            let existing: Option<String> = optional(conn.query_row(
-                "SELECT id FROM technologies WHERE repo_id = ?1 AND name_key = ?2",
-                (repo_id.to_string(), &key),
-                |r| r.get(0),
-            ))?;
+            let existing: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM technologies WHERE repo_id = ?1 AND name_key = ?2",
+                    (repo_id.to_string(), &key),
+                    |r| r.get(0),
+                )
+                .optional()?;
             if let Some(id) = existing {
                 conn.execute(
                     "UPDATE technologies SET status = ?1, updated_at = ?2 WHERE id = ?3",
@@ -383,12 +358,14 @@ impl TechRepo {
     /// Confirma la tecnología al empezar un plan de ella (si estaba propuesta
     /// o descartada). `NotFound` si no existe.
     pub(crate) fn confirm_in(conn: &Connection, id: Uuid) -> Result<()> {
-        let exists = optional(conn.query_row(
-            "SELECT 1 FROM technologies WHERE id = ?1",
-            [id.to_string()],
-            |_| Ok(()),
-        ))?
-        .is_some();
+        let exists = conn
+            .query_row(
+                "SELECT 1 FROM technologies WHERE id = ?1",
+                [id.to_string()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
         if !exists {
             return Err(Error::NotFound(format!("tecnología {id}")));
         }

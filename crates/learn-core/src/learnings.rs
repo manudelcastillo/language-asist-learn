@@ -8,13 +8,12 @@
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::ai::{AiError, Usage};
 use crate::exercises::{Exercise, ExerciseRepo};
 use crate::settings::UiLanguage;
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
@@ -253,25 +252,6 @@ pub(crate) fn parse_focused(result: &Value) -> Result<FocusedResult> {
 }
 
 pub struct LearningRepo;
-
-/// Marca de tiempo RFC 3339 UTC con microsegundos de ancho fijo, para que
-/// ordenar por texto sea ordenar por tiempo.
-pub(crate) fn now() -> Result<String> {
-    let t = OffsetDateTime::now_utc();
-    if !(0..=9999).contains(&t.year()) {
-        return Err(Error::Internal(format!("año fuera de rango: {}", t.year())));
-    }
-    Ok(format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}Z",
-        t.year(),
-        u8::from(t.month()),
-        t.day(),
-        t.hour(),
-        t.minute(),
-        t.second(),
-        t.microsecond()
-    ))
-}
 
 pub(crate) fn unreadable(index: usize, msg: String) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, msg.into())

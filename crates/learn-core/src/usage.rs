@@ -1,12 +1,11 @@
 //! Registro del uso de cada operación de IA en la tabla `ai_usage`.
 
 use rusqlite::Connection;
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
+use crate::Result;
 use crate::ai::Usage;
-use crate::{Error, Result};
+use crate::store::now;
 
 /// A qué pertenece un uso: el repo, el aprendizaje, o ambos.
 #[derive(Debug, Clone, Copy, Default)]
@@ -23,9 +22,7 @@ pub(crate) fn record_usage(
     scope: UsageScope,
     usage: Usage,
 ) -> Result<()> {
-    let ts = OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|e| Error::InvalidInput(e.to_string()))?;
+    let ts = now()?;
     let tokens = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
     conn.execute(
         "INSERT INTO ai_usage(id, learning_id, repo_id, operation, model, input_tokens,

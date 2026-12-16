@@ -1,17 +1,17 @@
 //! Práctica con preguntas de decisión: rondas guardadas por sección, sus
 //! intentos y las sugerencias a Repasar de lo que se falla.
 
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::learnings::{count_at, now, unreadable, uuid_at};
+use crate::learnings::{count_at, unreadable, uuid_at};
 use crate::review::{
     Concept, ConceptKind, ConceptRepo, ConceptSource, ConceptStatus, NewConcept, SuggestionReason,
     local_today, parse_time, same_name, serialize_time,
 };
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,11 +120,9 @@ fn last_attempt_in(conn: &Connection, round_id: Uuid) -> Result<Option<QuizAttem
         "SELECT {ATTEMPT_COLUMNS} FROM quiz_attempts WHERE round_id = ?1
          ORDER BY created_at DESC, rowid DESC LIMIT 1"
     );
-    match conn.query_row(&sql, [round_id.to_string()], attempt_from_row) {
-        Ok(a) => Ok(Some(a)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e.into()),
-    }
+    Ok(conn
+        .query_row(&sql, [round_id.to_string()], attempt_from_row)
+        .optional()?)
 }
 
 impl QuizRepo {

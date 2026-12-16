@@ -11,8 +11,8 @@ use super::{
     Grade, MAX_CARDS, NewConcept, SuggestionReason, local_today, parse_time, same_name, schedule,
 };
 use crate::exercises::{ExerciseRepo, ExerciseStatus};
-use crate::learnings::{count_at, now};
-use crate::store::Store;
+use crate::learnings::count_at;
+use crate::store::{Store, now};
 use crate::{Error, Result};
 
 /// Longitud del nombre de un concepto creado solo desde el texto.

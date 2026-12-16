@@ -1,12 +1,10 @@
 use std::path::Path;
 
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{Error, Result};
 
 /// Patrones siempre excluidos, además de las exclusiones del usuario. Lo que
@@ -61,12 +59,6 @@ pub struct RepoRepo;
 
 const COLUMNS: &str = "id, path, name, permission_granted_at, exclusions, updated_at";
 
-fn now() -> Result<String> {
-    OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|e| Error::InvalidInput(e.to_string()))
-}
-
 fn from_row(r: &Row) -> rusqlite::Result<Repo> {
     let id: String = r.get(0)?;
     let exclusions: String = r.get(4)?;
@@ -91,14 +83,6 @@ fn from_row(r: &Row) -> rusqlite::Result<Repo> {
         exclusions,
         updated_at: r.get(5)?,
     })
-}
-
-fn optional<T>(r: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
-    match r {
-        Ok(v) => Ok(Some(v)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(e),
-    }
 }
 
 /// Una carpeta demasiado amplia para darle acceso a la app.
@@ -148,11 +132,12 @@ impl RepoRepo {
         refuse_too_broad(&canonical)?;
         let path = canonical.to_string_lossy().into_owned();
         let existing = store.with_conn(|conn| {
-            optional(conn.query_row(
+            conn.query_row(
                 &format!("SELECT {COLUMNS} FROM repos WHERE path = ?1"),
                 [&path],
                 from_row,
-            ))
+            )
+            .optional()
         })?;
         if let Some(repo) = existing {
             return Ok(repo);
@@ -182,11 +167,12 @@ impl RepoRepo {
     pub fn get(store: &Store, id: Uuid) -> Result<Repo> {
         store
             .with_conn(|conn| {
-                optional(conn.query_row(
+                conn.query_row(
                     &format!("SELECT {COLUMNS} FROM repos WHERE id = ?1"),
                     [id.to_string()],
                     from_row,
-                ))
+                )
+                .optional()
             })?
             .ok_or_else(|| Error::NotFound(format!("repositorio {id}")))
     }

@@ -3,6 +3,10 @@ use std::sync::{LazyLock, Mutex};
 
 use rusqlite::Connection;
 use rusqlite_migration::{M, Migrations};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use time::OffsetDateTime;
 
 use crate::{Error, Result};
 
@@ -15,6 +19,38 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("migrations/0005_quiz.sql")),
     ])
 });
+
+/// Marca de tiempo RFC 3339 UTC con microsegundos de ancho fijo, para que
+/// ordenar por texto sea ordenar por tiempo.
+pub(crate) fn now() -> Result<String> {
+    let t = OffsetDateTime::now_utc();
+    if !(0..=9999).contains(&t.year()) {
+        return Err(Error::Internal(format!("año fuera de rango: {}", t.year())));
+    }
+    Ok(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}Z",
+        t.year(),
+        u8::from(t.month()),
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second(),
+        t.microsecond()
+    ))
+}
+
+/// El texto con que se guarda un valor de enum (el mismo que en el IPC).
+pub(crate) fn db_value(value: impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(s)) => s,
+        other => unreachable!("los enums que se guardan se serializan como texto: {other:?}"),
+    }
+}
+
+/// Un enum guardado; un valor desconocido cae a `fallback`.
+pub(crate) fn db_enum<T: DeserializeOwned>(raw: String, fallback: T) -> T {
+    serde_json::from_value(Value::String(raw)).unwrap_or(fallback)
+}
 
 pub struct Store {
     conn: Mutex<Connection>,
@@ -69,6 +105,14 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ancho fijo: ordenar por texto es ordenar por tiempo.
+    #[test]
+    fn now_has_fixed_width() {
+        let ts = now().unwrap();
+        assert_eq!(ts.len(), "2026-01-01T00:00:00.000000Z".len(), "{ts}");
+        assert!(ts.ends_with('Z'), "{ts}");
+    }
 
     #[test]
     fn migration_turns_code_exercises_on_for_sections_with_exercises() {

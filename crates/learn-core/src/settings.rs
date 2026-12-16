@@ -1,12 +1,11 @@
 use std::path::{Component, Path, PathBuf};
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Deserializer, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use crate::lenient;
 use crate::repos::{TooBroad, too_broad};
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{Error, Result};
 
 const SETTINGS_KEY: &str = "app";
@@ -259,15 +258,12 @@ pub struct SettingsRepo;
 impl SettingsRepo {
     pub fn load(store: &Store) -> Result<AppSettings> {
         let raw: Option<String> = store.with_conn(|conn| {
-            match conn.query_row(
+            conn.query_row(
                 "SELECT value FROM settings WHERE key = ?1",
                 [SETTINGS_KEY],
                 |row| row.get(0),
-            ) {
-                Ok(v) => Ok(Some(v)),
-                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-                Err(e) => Err(e),
-            }
+            )
+            .optional()
         })?;
         let Some(json) = raw else {
             return Ok(AppSettings::default());
@@ -283,9 +279,7 @@ impl SettingsRepo {
     pub fn save(store: &Store, s: &AppSettings) -> Result<()> {
         let json = serde_json::to_string(s)
             .map_err(|e| Error::InvalidInput(format!("ajustes no serializables: {e}")))?;
-        let now = OffsetDateTime::now_utc()
-            .format(&Rfc3339)
-            .map_err(|e| Error::InvalidInput(e.to_string()))?;
+        let now = now()?;
         store.with_conn(|conn| {
             conn.execute(
                 "INSERT INTO settings(key, value, updated_at) VALUES (?1, ?2, ?3)

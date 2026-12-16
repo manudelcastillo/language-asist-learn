@@ -5,14 +5,12 @@
 //! y la imagen del entorno son internos y nunca viajan a la interfaz.
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use uuid::Uuid;
 
-use crate::learnings::{LearningRepo, count_at, now, opt_uuid_at, uuid_at};
+use crate::learnings::{LearningRepo, count_at, opt_uuid_at, uuid_at};
 use crate::review::ConceptRepo;
-use crate::store::Store;
+use crate::store::{Store, db_enum, db_value, now};
 use crate::{Error, Result};
 
 /// Intentos que devuelve el detalle como mucho.
@@ -159,19 +157,6 @@ pub struct NewAttempt {
     pub timed_out: bool,
     pub duration_ms: u64,
     pub output: String,
-}
-
-/// El texto con que se guarda un valor de enum (el mismo que en el IPC).
-pub(crate) fn db_value(value: impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(Value::String(s)) => s,
-        other => unreachable!("los enums de ejercicios se serializan como texto: {other:?}"),
-    }
-}
-
-/// Un enum guardado; un valor desconocido cae a `fallback`.
-pub(crate) fn db_enum<T: DeserializeOwned>(raw: String, fallback: T) -> T {
-    serde_json::from_value(Value::String(raw)).unwrap_or(fallback)
 }
 
 const EXERCISE_COLUMNS: &str = "e.id, e.learning_id, e.section_id, e.position, e.title, e.goal,

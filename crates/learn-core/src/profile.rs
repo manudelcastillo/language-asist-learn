@@ -1,11 +1,10 @@
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Deserializer, Serialize};
-use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::lenient;
 use crate::settings::UiLanguage;
-use crate::store::Store;
+use crate::store::{Store, now};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -113,12 +112,6 @@ impl LearnerProfile {
 
 pub struct ProfileRepo;
 
-fn now() -> Result<String> {
-    OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|e| Error::InvalidInput(e.to_string()))
-}
-
 fn validate(input: &LearnerProfileInput) -> Result<()> {
     if input.known_languages.is_empty() {
         return Err(Error::InvalidInput(
@@ -140,15 +133,12 @@ fn validate(input: &LearnerProfileInput) -> Result<()> {
 impl ProfileRepo {
     pub fn current(store: &Store) -> Result<Option<LearnerProfile>> {
         let row: Option<(String, String, String)> = store.with_conn(|conn| {
-            match conn.query_row(
+            conn.query_row(
                 "SELECT id, data, updated_at FROM profiles ORDER BY updated_at DESC LIMIT 1",
                 [],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            ) {
-                Ok(v) => Ok(Some(v)),
-                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-                Err(e) => Err(e),
-            }
+            )
+            .optional()
         })?;
         let Some((id, data, updated_at)) = row else {
             return Ok(None);
@@ -180,15 +170,12 @@ impl ProfileRepo {
     /// `None`: se crea un perfil nuevo, que pasa a ser el más reciente.
     fn latest_id(store: &Store) -> Result<Option<Uuid>> {
         let id: Option<String> = store.with_conn(|conn| {
-            match conn.query_row(
+            conn.query_row(
                 "SELECT id FROM profiles ORDER BY updated_at DESC LIMIT 1",
                 [],
                 |r| r.get(0),
-            ) {
-                Ok(v) => Ok(Some(v)),
-                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-                Err(e) => Err(e),
-            }
+            )
+            .optional()
         })?;
         Ok(id.and_then(|id| Uuid::parse_str(&id).ok()))
     }

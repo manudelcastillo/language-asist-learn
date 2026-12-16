@@ -8,8 +8,8 @@ use super::{
     Card, CardInput, Concept, ConceptKind, ConceptSource, ConceptStatus, Grade, ReviewSummary,
     SuggestionReason, format_date, format_time, parse_date, parse_time, same_name,
 };
-use crate::exercises::{db_enum, db_value};
-use crate::learnings::{count_at, now, opt_uuid_at, unreadable, uuid_at};
+use crate::learnings::{count_at, opt_uuid_at, unreadable, uuid_at};
+use crate::store::{db_enum, db_value, now};
 use crate::{Error, Result};
 
 /// Un concepto por crear. Nace en la caja 0.
