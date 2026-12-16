@@ -155,7 +155,7 @@ Más: Perfil (ver/editar), Conceptos difíciles (lista + repaso), Ajustes (prove
 2. **Aprender**: fuente (repo local / tecnología), plan por secciones, explicaciones con analogías. Primer hito usable.
 3. **Practicar**: Monaco + explorador, ejercicios con tests ocultos en Docker, revisión IA.
 4. **Repasar**: conceptos difíciles (manual + automático), tarjetas, mini-ejercicios, repetición espaciada.
-5. **Personalización avanzada**: escaneo de repos propios vía usuario git, importación de memoria de otra IA.
+5. ~~**Personalización avanzada**: escaneo de repos propios vía usuario git, importación de memoria de otra IA.~~ Descartado por el usuario (2026-12-16): no aporta a la app.
 
 ## 6. Decisiones tomadas por el usuario
 
