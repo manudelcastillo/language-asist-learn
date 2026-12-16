@@ -159,11 +159,7 @@ pub(crate) fn section_task(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let concepts = if section.concepts.is_empty() {
-        "(none listed)".to_owned()
-    } else {
-        section.concepts.join(", ")
-    };
+    let concepts = concept_list(section);
     let notes = repo_notes
         .map(str::trim)
         .filter(|notes| !notes.is_empty())
@@ -211,11 +207,7 @@ pub(crate) fn exercise_outline_task(
     existing_titles: &[String],
     repo_notes: Option<&str>,
 ) -> String {
-    let concepts = if section.concepts.is_empty() {
-        "(none listed)".to_owned()
-    } else {
-        section.concepts.join(", ")
-    };
+    let concepts = concept_list(section);
     let existing = if existing_titles.is_empty() {
         "(none yet)".to_owned()
     } else {
@@ -266,11 +258,7 @@ pub(crate) fn quiz_task(
     section: &Section,
     previous_prompts: &[String],
 ) -> String {
-    let concepts = if section.concepts.is_empty() {
-        "(none listed)".to_owned()
-    } else {
-        section.concepts.join(", ")
-    };
+    let concepts = concept_list(section);
     let previous = if previous_prompts.is_empty() {
         "(none yet)".to_owned()
     } else {
@@ -350,11 +338,7 @@ pub(crate) fn exercise_task(
     };
     let section = match section {
         Some(section) => {
-            let concepts = if section.concepts.is_empty() {
-                "(none listed)".to_owned()
-            } else {
-                section.concepts.join(", ")
-            };
+            let concepts = concept_list(section);
             format!(
                 "\nIt belongs to the section \"{}\". Goal of the section: {}\nKey concepts: {concepts}\n\n\
                  Content of the section, which the learner has just studied:\n\n\
@@ -546,6 +530,15 @@ fn render(template: &str, values: &[(&str, &str)]) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Los conceptos clave de una sección, o `(none listed)` si no hay.
+fn concept_list(section: &Section) -> String {
+    if section.concepts.is_empty() {
+        "(none listed)".to_owned()
+    } else {
+        section.concepts.join(", ")
+    }
 }
 
 #[cfg(test)]

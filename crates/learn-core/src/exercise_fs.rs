@@ -623,10 +623,7 @@ fn is_leftover_temp(child: &Child) -> bool {
 
 /// `_solucion/` o `_copia-*/`: carpetas que crea la app en la raíz.
 fn is_app_dir(name: &OsStr, file_type: &FileType) -> bool {
-    file_type.is_dir()
-        && name
-            .to_str()
-            .is_some_and(|n| n == SOLUTION_DIR || n.starts_with(BACKUP_PREFIX))
+    file_type.is_dir() && name.to_str().is_some_and(is_reserved_root)
 }
 
 /// El árbol a lo ancho: con el tope, entra antes lo menos profundo (que la
@@ -1097,19 +1094,12 @@ impl ExerciseFiles {
             now.minute(),
             now.second()
         );
-        for n in 1..=MAX_NAME_ATTEMPTS {
-            let name = if n == 1 {
-                base.clone()
-            } else {
-                format!("{base}-{n}")
-            };
-            match fs::create_dir(self.workspace.join(&name)) {
-                Ok(()) => return Ok(name),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e.into()),
-            }
-        }
-        Err(Error::Io(format!("no hay un nombre libre para {base}")))
+        let dir = create_unique_dir(&self.workspace.join(&base))?;
+        Ok(dir
+            .file_name()
+            .and_then(OsStr::to_str)
+            .unwrap_or(&base)
+            .to_owned())
     }
 
     /// "Ver solución": copia la solución a `_solucion/`, reemplazando la de

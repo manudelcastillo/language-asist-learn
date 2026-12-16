@@ -305,16 +305,8 @@ struct ChoiceMessage {
     content: Option<String>,
     refusal: Option<String>,
     /// Ausente o `null` cuando el modelo responde solo con texto.
-    #[serde(default, deserialize_with = "null_as_default")]
+    #[serde(default, deserialize_with = "crate::lenient::null_as_default")]
     tool_calls: Vec<WireToolCall>,
-}
-
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Default + Deserialize<'de>,
-{
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 #[derive(Deserialize)]

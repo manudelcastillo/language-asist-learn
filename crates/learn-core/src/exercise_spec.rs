@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::exercise_fs::{
@@ -66,21 +66,12 @@ pub const MAX_PATH_BYTES: usize = 300;
 const MAX_TAG_CHARS: usize = 128;
 const LISTS: [&str; 3] = ["starterFiles", "testFiles", "solutionFiles"];
 
-/// Un campo `null` (o ausente) cuenta como el valor por defecto.
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
-}
-
 /// Lo que la IA entrega de un ejercicio. Los campos desconocidos se ignoran
 /// al leer; el esquema que se le envía sí es estricto.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExerciseSpec {
-    #[serde(default, deserialize_with = "null_as_default")]
+    #[serde(default, deserialize_with = "crate::lenient::null_as_default")]
     pub statement: String,
     pub kind: ExerciseKind,
     #[serde(default)]
@@ -97,11 +88,11 @@ pub struct ExerciseSpec {
     pub run_command: Option<String>,
     #[serde(default)]
     pub timeout_seconds: Option<u32>,
-    #[serde(default, deserialize_with = "null_as_default")]
+    #[serde(default, deserialize_with = "crate::lenient::null_as_default")]
     pub starter_files: Vec<FileSpec>,
-    #[serde(default, deserialize_with = "null_as_default")]
+    #[serde(default, deserialize_with = "crate::lenient::null_as_default")]
     pub test_files: Vec<FileSpec>,
-    #[serde(default, deserialize_with = "null_as_default")]
+    #[serde(default, deserialize_with = "crate::lenient::null_as_default")]
     pub solution_files: Vec<FileSpec>,
 }
 
