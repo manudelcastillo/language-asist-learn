@@ -133,6 +133,21 @@ fn shuffle_options(mut draft: QuestionDraft, offset: usize) -> QuestionDraft {
     draft
 }
 
+/// Rondas anteriores cuyos enunciados se mandan a la IA para no repetirlos:
+/// con todas, el coste de cada ronda crecería sin fin.
+const PREVIOUS_ROUNDS: usize = 3;
+
+/// Los enunciados de las [`PREVIOUS_ROUNDS`] rondas más recientes (`rounds`
+/// viene de la más reciente a la más antigua).
+fn previous_prompts(rounds: Vec<QuizRound>) -> Vec<String> {
+    rounds
+        .into_iter()
+        .take(PREVIOUS_ROUNDS)
+        .flat_map(|round| round.questions)
+        .map(|q| q.prompt)
+        .collect()
+}
+
 /// Pide a la IA una ronda de cinco preguntas de decisión para la sección y la
 /// guarda como la más reciente. Espera a la IA: no es una operación en
 /// segundo plano. El uso se registra también si la respuesta no sirve.
@@ -160,11 +175,7 @@ pub(crate) async fn propose_quiz(
     require_plan_idle(operations, regenerations, learning_id)?;
     let _proposing = proposals.begin(section_id, learning_id)?;
     let learning = LearningRepo::get(store, learning_id)?;
-    let previous: Vec<String> = QuizRepo::rounds(store, section_id)?
-        .into_iter()
-        .flat_map(|round| round.questions)
-        .map(|q| q.prompt)
-        .collect();
+    let previous = previous_prompts(QuizRepo::rounds(store, section_id)?);
     let ai = ai_context(store, secrets, http)?;
 
     let req = ChatRequest {
@@ -300,6 +311,19 @@ mod tests {
             id,
         )
         .await
+    }
+
+    #[test]
+    fn previous_prompts_only_from_newest_rounds() {
+        let store = Store::open_in_memory().unwrap();
+        let id = section(&store, Some("contenido"));
+        for n in 0..5 {
+            let mut draft = parse_question(&question(3, 0)).unwrap();
+            draft.prompt = format!("ronda {n}");
+            QuizRepo::add_round(&store, id, vec![draft]).unwrap();
+        }
+        let prompts = previous_prompts(QuizRepo::rounds(&store, id).unwrap());
+        assert_eq!(prompts, ["ronda 4", "ronda 3", "ronda 2"]);
     }
 
     #[tokio::test]
