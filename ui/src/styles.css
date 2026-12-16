@@ -3423,11 +3423,25 @@ textarea.code-editor--fallback {
 .quiz-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
 }
 
-.quiz-card > * {
+.quiz-card > *,
+.quiz-card__head > * {
   margin: 0;
+}
+
+/* "Pregunta N de M" y su barra, juntos */
+.quiz-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* El enunciado manda: un paso más grande que las opciones. */
+.quiz-card__prompt {
+  font-size: 1.125rem;
+  line-height: 1.5;
 }
 
 .quiz-card__prompt > :last-child {
@@ -3444,60 +3458,15 @@ textarea.code-editor--fallback {
   counter-reset: quiz-option;
 }
 
-/* Cada opción es una tarjeta hundida: el botón ocupa todo el ancho y el
-   porqué aparece debajo, alineado con el texto (tras la letra). */
+/* Cada opción: el botón es la tarjeta hundida y el porqué va debajo, fuera
+   del fondo y alineado con el texto (tras la letra). */
 .quiz-option {
   --quiz-letter-size: 1.75rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
-  border-radius: var(--radius);
-  background: var(--color-sunken);
   counter-increment: quiz-option;
-}
-
-/* Sin responder, toda la tarjeta es la zona del botón (su ::after la cubre)
-   y al pasar el ratón se tiñe entera con el azul de la app, suave. */
-.quiz-option:has(> .quiz-option__button:not(:disabled)) {
-  position: relative;
-}
-
-.quiz-option__button:not(:disabled)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.quiz-option:has(> .quiz-option__button:hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--color-accent) var(--option-hover-mix), var(--color-sunken));
-}
-
-.quiz-option__button:hover:not(:disabled) {
-  background: transparent;
-}
-
-/* El anillo de foco rodea toda la tarjeta (si el motor no tiene :has, queda el del botón). */
-@supports selector(:has(*)) {
-  .quiz-option:has(> .quiz-option__button:focus-visible) {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 1px;
-    box-shadow: 0 0 0 4px var(--color-focus);
-  }
-
-  .quiz-option__button:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-}
-
-.quiz-option--best {
-  box-shadow: inset var(--accent-band-width) 0 0 var(--color-green);
-}
-
-.quiz-option--wrong {
-  box-shadow: inset var(--accent-band-width) 0 0 var(--color-red);
 }
 
 .quiz-option__button {
@@ -3509,13 +3478,27 @@ textarea.code-editor--fallback {
   height: auto;
   padding: var(--space-3) var(--space-4);
   justify-content: flex-start;
+  border-radius: var(--radius);
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-  background: transparent;
+  background: var(--color-sunken);
   font-family: var(--font-sans);
   font-weight: 400;
   line-height: 1.5;
+}
+
+/* Al pasar el ratón la tarjeta se tiñe con el azul de la app, suave. */
+.quiz-option__button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) var(--option-hover-mix), var(--color-sunken));
+}
+
+.quiz-option--best > .quiz-option__button {
+  box-shadow: inset var(--accent-band-width) 0 0 var(--color-green);
+}
+
+.quiz-option--wrong > .quiz-option__button {
+  box-shadow: inset var(--accent-band-width) 0 0 var(--color-red);
 }
 
 .quiz-option__button::before {
@@ -3528,7 +3511,7 @@ textarea.code-editor--fallback {
   border-radius: var(--radius-pill);
   background: var(--color-surface);
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 500;
   font-size: 0.875rem;
 }
 
@@ -3550,6 +3533,11 @@ textarea.code-editor--fallback {
   padding-top: 0.125rem;
 }
 
+/* Código en la opción: un paso sobre el fondo hundido (el azul de los bloques no pega aquí). */
+.quiz-option__button .inline-code {
+  background: var(--color-surface);
+}
+
 .quiz-option__button:disabled {
   opacity: 1;
   cursor: default;
@@ -3562,7 +3550,7 @@ textarea.code-editor--fallback {
 }
 
 .quiz-option__why {
-  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + var(--quiz-letter-size) + var(--space-3));
+  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + var(--quiz-letter-size) + var(--space-3));
   color: var(--color-text-muted);
   font-size: 0.875rem;
   overflow-wrap: anywhere;

@@ -163,12 +163,12 @@ Para pedir uno o dos datos sin cambiar de página (hoy, "Me cuesta" en la lecci�
 
 ### Tarjeta de pregunta
 
-`QuizRoundPlayer` pinta una `.card` con antetítulo "Pregunta 2 de 5", `ProgressBar`, el enunciado (`Markdown`) y las opciones en un `<ol>` de `<button>` (`InlineCode` para el código entre comillas invertidas). Cada opción es una cajita hundida con cuatro estados:
+`QuizRoundPlayer` pinta una `.card` con antetítulo "Pregunta 2 de 5", `ProgressBar`, el enunciado (`Markdown`, un paso más grande que las opciones) y las opciones en un `<ol>` de `<button>` (`InlineCode` para el código entre comillas invertidas, con fondo `--color-surface`). Cada botón es una cajita hundida que al pasar el ratón se tiñe de azul (`--option-hover-mix`); su porqué va debajo, fuera del fondo, con el hueco reservado desde el principio para que nada salte al responder. Cuatro estados:
 
-- **Sin responder:** botón normal, sin porqué.
+- **Sin responder:** cajita hundida; el porqué, invisible.
 - **Mejor:** banda `--color-green` a la izquierda, icono ✓ y texto accesible "Mejor opción".
 - **Elegida errónea:** banda `--color-red`, icono ✗ y texto accesible "Tu respuesta".
-- **Atenuada:** el resto, con opacidad reducida.
+- **Atenuada:** el resto, con el texto en `--color-text-muted` (no opacidad, por contraste).
 
 Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "Siguiente" / "Ver resultado". Cada opción lleva su letra (A, B, C…) en un círculo; al responder, el de la mejor pasa a ✓ en verde y el de la elegida errónea a ✗ en rojo. El color nunca va solo: el signo y un texto oculto ("Mejor opción", "Tu respuesta") lo repiten. El texto largo salta de línea dentro de la opción. El resultado (`QuizResultView`) lleva "N de M" grande, las falladas con su concepto como `.chip` y, si las hay, el enlace a Repasar.
 

@@ -85,8 +85,10 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
 
   return (
     <article ref={cardRef} tabIndex={-1} className="card quiz-card" aria-label={t('quiz.round', { n: round.position })}>
-      <p className="eyebrow">{t('quiz.questionOf', { n: index + 1, total })}</p>
-      <ProgressBar done={index + (answered ? 1 : 0)} total={total} label={t('quiz.progress')} />
+      <div className="quiz-card__head">
+        <p className="eyebrow">{t('quiz.questionOf', { n: index + 1, total })}</p>
+        <ProgressBar done={index + (answered ? 1 : 0)} total={total} label={t('quiz.progress')} />
+      </div>
       <div className="quiz-card__prompt">
         <Markdown source={question.prompt} headingOffset={2} />
       </div>
