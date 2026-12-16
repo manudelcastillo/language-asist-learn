@@ -648,7 +648,7 @@ fn tree_does_not_follow_symlinks() {
 // --------------------------------------------------- archivos para ejecutar
 
 #[test]
-fn run_files_skip_solution_backups_and_big_files() {
+fn run_files_skip_solution_and_backups() {
     let f = fixture();
     put(&f.workspace, "src/main.js", "main");
     put(&f.workspace, "README.md", "# E");
@@ -657,7 +657,6 @@ fn run_files_skip_solution_backups_and_big_files() {
     put(&f.workspace, "src/_solucion/ok.js", "anidada sí");
     put(&f.workspace, ".git/config", "[core]");
     put(&f.workspace, "lib/.git/HEAD", "ref");
-    put(&f.workspace, "big.bin", vec![b'a'; 1024 * 1024 + 1]);
     put(&f.workspace, "justo.bin", vec![b'a'; 1024 * 1024]);
 
     let files = f.files.run_files().unwrap();
@@ -671,6 +670,19 @@ fn run_files_skip_solution_backups_and_big_files() {
         ]
     );
     assert_eq!(bytes_of(&files, "src/main.js"), b"main");
+}
+
+#[test]
+fn run_files_reject_big_files() {
+    let f = fixture();
+    put(&f.workspace, "src/main.js", "main");
+    put(&f.workspace, "big.bin", vec![b'a'; 1024 * 1024 + 1]);
+    // Pasarse es un error, no un recorte: ejecutar sin él daría otro resultado.
+    let err = f.files.run_files().unwrap_err();
+    assert!(
+        matches!(&err, Error::InvalidInput(m) if m.contains("big.bin")),
+        "{err:?}"
+    );
 }
 
 #[cfg(unix)]

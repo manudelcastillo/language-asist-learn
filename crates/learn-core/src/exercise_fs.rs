@@ -694,7 +694,7 @@ fn walk_key(node: &FileNode) -> Vec<(bool, &str)> {
 type FileMap = BTreeMap<String, Vec<u8>>;
 
 /// Junta los archivos normales de un árbol (sin seguir enlaces, sin entrar
-/// en `.git`, sin temporales ni archivos de más de [`MAX_EDIT_BYTES`]). Con
+/// en `.git`, sin temporales; uno de más de [`MAX_EDIT_BYTES`] es un error). Con
 /// `workspace` (la carpeta del usuario), en la raíz se saltan `_solucion/` y
 /// `_copia-*/`, y a cualquier profundidad las carpetas pesadas
 /// ([`is_heavy_dir`]). Para en cuanto se pasa de los topes, sin leer el
@@ -724,18 +724,13 @@ impl Collector {
                     self.collect(&child.path, &path)?;
                 }
             } else if child.file_type.is_file() {
-                let meta =
-                    fs::symlink_metadata(&child.path).map_err(|e| at_path(&path, io_error(e)))?;
-                if meta.len() > MAX_EDIT_BYTES as u64 {
-                    continue;
-                }
-                if let Some(bytes) =
-                    read_capped(&child.path).map_err(|e| at_path(&path, io_error(e)))?
-                {
-                    self.bytes += bytes.len() as u64;
-                    self.out.insert(path, bytes);
-                    self.limits.check(self.out.len(), self.bytes)?;
-                }
+                // Como en `RunLimits::check`: pasarse es un error, no un recorte.
+                let bytes = read_capped(&child.path)
+                    .map_err(|e| at_path(&path, io_error(e)))?
+                    .ok_or_else(|| at_path(&path, FsError::TooLarge))?;
+                self.bytes += bytes.len() as u64;
+                self.out.insert(path, bytes);
+                self.limits.check(self.out.len(), self.bytes)?;
             }
         }
         Ok(())
