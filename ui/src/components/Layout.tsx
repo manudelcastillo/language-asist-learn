@@ -17,26 +17,24 @@ function hashTarget(hash: string): HTMLElement | null {
 }
 
 /** Disposición de la página según la ruta. */
-type PageKind = 'exercise' | 'learning' | 'home' | 'form'
+type PageKind = 'exercise' | 'learning' | 'document'
 
 function pageKind(pathname: string): PageKind {
   if (pathname.startsWith('/exercises/')) return 'exercise'
   if (pathname.startsWith('/learnings/')) return 'learning'
-  if (pathname === '/') return 'home'
-  return 'form'
+  return 'document'
 }
 
 /**
  * Clases del marco según la página. Dos marcos: las pantallas de trabajo
  * (plan, práctica y ejercicio) ocupan toda la ventana con paneles que se
- * desplazan por su cuenta; las de documento van en una columna centrada
- * (más ancha en Inicio).
+ * desplazan por su cuenta; las de documento (Inicio incluido) van en la
+ * columna centrada de siempre.
  */
 const FRAME: Record<PageKind, { scroll: string; main: string }> = {
   exercise: { scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--work' },
   learning: { scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--work' },
-  home: { scroll: 'app-scroll', main: 'app-main app-main--page' },
-  form: { scroll: 'app-scroll', main: 'app-main' },
+  document: { scroll: 'app-scroll', main: 'app-main' },
 }
 
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */

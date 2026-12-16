@@ -72,7 +72,6 @@
   --control-height: 2.5rem;
   --button-height-lg: 3.25rem;
   --content-width: 48rem;
-  --content-width-wide: 72rem;
   --radius-pill: 999px;
   --progress-height: 8px;
   /* Ancho del panel "Tu progreso" de la práctica. */
@@ -359,11 +358,6 @@ code {
   :root {
     --page-top: var(--space-6);
   }
-}
-
-/* Inicio: ancho amplio (72 rem de contenido), sin paneles con desplazamiento propio. */
-.app-main--page {
-  max-width: calc(var(--content-width-wide) + 2 * var(--page-margin));
 }
 
 .app-main--status {

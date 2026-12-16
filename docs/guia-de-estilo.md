@@ -114,7 +114,7 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 - **Cabecera:** fina (3.5rem) con una línea debajo; a la izquierda las migas (`Breadcrumbs`: "LIA › React › Componentes › Práctica"), a la derecha Repaso y Ajustes. Cada página pone sus tramos con `useBreadcrumbs`; no hay enlaces "← Volver a…" sueltos.
 - **Página:** un solo margen lateral, `--page-margin` (1.5rem), para la cabecera y todo lo demás. Dos marcos:
   - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): toda la ventana, barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan, árbol de archivos) y paneles con desplazamiento propio. La lección y la práctica usan la misma columna que Ajustes (`--content-width`, 48rem), centrada en la ventana: mismo ancho y mismo borde izquierdo en las tres; la lección solo se aparta a la derecha cuando el índice no deja sitio.
-  - **Documento** (Inicio, repaso, conceptos, ajustes, repo): columna centrada a `--content-width` (48rem), Inicio a `--content-width-wide` (72rem).
+  - **Documento** (Inicio, repaso, conceptos, ajustes, repo): columna centrada a `--content-width` (48rem), la misma que la lección y la práctica.
 - **Sombras:** solo para lo que flota (menús, avisos flotantes, botón de subir): `--shadow-float`. Las tarjetas no llevan sombra.
 
 ---

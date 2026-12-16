@@ -53,7 +53,7 @@ describe('Layout: marca', () => {
 })
 
 describe('Layout: ancho del contenido', () => {
-  test('Inicio usa el ancho amplio de página', async () => {
+  test('Inicio usa la misma columna que el resto de páginas', async () => {
     const client = new FakeClient()
     await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
     const { container } = await renderWithApp(
@@ -66,7 +66,7 @@ describe('Layout: ancho del contenido', () => {
       </MemoryRouter>,
       client,
     )
-    expect(container.querySelector('main')!.className).toBe('app-main app-main--page')
+    expect(container.querySelector('main')!.className).toBe('app-main')
   })
 
   test('el ejercicio es una pantalla de trabajo: toda la ventana, con paneles', async () => {
