@@ -91,10 +91,6 @@ impl App {
         Ok(detail)
     }
 
-    /// Borra el plan con sus secciones y sus ejercicios: cancela sus
-    /// operaciones en curso, borra las filas y después las carpetas internas
-    /// y las imágenes de entorno de sus ejercicios (sin Docker, sigue
-    /// adelante). Las carpetas de trabajo del usuario no se tocan.
     pub async fn delete_learning(&self, id: Uuid) -> Result<()> {
         let inner = &self.inner;
         learn::delete_learning(
@@ -138,13 +134,6 @@ impl App {
         self.with_proposing(LearningRepo::remove_section(&self.inner.store, section_id))
     }
 
-    /// Pide un plan directo nuevo (con las notas del repo guardadas, si las
-    /// hay, sin volver a explorar) y sustituye las secciones. Espera a la IA;
-    /// si falla, las secciones anteriores se conservan, y los ejercicios se
-    /// quedan siempre (sin sección si la suya desaparece). Se niega
-    /// (`InvalidInput`) si el plan tiene una exploración, una sección, otra
-    /// regeneración o una operación de ejercicio en curso; mientras espera,
-    /// el plan no admite exploraciones, secciones ni preparar ejercicios.
     pub async fn regenerate_plan(&self, learning_id: Uuid) -> Result<LearningDetail> {
         let inner = &self.inner;
         let detail = learn::regenerate_plan(

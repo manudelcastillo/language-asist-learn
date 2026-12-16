@@ -170,8 +170,6 @@ impl App {
         })
     }
 
-    /// Marca como superado un ejercicio solo de revisión que ya tiene una
-    /// revisión (`InvalidInput` si no). Si ya lo estaba no cambia nada.
     pub fn mark_exercise_passed(&self, exercise_id: Uuid) -> Result<Exercise> {
         learn::mark_passed(&self.inner.store, exercise_id)
     }
@@ -238,25 +236,14 @@ impl App {
         learn::with_exercise_files(&self.inner.store, self.paths(), id, action)
     }
 
-    /// "Ver solución": copia la solución de referencia a `_solucion/` en la
-    /// carpeta del ejercicio y lo marca. Exige un ejercicio preparado con
-    /// solución; repetirlo vuelve a copiarla.
     pub fn reveal_solution(&self, id: Uuid) -> Result<Exercise> {
         learn::reveal_solution(&self.inner.store, self.paths(), id)
     }
 
-    /// "Restablecer archivos": mueve lo del usuario a `_copia-<fecha>/`,
-    /// vuelve a poner el código de partida y devuelve el nombre de la copia.
-    /// Si la carpeta ya no está (el usuario la movió o la borró), la vuelve a
-    /// crear con el código de partida y devuelve `None`. `InvalidInput`
-    /// mientras el ejercicio se prepara, se ejecuta o se comprueba.
     pub fn reset_exercise(&self, id: Uuid) -> Result<Option<String>> {
         learn::reset_exercise(&self.inner.store, &self.inner.operations, self.paths(), id)
     }
 
-    /// Borra el ejercicio: cancela sus operaciones, borra sus filas y
-    /// después su carpeta interna y su imagen de entorno (sin Docker, sigue
-    /// adelante). La carpeta de trabajo del usuario no se toca.
     pub async fn delete_exercise(&self, id: Uuid) -> Result<()> {
         let inner = &self.inner;
         learn::delete_exercise(
@@ -270,20 +257,14 @@ impl App {
         .await
     }
 
-    /// El estado de Docker y los comandos que lo arreglan en esta
-    /// distribución. Nunca falla.
     pub async fn docker_status(&self) -> DockerReport {
         learn::docker_status(self.runtime().as_ref()).await
     }
 
-    /// Cuántas imágenes de entorno hay y cuánto ocupan; sin Docker, ninguna.
     pub async fn env_images_usage(&self) -> ImagesUsage {
         learn::env_images_usage(self.runtime().as_ref()).await
     }
 
-    /// Borra todas las imágenes de entorno (los ejercicios quedan con el
-    /// entorno por reconstruir) y devuelve cuántas. Sin Docker es
-    /// `DockerUnavailable`.
     pub async fn remove_env_images(&self) -> Result<u32> {
         learn::remove_env_images(&self.inner.store, self.runtime().as_ref()).await
     }
