@@ -2434,27 +2434,62 @@ textarea.code-editor--fallback {
   white-space: nowrap;
 }
 
+/* Píldoras de estado: fondo neutro y un punto del color del estado (el texto
+   dice el estado, el color solo lo acompaña). */
+.chip--easy,
+.chip--passed,
+.chip--ready,
+.chip--granted,
+.chip--medium,
+.chip--preparing,
+.chip--hard,
+.chip--failed,
+.chip--recommended:not(.app-header__count) {
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  color: var(--color-text);
+}
+
+.chip--easy::before,
+.chip--passed::before,
+.chip--ready::before,
+.chip--granted::before,
+.chip--medium::before,
+.chip--preparing::before,
+.chip--hard::before,
+.chip--failed::before,
+.chip--recommended:not(.app-header__count)::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--chip-dot);
+}
+
 .chip--easy,
 .chip--passed,
 .chip--ready,
 .chip--granted {
-  background: var(--color-green);
-  color: var(--color-on-status);
+  --chip-dot: var(--color-green);
 }
 
 .chip--medium,
 .chip--preparing {
-  background: var(--color-yellow);
-  color: var(--color-on-status);
+  --chip-dot: var(--color-yellow);
 }
 
 .chip--hard,
 .chip--failed {
-  background: var(--color-red);
-  color: var(--color-on-status);
+  --chip-dot: var(--color-red);
 }
 
 .chip--recommended {
+  --chip-dot: var(--color-accent);
+}
+
+/* El contador de la cabecera sigue relleno: es una cifra, no un estado. */
+.app-header__count {
   background: var(--color-accent);
   color: var(--color-accent-text);
 }
@@ -2573,11 +2608,9 @@ textarea.code-editor--fallback {
   overflow: hidden;
   color: var(--color-text-muted);
   font-family: var(--font-sans);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.8125rem;
+  font-weight: 500;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

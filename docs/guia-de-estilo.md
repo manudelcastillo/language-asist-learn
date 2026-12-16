@@ -102,7 +102,7 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 | Meta | 0.875rem | sans | "2 de 9 secciones · 22%" |
 | Antetítulo (`.eyebrow`) | 0.875rem | mono, negrita, acento | "Sección 3 de 9 · 10 min" |
 | Pequeño | 0.8125rem | sans o mono | árbol de archivos, píldoras |
-| Rótulo | 0.6875rem | sans, mayúsculas, espaciado 0.08em | "ARCHIVOS" |
+| Rótulo | 0.8125rem | sans 500, tenue, en minúsculas como el resto | "Archivos" |
 
 ---
 
@@ -135,7 +135,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Botón de icono | `button` con `aria-label` **y** `title`, SVG `aria-hidden` | barras de herramientas densas (explorador) |
 | Menú de fila | `RowMenu` | acciones de un elemento de lista; se ve al pasar o con foco |
 | Panel flotante con campos | `.struggle-panel` con `@floating-ui/react` (`useRole` `dialog`, `FloatingFocusManager`), abierto por un botón tenue (`StruggleButton`) | apuntar algo breve sin salir de la página ("Me cuesta"): título `h3`, píldoras seleccionables, un campo y una sola acción principal |
-| Píldora | `.chip` + `--easy/--medium/--hard/--ready/--passed/--granted/--preparing/--failed/--recommended/--neutral` | estado o categoría corta |
+| Píldora | `.chip` + `--easy/--medium/--hard/--ready/--passed/--granted/--preparing/--failed/--recommended/--neutral` | estado o categoría corta; las de estado van con fondo neutro y un punto de su color (verde, amarillo, rojo o azul), nunca rellenas |
 | Interruptor | `button.switch` con `role="switch"` y `aria-checked`, pista `.switch__track` y el texto al lado | activar o desactivar una opción que se guarda al momento ("Ejercicios de código") |
 | Barra de progreso | `ProgressBar` | "N de M" hechas |
 | Píldoras seleccionables | `.filter-chips` con `<button aria-pressed>`, en un `role="group"` con nombre propio | filtrar o elegir varias opciones cortas |
@@ -143,7 +143,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Tarjeta de repaso | `ReviewCard` (`.review-card`) | un concepto del repaso: antetítulo con el plan, pregunta, respuesta hundida al descubrirla y calificación |
 | Tarjeta de pregunta | `QuizRoundPlayer` (`.quiz-card`, `.quiz-option`) | una pregunta de decisión de la práctica, con su resultado (`QuizResultView`) |
 | Migas | `Breadcrumbs` + `useBreadcrumbs` (`.breadcrumbs`, `nav` "Dónde estás") | dónde estás, en la cabecera; el último tramo con `aria-current="page"` |
-| Contador en la cabecera | `.chip.chip--recommended.app-header__count` con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
+| Contador en la cabecera | `.chip.chip--recommended.app-header__count` (este sí relleno de azul) con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
 | Aviso | `.warning-message` (`role="note"`) | algo a saber antes de seguir |
 | Error | `ErrorMessage` | un fallo, con título y detalle |

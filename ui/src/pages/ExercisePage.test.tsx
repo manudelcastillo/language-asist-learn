@@ -126,7 +126,9 @@ describe('ExercisePage: sin preparar', () => {
     const { client, exercise, startExercise } = setup({ status: 'outlined' })
     await renderPage(client, exercise.id)
     expect(screen.getByText('Escribir una función que sume.')).toBeTruthy()
-    expect(((await screen.findByRole('button', { name: 'Preparar ejercicio' })) as HTMLButtonElement).disabled).toBe(false)
+    const prepare = (await screen.findByRole('button', { name: 'Preparar ejercicio' })) as HTMLButtonElement
+    // Se habilita cuando llegan el estado de Docker y las operaciones.
+    await vi.waitFor(() => expect(prepare.disabled).toBe(false))
     expect(startExercise).not.toHaveBeenCalled()
   })
 
