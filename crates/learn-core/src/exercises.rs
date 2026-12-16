@@ -516,6 +516,14 @@ impl ExerciseRepo {
                 ts,
             ],
         )?;
+        // Solo se muestran los últimos: los anteriores pierden la salida (hasta
+        // 200 KB cada uno) pero conservan la fila, que cuenta para sugerir conceptos.
+        conn.execute(
+            "UPDATE exercise_attempts SET output = '' WHERE exercise_id = ?1 AND output <> ''
+               AND id NOT IN (SELECT id FROM exercise_attempts WHERE exercise_id = ?1
+                              ORDER BY created_at DESC, rowid DESC LIMIT ?2)",
+            params![exercise_id.to_string(), DETAIL_ATTEMPTS as i64],
+        )?;
         if attempt.kind == AttemptKind::Check && attempt.passed == Some(true) {
             Self::set_status_in(conn, exercise_id, ExerciseStatus::Passed)?;
         } else {

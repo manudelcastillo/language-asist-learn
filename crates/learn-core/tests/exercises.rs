@@ -395,3 +395,28 @@ fn late_writes_on_a_deleted_exercise_are_not_found() {
         assert_eq!(count(&store, &format!("SELECT COUNT(*) FROM {table}")), 0);
     }
 }
+
+/// Solo los 20 intentos más recientes guardan la salida; los demás siguen
+/// contando (sin salida).
+#[test]
+fn old_attempts_lose_their_output() {
+    let store = Store::open_in_memory().unwrap();
+    let (_, id) = one(&store);
+    prepare(&store, id, true);
+    for n in 0..25 {
+        let out = format!("salida {n}");
+        ExerciseRepo::add_attempt(&store, id, attempt(AttemptKind::Run, None, &out)).unwrap();
+    }
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM exercise_attempts"), 25);
+    assert_eq!(
+        count(
+            &store,
+            "SELECT COUNT(*) FROM exercise_attempts WHERE output <> ''"
+        ),
+        20
+    );
+    let detail = ExerciseRepo::detail(&store, id).unwrap();
+    assert_eq!(detail.attempts.len(), 20);
+    assert_eq!(detail.attempts[0].output, "salida 24");
+    assert_eq!(detail.attempts[19].output, "salida 5");
+}

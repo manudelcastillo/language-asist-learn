@@ -1,5 +1,5 @@
 use learn_core::Error;
-use learn_core::repos::{DEFAULT_EXCLUSIONS, RepoRepo};
+use learn_core::repos::{DEFAULT_EXCLUSIONS, READS_SHOWN, RepoRepo};
 use learn_core::store::Store;
 
 fn count(store: &Store, sql: &str) -> i64 {
@@ -249,4 +249,17 @@ fn unreadable_stored_id_is_an_error() {
         .with_conn(|c| c.execute("UPDATE repos SET id = 'no-es-uuid'", []))
         .unwrap();
     assert!(matches!(RepoRepo::list(&store), Err(Error::Db(_))));
+}
+
+#[test]
+fn reads_returns_only_the_newest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let repo = RepoRepo::add(&store, tmp.path()).unwrap();
+    let paths: Vec<String> = (0..=READS_SHOWN).map(|n| format!("f{n}")).collect();
+    RepoRepo::log_reads(&store, repo.id, "read_file", &paths).unwrap();
+    let reads = RepoRepo::reads(&store, repo.id).unwrap();
+    assert_eq!(reads.len() as i64, READS_SHOWN);
+    assert_eq!(reads[0].path, format!("f{READS_SHOWN}"));
+    assert!(reads.iter().all(|r| r.path != "f0"));
 }

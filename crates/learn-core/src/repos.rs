@@ -57,6 +57,10 @@ pub struct FileRead {
 
 pub struct RepoRepo;
 
+/// Lecturas que devuelve [`RepoRepo::reads`]: el historial crece con cada
+/// exploración.
+pub const READS_SHOWN: i64 = 500;
+
 const COLUMNS: &str = "id, path, name, permission_granted_at, exclusions, updated_at";
 
 fn from_row(r: &Row) -> rusqlite::Result<Repo> {
@@ -268,13 +272,14 @@ impl RepoRepo {
         Ok(())
     }
 
+    /// Las [`READS_SHOWN`] lecturas más recientes del repo.
     pub fn reads(store: &Store, repo_id: Uuid) -> Result<Vec<FileRead>> {
         store.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT path, operation, read_at FROM file_reads WHERE repo_id = ?1
-                 ORDER BY read_at DESC, rowid DESC",
+                 ORDER BY read_at DESC, rowid DESC LIMIT ?2",
             )?;
-            stmt.query_map([repo_id.to_string()], |r| {
+            stmt.query_map((repo_id.to_string(), READS_SHOWN), |r| {
                 Ok(FileRead {
                     path: r.get(0)?,
                     operation: r.get(1)?,
