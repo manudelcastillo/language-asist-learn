@@ -437,7 +437,6 @@
     "codeExercises": "Code exercises"
   },
   "exercise": {
-    "title": "Exercise",
     "heading": "Exercise {{position}} · {{title}}",
     "notFound": "Exercise not found",
     "backHome": "Back to Home",

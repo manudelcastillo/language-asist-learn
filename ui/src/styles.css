@@ -1057,12 +1057,6 @@ details[open] > summary {
   margin-bottom: var(--space-3);
 }
 
-.home-subtitle {
-  margin-bottom: var(--space-8);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lead);
-}
-
 .home > h2 {
   margin: var(--space-12) 0 var(--space-6);
 }

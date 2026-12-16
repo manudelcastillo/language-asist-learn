@@ -105,7 +105,7 @@ export default function Home() {
   return (
     <section className="home">
       <h1>{heading}</h1>
-      <p className="home-subtitle">{t('home.subtitle')}</p>
+      <p className="lead">{t('home.subtitle')}</p>
       <p>
         <Link to="/new" className="button button--primary button--large">
           <span aria-hidden="true">{'+\u00A0'}</span>

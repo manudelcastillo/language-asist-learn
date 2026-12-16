@@ -437,7 +437,6 @@
     "codeExercises": "Ejercicios de código"
   },
   "exercise": {
-    "title": "Ejercicio",
     "heading": "Ejercicio {{position}} · {{title}}",
     "notFound": "Ejercicio no encontrado",
     "backHome": "Volver a Inicio",
