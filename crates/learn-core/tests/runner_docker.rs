@@ -586,7 +586,9 @@ async fn build_env_commits_image_and_run_uses_it() {
     );
     assert_eq!(config.cmd, Some(vec!["/bin/sh".to_string()]));
 
-    let mut req = request("cat /opt/marca", 30);
+    // Los ficheros subidos para instalar no quedan en la imagen: si no, un
+    // fichero renombrado o una prueba oculta seguirían en cada ejecución.
+    let mut req = request("cat /opt/marca; ls -A", 30);
     req.image = tag.clone();
     let ran = run(&rt, req).await;
     assert_eq!(ran.output, "hecho\n");

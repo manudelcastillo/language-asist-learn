@@ -38,7 +38,8 @@ const KEEPALIVE_GRACE: Duration = Duration::from_secs(30);
 const DRAIN_GRACE: Duration = Duration::from_millis(200);
 /// Socket de Docker si no hay `DOCKER_HOST`.
 const DEFAULT_HOST: &str = "unix:///var/run/docker.sock";
-const MKDIR_TIMEOUT: Duration = Duration::from_secs(30);
+/// Para los exec de servicio (crear el directorio, quitar ficheros).
+const HOUSEKEEPING_TIMEOUT: Duration = Duration::from_secs(30);
 const TRUNCATED_NOTICE: &str =
     "[se descartó la salida anterior: solo se conservan los últimos 200 KB]";
 
@@ -230,7 +231,7 @@ async fn prepare(
     };
     cancellable(cancel, docker.start_container(name, None)).await?;
     let mkdir = vec!["mkdir".into(), "-p".into(), workdir.to_owned()];
-    let made = exec(docker, name, mkdir, None, MKDIR_TIMEOUT, cancel).await?;
+    let made = exec(docker, name, mkdir, None, HOUSEKEEPING_TIMEOUT, cancel).await?;
     if made.exit_code != Some(0) {
         return Err(RunnerError::Docker(format!(
             "no se pudo crear la carpeta de trabajo {workdir}: {}",
@@ -785,6 +786,31 @@ impl ContainerRuntime for DockerRuntime {
                 },
             };
             if output.exit_code == Some(0) {
+                // Los ficheros subidos (código inicial y pruebas ocultas) no
+                // se quedan en la imagen: `run` sube los actuales y no borra
+                // nada, así que un fichero renombrado seguiría con su nombre
+                // viejo. Lo que la instalación genera aparte (dependencias,
+                // cachés) se conserva; si reescribió uno de estos ficheros
+                // (un lockfile), `run` vuelve a subir la versión del usuario.
+                if !req.files.is_empty() {
+                    let mut rm = vec!["rm".to_owned(), "-f".into(), "--".into()];
+                    rm.extend(req.files.iter().map(|f| f.path.clone()));
+                    let removed = exec(
+                        &docker,
+                        &container.name,
+                        rm,
+                        Some(&req.workdir),
+                        HOUSEKEEPING_TIMEOUT,
+                        cancel,
+                    )
+                    .await?;
+                    if removed.exit_code != Some(0) {
+                        return Err(RunnerError::Docker(format!(
+                            "no se pudieron quitar los ficheros subidos: {}",
+                            removed.output
+                        )));
+                    }
+                }
                 if cancel.is_cancelled() {
                     return Err(RunnerError::Cancelled);
                 }
