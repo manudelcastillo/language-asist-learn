@@ -239,6 +239,8 @@ impl RepoRepo {
         Self::get(store, id)
     }
 
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn log_reads(
         store: &Store,
         repo_id: Uuid,

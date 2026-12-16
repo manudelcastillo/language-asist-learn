@@ -14,7 +14,6 @@ use crate::ai::{AiError, Usage};
 use crate::exercises::{Exercise, ExerciseRepo};
 use crate::settings::UiLanguage;
 use crate::store::{Store, now};
-use crate::usage::{UsageScope, record_usage};
 use crate::{Error, Result};
 
 /// Secciones que debe proponer la IA como mínimo.
@@ -662,6 +661,8 @@ impl LearningRepo {
     }
 
     /// Sustituye todas las secciones (y su contenido) por `sections`.
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn replace_sections(
         store: &Store,
         learning_id: Uuid,
@@ -688,6 +689,8 @@ impl LearningRepo {
         Self::touch(conn, learning_id, &ts)
     }
 
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn set_repo_notes(store: &Store, learning_id: Uuid, notes: &str) -> Result<LearningDetail> {
         store.with_tx(|conn| {
             Self::set_repo_notes_in(conn, learning_id, notes)?;
@@ -753,6 +756,8 @@ impl LearningRepo {
     }
 
     /// Guarda una fila de uso del plan (`operation` es `"plan"`, `"explore"`…).
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn log_usage(
         store: &Store,
         learning_id: Uuid,
@@ -762,11 +767,11 @@ impl LearningRepo {
         usage: Usage,
     ) -> Result<()> {
         store.with_tx(|conn| {
-            let scope = UsageScope {
+            let scope = crate::usage::UsageScope {
                 learning_id: Some(learning_id),
                 repo_id,
             };
-            record_usage(conn, operation, model, scope, usage)
+            crate::usage::record_usage(conn, operation, model, scope, usage)
         })
     }
 

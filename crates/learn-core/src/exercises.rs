@@ -381,6 +381,8 @@ impl ExerciseRepo {
 
     /// Guarda la preparación y deja el ejercicio listo. `env_ready` solo si
     /// hay entorno.
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn set_prepared(store: &Store, id: Uuid, prepared: &PreparedExercise) -> Result<()> {
         store.with_tx(|conn| Self::set_prepared_in(conn, id, prepared))
     }
@@ -418,6 +420,8 @@ impl ExerciseRepo {
         require_changed(changed, id)
     }
 
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn set_failed(store: &Store, id: Uuid, note: &str) -> Result<()> {
         store.with_tx(|conn| Self::set_failed_in(conn, id, note))
     }
@@ -579,6 +583,8 @@ impl ExerciseRepo {
         })
     }
 
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn add_review(store: &Store, exercise_id: Uuid, content: &str) -> Result<Review> {
         store.with_tx(|conn| Self::add_review_in(conn, exercise_id, content))
     }

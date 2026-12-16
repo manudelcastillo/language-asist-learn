@@ -379,6 +379,8 @@ impl TechRepo {
 
     /// Fusiona el resultado de una detección con lo guardado y devuelve la
     /// lista resultante. Todo o nada.
+    /// Solo tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn merge_detected(
         store: &Store,
         repo_id: Uuid,
