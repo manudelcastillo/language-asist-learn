@@ -116,6 +116,8 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
   - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): paneles con desplazamiento propio; barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan, árbol de archivos) y el contenido en el resto.
   - **Documento** (Inicio, repaso, conceptos, ajustes, repo; `.app-main`): una columna a todo el ancho.
   - Las rejillas de tarjetas (`auto-fill`) ganan columnas con el ancho.
+  - El texto corrido del Markdown (párrafos, listas, títulos) se queda en `--prose-width` (90ch) para leerse bien; código y tablas van a todo el ancho.
+  - Ajustes reparte sus secciones en columnas de al menos 36rem (`.settings-page__panels`), sin huecos y en el mismo orden de lectura.
 - **Sombras:** solo para lo que flota (menús, avisos flotantes, botón de subir): `--shadow-float`. Las tarjetas no llevan sombra.
 
 ---

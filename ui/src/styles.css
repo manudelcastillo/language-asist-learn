@@ -80,6 +80,8 @@
   --page-top: var(--space-8);
   /* Barra lateral de las pantallas de trabajo (índice del plan, árbol de archivos). */
   --sidebar-width: 18rem;
+  /* Ancho máximo del texto corrido (párrafos, listas, títulos del Markdown). */
+  --prose-width: 90ch;
   /* Texto de entrada bajo un título de página, y texto de lectura de la lección. */
   --font-size-lead: 1.125rem;
   --font-size-reading: 1.0625rem;
@@ -625,6 +627,24 @@ button:disabled {
 
 .panel > h2 {
   margin-bottom: var(--space-5);
+}
+
+/* Ajustes: las secciones fluyen en columnas de al menos 36rem (dos en
+   pantalla completa, una en ventanas estrechas), sin huecos entre ellas. */
+.settings-page__panels {
+  column-width: 36rem;
+  column-gap: var(--space-6);
+}
+
+.settings-page__panels > .panel {
+  margin: 0 0 var(--space-6);
+  break-inside: avoid;
+}
+
+/* Texto corrido a un ancho cómodo de lectura aunque la página ocupe toda la
+   ventana; bloques de código y tablas siguen a todo el ancho. */
+.markdown > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: var(--prose-width);
 }
 
 /* Título de tarjeta */

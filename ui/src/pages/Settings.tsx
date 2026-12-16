@@ -26,28 +26,31 @@ export default function Settings() {
     <section>
       <h1>{t('settings.title')}</h1>
 
-      <section className="panel" aria-labelledby="settings-language">
-        <h2 id="settings-language">{t('settings.language.title')}</h2>
-        <LanguageForm
-          // El aviso sale ya en el idioma recién elegido, que `t` aún no refleja.
-          onSaved={(lng) => toast.success(i18n.t('settings.saved.language', { lng }))}
-        />
-      </section>
+      {/* En ventana ancha, dos columnas (el orden de lectura sigue siendo el de aquí). */}
+      <div className="settings-page__panels">
+        <section className="panel" aria-labelledby="settings-language">
+          <h2 id="settings-language">{t('settings.language.title')}</h2>
+          <LanguageForm
+            // El aviso sale ya en el idioma recién elegido, que `t` aún no refleja.
+            onSaved={(lng) => toast.success(i18n.t('settings.saved.language', { lng }))}
+          />
+        </section>
 
-      <section className="panel" aria-labelledby="settings-profile">
-        <h2 id="settings-profile">{t('settings.profile.title')}</h2>
-        <ProfileForm initial={profile} onSaved={() => toast.success(t('settings.saved.profile'))} />
-      </section>
+        <section className="panel" aria-labelledby="settings-profile">
+          <h2 id="settings-profile">{t('settings.profile.title')}</h2>
+          <ProfileForm initial={profile} onSaved={() => toast.success(t('settings.saved.profile'))} />
+        </section>
 
-      <section className="panel" aria-labelledby="settings-ai">
-        <h2 id="settings-ai">{t('settings.ai.title')}</h2>
-        <AiSetupForm allowDeleteKey onDone={() => toast.success(t('settings.saved.ai'))} />
-      </section>
+        <section className="panel" aria-labelledby="settings-ai">
+          <h2 id="settings-ai">{t('settings.ai.title')}</h2>
+          <AiSetupForm allowDeleteKey onDone={() => toast.success(t('settings.saved.ai'))} />
+        </section>
 
-      <section className="panel" id={EXERCISES_SECTION} aria-labelledby={`${EXERCISES_SECTION}-title`}>
-        <h2 id={`${EXERCISES_SECTION}-title`}>{t('settings.exercises.title')}</h2>
-        <ExercisesSettings />
-      </section>
+        <section className="panel" id={EXERCISES_SECTION} aria-labelledby={`${EXERCISES_SECTION}-title`}>
+          <h2 id={`${EXERCISES_SECTION}-title`}>{t('settings.exercises.title')}</h2>
+          <ExercisesSettings />
+        </section>
+      </div>
 
       {import.meta.env.DEV && (
         <p className="hint">
