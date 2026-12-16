@@ -263,3 +263,17 @@ fn reads_returns_only_the_newest() {
     assert_eq!(reads[0].path, format!("f{READS_SHOWN}"));
     assert!(reads.iter().all(|r| r.path != "f0"));
 }
+
+#[test]
+fn concurrent_adds_of_the_same_folder_return_one_repo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Store::open_in_memory().unwrap();
+    let ids: Vec<_> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..8)
+            .map(|_| s.spawn(|| RepoRepo::add(&store, tmp.path()).unwrap().id))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert!(ids.iter().all(|id| *id == ids[0]));
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM repos"), 1);
+}

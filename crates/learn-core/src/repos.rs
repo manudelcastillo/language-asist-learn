@@ -135,36 +135,23 @@ impl RepoRepo {
         let canonical = path.canonicalize()?;
         refuse_too_broad(&canonical)?;
         let path = canonical.to_string_lossy().into_owned();
-        let existing = store.with_conn(|conn| {
-            conn.query_row(
-                &format!("SELECT {COLUMNS} FROM repos WHERE path = ?1"),
-                [&path],
-                from_row,
-            )
-            .optional()
-        })?;
-        if let Some(repo) = existing {
-            return Ok(repo);
-        }
         let name = canonical
             .file_name()
             .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-        let id = Uuid::new_v4();
         let ts = now()?;
-        store.with_conn(|conn| {
+        // En una transacción: dos altas a la vez de la misma carpeta devuelven
+        // el mismo repo en lugar de chocar con la restricción UNIQUE.
+        store.with_tx(|conn| {
             conn.execute(
-                "INSERT INTO repos(id, path, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-                (id.to_string(), &path, &name, &ts),
+                "INSERT INTO repos(id, path, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
+                 ON CONFLICT(path) DO NOTHING",
+                (Uuid::new_v4().to_string(), &path, &name, &ts),
             )?;
-            Ok(())
-        })?;
-        Ok(Repo {
-            id,
-            path,
-            name,
-            permission_granted_at: None,
-            exclusions: Vec::new(),
-            updated_at: ts,
+            Ok(conn.query_row(
+                &format!("SELECT {COLUMNS} FROM repos WHERE path = ?1"),
+                [&path],
+                from_row,
+            )?)
         })
     }
 
