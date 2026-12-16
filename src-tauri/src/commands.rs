@@ -792,9 +792,12 @@ mod tests {
 
         let repo_dir = dir.join("repo");
         std::fs::create_dir(&repo_dir).unwrap();
-        let app = App::new(
+        let app = App::with_runtime(
             Store::open(&dir.join("db.sqlite")).unwrap(),
             Arc::new(MemorySecretStore::default()),
+            Arc::new(learn_core::ops::NullSink),
+            Arc::new(learn_core::runner::FakeRuntime::new()),
+            learn_core::paths::AppPaths::at(dir.to_path_buf()),
         );
         let mut settings = app.settings().unwrap();
         settings.ai.provider = ProviderKind::Ollama;

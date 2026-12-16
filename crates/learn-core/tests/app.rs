@@ -24,7 +24,13 @@ fn open_store(dir: &TempDir) -> Store {
 fn app_with_memory_secrets() -> (TempDir, Arc<MemorySecretStore>, App) {
     let dir = tempfile::tempdir().unwrap();
     let secrets = Arc::new(MemorySecretStore::default());
-    let app = App::new(open_store(&dir), secrets.clone());
+    let app = App::with_runtime(
+        open_store(&dir),
+        secrets.clone(),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     (dir, secrets, app)
 }
 
@@ -161,7 +167,13 @@ fn has_and_delete_api_key() {
 #[test]
 fn ollama_has_no_api_key_even_without_secret_store() {
     let dir = tempfile::tempdir().unwrap();
-    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+    let app = App::with_runtime(
+        open_store(&dir),
+        Arc::new(FailingSecretStore),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     assert!(!app.has_api_key(ProviderKind::Ollama).unwrap());
     app.delete_api_key(ProviderKind::Ollama).unwrap();
 }
@@ -314,7 +326,13 @@ async fn transient_key_does_not_touch_the_secret_store() {
     mount_anthropic_models(&server).await;
     let dir = tempfile::tempdir().unwrap();
     // Con el llavero caído, una key escrita en el formulario basta.
-    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+    let app = App::with_runtime(
+        open_store(&dir),
+        Arc::new(FailingSecretStore),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     let form = settings_with_anthropic_base(server.uri()).ai;
 
     let report = app
@@ -352,7 +370,13 @@ async fn blank_transient_key_falls_back_to_keyring() {
 #[tokio::test]
 async fn keyring_failure_surfaces_from_test_connection_without_transient_key() {
     let dir = tempfile::tempdir().unwrap();
-    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+    let app = App::with_runtime(
+        open_store(&dir),
+        Arc::new(FailingSecretStore),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
 
     assert!(matches!(
         app.test_connection(AiSettings::default(), None).await,
@@ -398,7 +422,13 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn api_key_never_written_to_db() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join(DB_FILE);
-    let app = App::new(open_store(&dir), Arc::new(MemorySecretStore::default()));
+    let app = App::with_runtime(
+        open_store(&dir),
+        Arc::new(MemorySecretStore::default()),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
 
     app.set_api_key(ProviderKind::Anthropic, "sk-ant-SECRET123".into())
         .unwrap();
@@ -425,7 +455,13 @@ fn api_key_never_written_to_db() {
 fn secret_store_unavailable_surfaces_error() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join(DB_FILE);
-    let app = App::new(open_store(&dir), Arc::new(FailingSecretStore));
+    let app = App::with_runtime(
+        open_store(&dir),
+        Arc::new(FailingSecretStore),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
 
     assert!(matches!(
         app.set_api_key(ProviderKind::Anthropic, "sk-ant-SECRET123".into()),

@@ -145,7 +145,7 @@ impl AppSettings {
     pub(crate) fn validated(
         mut self,
         stored: &AppSettings,
-        data_dir: Option<&Path>,
+        data_dir: &Path,
     ) -> Result<AppSettings> {
         let trimmed = |s: &AppSettings| {
             s.workspace_dir
@@ -216,7 +216,7 @@ fn resolve_existing_prefix(path: &Path) -> Result<PathBuf> {
 /// existe: tras expandir `~` debe ser absoluta y sin `..`, no ser la raíz
 /// ni la carpeta personal en sí, y no estar dentro de la carpeta de datos
 /// de la app (`data_dir`), donde viven las soluciones y los tests ocultos.
-pub(crate) fn validate_workspace_dir(value: &str, data_dir: Option<&Path>) -> Result<()> {
+pub(crate) fn validate_workspace_dir(value: &str, data_dir: &Path) -> Result<()> {
     let path = expand_home(value);
     let invalid = |reason: &str| {
         Error::InvalidInput(format!("carpeta de trabajo no válida ({value}): {reason}"))
@@ -241,13 +241,11 @@ pub(crate) fn validate_workspace_dir(value: &str, data_dir: Option<&Path>) -> Re
         }
         None => {}
     }
-    if let Some(data_dir) = data_dir {
-        let data_dir = data_dir
-            .canonicalize()
-            .unwrap_or_else(|_| data_dir.to_path_buf());
-        if resolved.starts_with(&data_dir) {
-            return Err(invalid("está dentro de la carpeta de datos de la app"));
-        }
+    let data_dir = data_dir
+        .canonicalize()
+        .unwrap_or_else(|_| data_dir.to_path_buf());
+    if resolved.starts_with(&data_dir) {
+        return Err(invalid("está dentro de la carpeta de datos de la app"));
     }
     std::fs::create_dir_all(&path).map_err(|e| invalid(&format!("no se puede crear: {e}")))?;
     if !path.is_dir() {

@@ -109,7 +109,13 @@ async fn harness_with_key(with_key: bool) -> Harness {
     }
     let (tx, events) = unbounded_channel();
     let store = Store::open(&dir.path().join(DB_FILE)).unwrap();
-    let app = App::with_events(store, secrets, Arc::new(ChannelSink(tx)));
+    let app = App::with_runtime(
+        store,
+        secrets,
+        Arc::new(ChannelSink(tx)),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     app.save_settings(settings(&server)).unwrap();
     app.save_profile(LearnerProfileInput {
         known_languages: vec![KnownLanguage {

@@ -497,7 +497,13 @@ fn app_lists_and_cancels_operations() {
     let store = learn_core::store::Store::open(&dir.path().join("app.db")).unwrap();
     let secrets = Arc::new(learn_core::secrets::MemorySecretStore::default());
     let sink = Arc::new(RecordingSink::default());
-    let app = App::with_events(store, secrets, sink.clone());
+    let app = App::with_runtime(
+        store,
+        secrets,
+        sink.clone(),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     assert!(app.operations().is_empty());
     let err = app.cancel_operation(Uuid::new_v4()).unwrap_err();
     assert!(matches!(err, Error::NotFound(_)), "{err:?}");

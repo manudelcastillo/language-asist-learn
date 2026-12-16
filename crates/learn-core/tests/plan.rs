@@ -131,7 +131,13 @@ async fn harness() -> Harness {
     secrets.set("anthropic", "sk-ant-test").unwrap();
     let (tx, events) = unbounded_channel();
     let store = Store::open(&dir.path().join(DB_FILE)).unwrap();
-    let app = App::with_events(store, secrets, Arc::new(ChannelSink(tx)));
+    let app = App::with_runtime(
+        store,
+        secrets,
+        Arc::new(ChannelSink(tx)),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     app.save_settings(AppSettings {
         ui_language: UiLanguage::En,
         content_language: Some(UiLanguage::Es),

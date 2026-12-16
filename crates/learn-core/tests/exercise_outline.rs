@@ -77,7 +77,13 @@ async fn harness() -> Harness {
     let secrets = Arc::new(MemorySecretStore::default());
     secrets.set("anthropic", "sk-ant-test").unwrap();
     let store = Store::open(&dir.path().join(DB_FILE)).unwrap();
-    let app = App::new(store, secrets);
+    let app = App::with_runtime(
+        store,
+        secrets,
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     app.save_settings(AppSettings {
         ui_language: UiLanguage::En,
         content_language: Some(UiLanguage::En),

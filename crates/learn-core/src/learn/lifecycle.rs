@@ -151,7 +151,7 @@ pub(crate) async fn delete_exercise(
     store: &Store,
     operations: &Operations,
     runtime: &dyn ContainerRuntime,
-    paths: Option<&AppPaths>,
+    paths: &AppPaths,
     exercise_id: Uuid,
     wait: Duration,
 ) -> Result<()> {
@@ -174,7 +174,7 @@ pub(crate) async fn delete_learning(
     store: &Store,
     operations: &Operations,
     runtime: &dyn ContainerRuntime,
-    paths: Option<&AppPaths>,
+    paths: &AppPaths,
     learning_id: Uuid,
     wait: Duration,
 ) -> Result<()> {
@@ -211,18 +211,16 @@ async fn settle(wait: Duration, done: impl Fn() -> bool) {
 /// interna se devuelve, después de intentarlo todo.
 async fn remove_leftovers(
     runtime: &dyn ContainerRuntime,
-    paths: Option<&AppPaths>,
+    paths: &AppPaths,
     exercises: &[Uuid],
 ) -> Result<()> {
     let mut failure = None;
-    if let Some(paths) = paths {
-        for id in exercises {
-            if let Err(err) = remove_dir_quietly(&paths.exercise_data_dir(*id)) {
-                eprintln!(
-                    "language-asist-learn: no se pudo borrar la carpeta interna del ejercicio {id}: {err}"
-                );
-                failure.get_or_insert(err);
-            }
+    for id in exercises {
+        if let Err(err) = remove_dir_quietly(&paths.exercise_data_dir(*id)) {
+            eprintln!(
+                "language-asist-learn: no se pudo borrar la carpeta interna del ejercicio {id}: {err}"
+            );
+            failure.get_or_insert(err);
         }
     }
     for id in exercises {

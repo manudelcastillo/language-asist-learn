@@ -38,7 +38,13 @@ async fn harness() -> Harness {
     let server = MockServer::start().await;
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join(DB_FILE)).unwrap();
-    let app = App::new(store, Arc::new(MemorySecretStore::default()));
+    let app = App::with_runtime(
+        store,
+        Arc::new(MemorySecretStore::default()),
+        Arc::new(learn_core::ops::NullSink),
+        Arc::new(learn_core::runner::FakeRuntime::new()),
+        learn_core::paths::AppPaths::at(dir.path().to_path_buf()),
+    );
     app.save_settings(AppSettings {
         ui_language: UiLanguage::En,
         content_language: None,

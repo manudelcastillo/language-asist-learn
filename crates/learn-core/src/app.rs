@@ -19,7 +19,7 @@ use crate::learn::{self, PlanStart, Regenerations};
 use crate::learnings::{
     Direction, Learning, LearningDetail, LearningRepo, StartLearning, StartedLearning,
 };
-use crate::ops::{EventSink, NullSink, Operation, OperationKind, OperationTarget, Operations};
+use crate::ops::{EventSink, Operation, OperationKind, OperationTarget, Operations};
 use crate::paths::AppPaths;
 use crate::profile::{LearnerProfile, LearnerProfileInput, ProfileRepo};
 use crate::quiz::{QuizRepo, QuizResult, QuizRound};
@@ -28,7 +28,7 @@ use crate::review::{
     CardInput, Concept, ConceptKind, ConceptRepo, ConceptStatus, Grade, ReviewSummary, local_today,
 };
 use crate::review::{actions, cards};
-use crate::runner::{ContainerRuntime, DockerReport, DockerRuntime, ImagesUsage};
+use crate::runner::{ContainerRuntime, DockerReport, ImagesUsage};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, AppSettings, ProviderKind, SettingsRepo};
 use crate::store::Store;
@@ -68,9 +68,7 @@ struct AppInner {
     quiz_proposals: learn::Proposals,
     /// Motor de contenedores (Docker, o un doble en los tests).
     runtime: Arc<dyn ContainerRuntime>,
-    /// `None` si el sistema no da una carpeta de datos: las operaciones de
-    /// ejercicios fallan entonces (nunca se cae a una carpeta temporal).
-    paths: Option<AppPaths>,
+    paths: AppPaths,
     /// Cuánto espera un borrado a que terminen las operaciones canceladas
     /// del ejercicio o del plan antes de quitar lo que dejan.
     delete_wait: std::sync::Mutex<std::time::Duration>,
@@ -79,36 +77,7 @@ struct AppInner {
     prepare_commit_hook: std::sync::Mutex<Option<learn::CommitHook>>,
 }
 
-/// Error de las operaciones que necesitan la carpeta de datos cuando no la hay.
-fn no_data_dir() -> Error {
-    Error::Io("no se pudo determinar la carpeta de datos de la app".into())
-}
-
 impl App {
-    /// `App` sin destino de eventos (se descartan).
-    pub fn new(store: Store, secrets: Arc<dyn SecretStore>) -> App {
-        App::with_events(store, secrets, Arc::new(NullSink))
-    }
-
-    /// `App` que emite los eventos de las operaciones a `sink`.
-    pub fn with_events(
-        store: Store,
-        secrets: Arc<dyn SecretStore>,
-        sink: Arc<dyn EventSink>,
-    ) -> App {
-        // `for_user` solo falla si el sistema no da un directorio de datos;
-        // entonces la app funciona sin las operaciones de ejercicios, que
-        // fallan con un error claro. Nunca se usa una carpeta temporal
-        // compartida: ahí irían los tests ocultos y las soluciones.
-        App::build(
-            store,
-            secrets,
-            sink,
-            Arc::new(DockerRuntime::connect()),
-            AppPaths::for_user().ok(),
-        )
-    }
-
     /// `App` con el motor de contenedores y las rutas de datos dados (los
     /// tests usan un doble y una carpeta temporal; la app, las rutas con las
     /// que abrió la base).
@@ -118,16 +87,6 @@ impl App {
         sink: Arc<dyn EventSink>,
         runtime: Arc<dyn ContainerRuntime>,
         paths: AppPaths,
-    ) -> App {
-        App::build(store, secrets, sink, runtime, Some(paths))
-    }
-
-    fn build(
-        store: Store,
-        secrets: Arc<dyn SecretStore>,
-        sink: Arc<dyn EventSink>,
-        runtime: Arc<dyn ContainerRuntime>,
-        paths: Option<AppPaths>,
     ) -> App {
         App {
             inner: Arc::new(AppInner {
@@ -174,9 +133,8 @@ impl App {
             .unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Las rutas de datos; `Error::Io` si el sistema no dio carpeta de datos.
-    pub(crate) fn paths(&self) -> Result<&AppPaths> {
-        self.inner.paths.as_ref().ok_or_else(no_data_dir)
+    pub(crate) fn paths(&self) -> &AppPaths {
+        &self.inner.paths
     }
 
     /// Operaciones en curso y las terminadas hace menos de 10 minutos.
@@ -246,7 +204,7 @@ impl App {
     /// crea) si cambia respecto a la guardada. Los ejercicios ya preparados
     /// conservan su carpeta.
     pub fn save_settings(&self, settings: AppSettings) -> Result<()> {
-        let data_dir = self.inner.paths.as_ref().map(|p| p.data_dir.as_path());
+        let data_dir = &self.inner.paths.data_dir;
         let stored = SettingsRepo::load(&self.inner.store)?;
         SettingsRepo::save(&self.inner.store, &settings.validated(&stored, data_dir)?)
     }
@@ -486,7 +444,7 @@ impl App {
             &inner.store,
             &inner.operations,
             self.runtime().as_ref(),
-            inner.paths.as_ref(),
+            &inner.paths,
             id,
             self.delete_wait(),
         )
@@ -644,7 +602,7 @@ impl App {
             &inner.operations,
             &inner.regenerations,
             self.runtime().as_ref(),
-            self.paths()?,
+            self.paths(),
             exercise_id,
         )
         .await?;
@@ -712,7 +670,7 @@ impl App {
         let job = learn::prepare_practice(
             &inner.store,
             self.runtime().as_ref(),
-            self.paths()?,
+            self.paths(),
             exercise_id,
             practice,
         )
@@ -763,7 +721,7 @@ impl App {
             &inner.store,
             inner.secrets.as_ref(),
             inner.http.clone(),
-            self.paths()?,
+            self.paths(),
             exercise_id,
             tutoring,
         )?;
@@ -836,14 +794,14 @@ impl App {
         id: Uuid,
         action: impl FnOnce(&crate::exercise_fs::ExerciseFiles) -> Result<T>,
     ) -> Result<T> {
-        learn::with_exercise_files(&self.inner.store, self.paths()?, id, action)
+        learn::with_exercise_files(&self.inner.store, self.paths(), id, action)
     }
 
     /// "Ver solución": copia la solución de referencia a `_solucion/` en la
     /// carpeta del ejercicio y lo marca. Exige un ejercicio preparado con
     /// solución; repetirlo vuelve a copiarla.
     pub fn reveal_solution(&self, id: Uuid) -> Result<Exercise> {
-        learn::reveal_solution(&self.inner.store, self.paths()?, id)
+        learn::reveal_solution(&self.inner.store, self.paths(), id)
     }
 
     /// "Restablecer archivos": mueve lo del usuario a `_copia-<fecha>/`,
@@ -852,7 +810,7 @@ impl App {
     /// crear con el código de partida y devuelve `None`. `InvalidInput`
     /// mientras el ejercicio se prepara, se ejecuta o se comprueba.
     pub fn reset_exercise(&self, id: Uuid) -> Result<Option<String>> {
-        learn::reset_exercise(&self.inner.store, &self.inner.operations, self.paths()?, id)
+        learn::reset_exercise(&self.inner.store, &self.inner.operations, self.paths(), id)
     }
 
     /// Borra el ejercicio: cancela sus operaciones, borra sus filas y
@@ -864,7 +822,7 @@ impl App {
             &inner.store,
             &inner.operations,
             self.runtime().as_ref(),
-            inner.paths.as_ref(),
+            &inner.paths,
             id,
             self.delete_wait(),
         )
@@ -995,7 +953,7 @@ impl App {
     /// `reset_exercise`.
     pub fn begin_practice_review(&self, id: Uuid) -> Result<Option<String>> {
         let inner = &self.inner;
-        let paths = self.paths()?;
+        let paths = self.paths();
         actions::begin_practice_review(&inner.store, id, |exercise_id| {
             learn::reset_exercise(&inner.store, &inner.operations, paths, exercise_id)
         })
@@ -1144,13 +1102,19 @@ fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::{OperationKind, OperationStatus};
+    use crate::ops::{NullSink, OperationKind, OperationStatus};
     use crate::secrets::MemorySecretStore;
 
     fn app() -> (tempfile::TempDir, App) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("app.db")).unwrap();
-        let app = App::new(store, Arc::new(MemorySecretStore::default()));
+        let app = App::with_runtime(
+            store,
+            Arc::new(MemorySecretStore::default()),
+            Arc::new(NullSink),
+            Arc::new(crate::runner::FakeRuntime::new()),
+            AppPaths::at(dir.path().to_path_buf()),
+        );
         (dir, app)
     }
 
@@ -1177,47 +1141,6 @@ mod tests {
         );
         assert!(matches!(result, Err(Error::Internal(_))), "{result:?}");
         assert!(app.operations().is_empty());
-    }
-
-    /// Sin carpeta de datos no hay ruta de reserva: los datos de los
-    /// ejercicios (tests ocultos, soluciones) nunca van a una carpeta
-    /// temporal compartida.
-    #[test]
-    fn missing_data_dir_is_a_clear_io_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("app.db")).unwrap();
-        let app = App::build(
-            store,
-            Arc::new(MemorySecretStore::default()),
-            Arc::new(NullSink),
-            Arc::new(crate::runner::FakeRuntime::new()),
-            None,
-        );
-        let err = app.paths().unwrap_err();
-        assert!(matches!(err, Error::Io(_)), "{err:?}");
-        assert!(
-            err.to_string()
-                .contains("no se pudo determinar la carpeta de datos de la app"),
-            "{err}"
-        );
-    }
-
-    #[tokio::test]
-    async fn start_exercise_without_data_dir_fails_before_anything() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("app.db")).unwrap();
-        let runtime = Arc::new(crate::runner::FakeRuntime::new());
-        let app = App::build(
-            store,
-            Arc::new(MemorySecretStore::default()),
-            Arc::new(NullSink),
-            runtime.clone(),
-            None,
-        );
-        let err = app.start_exercise(Uuid::new_v4()).await.unwrap_err();
-        assert!(matches!(err, Error::Io(_)), "{err:?}");
-        assert!(app.operations().is_empty());
-        assert!(runtime.calls().is_empty());
     }
 
     #[tokio::test]
