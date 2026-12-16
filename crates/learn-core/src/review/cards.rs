@@ -9,7 +9,9 @@ use uuid::Uuid;
 use super::{CardInput, ConceptKind, ConceptRepo, ConceptStatus, MAX_CARDS};
 use crate::ai::json::complete_json;
 use crate::ai::{AiError, ChatMessage, ChatRequest, Role};
-use crate::learn::{AiContext, ai_context, cancellable, not_cancelled, record_usage_separately};
+use crate::learn::{
+    AiContext, ai_context, cancellable, not_cancelled, record_usage_separately, trimmed,
+};
 use crate::learnings::LearningRepo;
 use crate::ops::{OperationTarget, Operations};
 use crate::prompts;
@@ -98,19 +100,11 @@ fn parse_cards(result: &Value) -> Result<Vec<CardInput>> {
         .ok_or_else(|| {
             AiError::InvalidResponse("la respuesta no trae la lista de tarjetas".into())
         })?;
-    let text = |entry: &Value, key: &str| {
-        entry
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
-    };
     let cards: Vec<CardInput> = entries
         .iter()
         .filter_map(|entry| {
-            let question = text(entry, "question");
-            let answer = text(entry, "answer");
+            let question = trimmed(entry, "question");
+            let answer = trimmed(entry, "answer");
             (!question.is_empty() && !answer.is_empty()).then_some(CardInput { question, answer })
         })
         .take(MAX_CARDS)

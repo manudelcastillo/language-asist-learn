@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{Proposals, Regenerations, ai_context, record_usage_separately, require_plan_idle};
+use super::{
+    Proposals, Regenerations, ai_context, record_usage_separately, require_plan_idle, trimmed,
+};
 use crate::ai::json::complete_json;
 use crate::ai::{AiError, ChatMessage, ChatRequest, Role, Usage};
 use crate::learnings::LearningRepo;
@@ -58,15 +60,6 @@ fn output_schema() -> Value {
             }
         }
     })
-}
-
-fn trimmed(entry: &Value, key: &str) -> String {
-    entry
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
 }
 
 /// Una pregunta bien formada, o `None`: enunciado de al menos

@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{Regenerations, ai_context, record_usage_separately, require_plan_idle};
+use super::{Regenerations, ai_context, record_usage_separately, require_plan_idle, trimmed};
 use crate::ai::json::complete_json;
 use crate::ai::{AiError, ChatMessage, ChatRequest, Role, Usage};
 use crate::exercise_spec::{outline_output_schema, parse_difficulty};
@@ -109,22 +109,14 @@ fn parse_outlines(result: &Value) -> Result<Vec<OutlineDraft>> {
         .ok_or_else(|| {
             AiError::InvalidResponse("la propuesta no trae la lista de ejercicios".into())
         })?;
-    let text = |entry: &Value, key: &str| {
-        entry
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
-    };
     let drafts: Vec<OutlineDraft> = entries
         .iter()
         .filter_map(|entry| {
-            let title = text(entry, "title");
+            let title = trimmed(entry, "title");
             (!title.is_empty()).then(|| OutlineDraft {
                 title,
-                goal: text(entry, "goal"),
-                difficulty: parse_difficulty(&text(entry, "difficulty"))
+                goal: trimmed(entry, "goal"),
+                difficulty: parse_difficulty(&trimmed(entry, "difficulty"))
                     .unwrap_or(Difficulty::Medium),
             })
         })

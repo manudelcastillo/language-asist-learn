@@ -106,6 +106,16 @@ fn profile_block(store: &Store, lang: UiLanguage) -> Result<Option<String>> {
     Ok(ProfileRepo::current(store)?.map(|p| p.to_prompt_block(lang)))
 }
 
+/// El texto de `entry[key]` recortado; vacío si falta o no es texto.
+pub(crate) fn trimmed(entry: &serde_json::Value, key: &str) -> String {
+    entry
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
 /// Falla con `InvalidInput` si el repo no tiene permiso de lectura vigente.
 pub(crate) fn require_permission(repo: &Repo) -> Result<()> {
     if repo.permission_granted_at.is_none() {
