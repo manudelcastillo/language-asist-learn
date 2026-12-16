@@ -287,6 +287,11 @@ fn read_rejects_env_and_key_files() {
         ".netrc",
         ".npmrc",
         "py/.pypirc",
+        ".aws/credentials",
+        ".git-credentials",
+        "infra/terraform.tfstate",
+        "infra/prod.tfvars",
+        ".dockercfg",
     ] {
         write(&f.repo, rel, "SECRETO\n");
         assert_eq!(

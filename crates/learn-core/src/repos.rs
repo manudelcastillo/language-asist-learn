@@ -30,6 +30,11 @@ pub const DEFAULT_EXCLUSIONS: &[&str] = &[
     ".netrc",
     ".npmrc",
     ".pypirc",
+    "credentials",
+    ".git-credentials",
+    "*.tfstate",
+    "*.tfvars",
+    ".dockercfg",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
