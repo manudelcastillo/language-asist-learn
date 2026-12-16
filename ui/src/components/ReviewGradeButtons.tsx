@@ -3,21 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
 import type { Concept, Grade } from '../api/types'
 import ErrorMessage from './ErrorMessage'
+import { daysAfter } from './reviewDates'
 import { notifyReviewChanged } from './reviewEvents'
-
-/** `review::INTERVALS_DAYS`: días hasta el próximo repaso tras subir a la caja 1 a 5. */
-const INTERVALS_DAYS = [1, 3, 7, 16, 35]
-const MAX_LEVEL = 5
-
-/**
- * Días hasta el próximo repaso con `grade` desde la caja `level`, solo para
- * el rótulo del botón: la programación la decide el core al calificar.
- */
-function daysAfter(level: number, grade: Grade): number {
-  if (grade === 'again') return 1
-  const next = Math.min(level + (grade === 'easy' ? 2 : 1), MAX_LEVEL)
-  return INTERVALS_DAYS[next - 1]
-}
 
 const GRADES: Grade[] = ['again', 'good', 'easy']
 

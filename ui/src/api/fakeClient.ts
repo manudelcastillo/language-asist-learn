@@ -1,5 +1,6 @@
 import { AppError, type ApiClient } from './client'
 import { FakeWorkspace, slug, type FileMap, type StoredExercise } from './fakeExercises'
+import { daysAfter, localDate, nextLevel } from '../components/reviewDates'
 import { effectiveModel } from './models'
 import type {
   AiSettings,
@@ -162,9 +163,6 @@ const EXERCISE_CLASS: Partial<Record<OperationKind, number>> = {
   review: 2,
 }
 
-/** `review::INTERVALS_DAYS`: días hasta el próximo repaso tras subir a la caja 1 a 5. */
-const INTERVALS_DAYS = [1, 3, 7, 16, 35]
-const MAX_LEVEL = 5
 /** `review::MAX_CARDS` */
 const MAX_CARDS = 3
 /** "Comprobar" fallidos que hacen sugerir un ejercicio (`FAILED_CHECKS_TO_SUGGEST`). */
@@ -178,19 +176,9 @@ const DEFAULT_CARDS: CardInput[] = [
   { question: 'Pregunta de prueba 2', answer: 'Respuesta de prueba 2' },
 ]
 
-/** `YYYY-MM-DD` de la fecha local, `days` días después de hoy. */
-function localDate(days = 0): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
 /** `review::schedule`: nueva caja y fecha tras calificar un concepto en la caja `level`. */
 function scheduleBox(level: number, grade: Grade): { level: number; dueOn: string } {
-  const next =
-    grade === 'again' ? 0 : Math.min(level + (grade === 'easy' ? 2 : 1), MAX_LEVEL)
-  return { level: next, dueOn: localDate(next === 0 ? 1 : INTERVALS_DAYS[next - 1]) }
+  return { level: nextLevel(level, grade), dueOn: localDate(daysAfter(level, grade)) }
 }
 
 /** `review::same_name`: sin espacios alrededor y sin distinguir mayúsculas. */
