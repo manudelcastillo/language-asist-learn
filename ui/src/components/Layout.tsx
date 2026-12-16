@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAppState } from '../appState'
-import BrandMark from './BrandMark'
+import Breadcrumbs, { BreadcrumbsProvider } from './Breadcrumbs'
 import { useReviewSummary } from './reviewEvents'
 import ScrollToTop from './ScrollToTop'
 
@@ -27,20 +27,16 @@ function pageKind(pathname: string): PageKind {
 }
 
 /**
- * Clases del marco según la página. El plan lleva índice y contenido en dos
- * columnas con desplazamiento propio y necesita más ancho; el ejercicio
- * (explorador, editor y enunciado) ocupa además toda la ventana, con márgenes
- * estrechos (`app-shell--full`).
+ * Clases del marco según la página. Dos marcos: las pantallas de trabajo
+ * (plan, práctica y ejercicio) ocupan toda la ventana con paneles que se
+ * desplazan por su cuenta; las de documento van en una columna centrada
+ * (más ancha en Inicio).
  */
-const FRAME: Record<PageKind, { shell: string; scroll: string; main: string }> = {
-  exercise: {
-    shell: 'app-shell app-shell--full',
-    scroll: 'app-scroll app-scroll--panes',
-    main: 'app-main app-main--wide app-main--full',
-  },
-  learning: { shell: 'app-shell', scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--wide' },
-  home: { shell: 'app-shell', scroll: 'app-scroll', main: 'app-main app-main--page' },
-  form: { shell: 'app-shell', scroll: 'app-scroll', main: 'app-main' },
+const FRAME: Record<PageKind, { scroll: string; main: string }> = {
+  exercise: { scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--work' },
+  learning: { scroll: 'app-scroll app-scroll--panes', main: 'app-main app-main--work' },
+  home: { scroll: 'app-scroll', main: 'app-main app-main--page' },
+  form: { scroll: 'app-scroll', main: 'app-main' },
 }
 
 /** Marco de la app (cabecera + contenido). Sin perfil, todo lleva al onboarding. */
@@ -74,39 +70,38 @@ export default function Layout() {
   }
 
   return (
-    <div className={frame.shell}>
-      <header className="app-header">
-        <Link to="/" className="app-header__name">
-          <BrandMark />
-          {t('app.name')}
-        </Link>
-        {profile && (
-          <nav className="app-header__nav">
-            <NavLink
-              to="/repaso"
-              className="app-header__review"
-              aria-label={due > 0 ? t('nav.reviewDue', { count: due }) : undefined}
-            >
-              {t('nav.review')}
-              {due > 0 && (
-                <span className="chip chip--recommended app-header__count" aria-hidden="true">
-                  {due}
-                </span>
-              )}
-            </NavLink>
-            <NavLink to="/settings">{t('nav.settings')}</NavLink>
-          </nav>
-        )}
-      </header>
-      {/* La ventana nunca se desplaza: lo hace esta zona (o, en el plan y el ejercicio, sus paneles). */}
-      <div ref={scrollRef} className={frame.scroll} data-scroll-root>
-        <main className={frame.main}>
-          <Outlet />
-        </main>
+    <BreadcrumbsProvider>
+      <div className="app-shell">
+        <header className="app-header">
+          <Breadcrumbs />
+          {profile && (
+            <nav className="app-header__nav" aria-label={t('nav.main')}>
+              <NavLink
+                to="/repaso"
+                className="app-header__review"
+                aria-label={due > 0 ? t('nav.reviewDue', { count: due }) : undefined}
+              >
+                {t('nav.review')}
+                {due > 0 && (
+                  <span className="chip chip--recommended app-header__count" aria-hidden="true">
+                    {due}
+                  </span>
+                )}
+              </NavLink>
+              <NavLink to="/settings">{t('nav.settings')}</NavLink>
+            </nav>
+          )}
+        </header>
+        {/* La ventana nunca se desplaza: lo hace esta zona (o, en el plan y el ejercicio, sus paneles). */}
+        <div ref={scrollRef} className={frame.scroll} data-scroll-root>
+          <main className={frame.main}>
+            <Outlet />
+          </main>
+        </div>
+        {/* Cada página empieza arriba: el botón se reinicia al cambiar de ruta. */}
+        {/* En el ejercicio cada panel se desplaza por su cuenta y el botón taparía sus controles. */}
+        {pageKind(pathname) !== 'exercise' && <ScrollToTop key={pathname} />}
       </div>
-      {/* Cada página empieza arriba: el botón se reinicia al cambiar de ruta. */}
-      {/* En el ejercicio cada panel se desplaza por su cuenta y el botón taparía sus controles. */}
-      {pageKind(pathname) !== 'exercise' && <ScrollToTop key={pathname} />}
-    </div>
+    </BreadcrumbsProvider>
   )
 }

@@ -1,10 +1,11 @@
-import { act } from '@testing-library/react'
+import { act, within } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
 import { FakeClient, makeProfileInput } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
+import { useBreadcrumbs } from './breadcrumbsContext'
 import Layout from './Layout'
 import { notifyReviewChanged } from './reviewEvents'
 
@@ -68,7 +69,7 @@ describe('Layout: ancho del contenido', () => {
     expect(container.querySelector('main')!.className).toBe('app-main app-main--page')
   })
 
-  test('el ejercicio ocupa toda la ventana con paneles y márgenes estrechos', async () => {
+  test('el ejercicio es una pantalla de trabajo: toda la ventana, con paneles', async () => {
     const client = new FakeClient()
     await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
     const { container } = await renderWithApp(
@@ -81,12 +82,11 @@ describe('Layout: ancho del contenido', () => {
       </MemoryRouter>,
       client,
     )
-    expect(container.querySelector('.app-shell')!.className).toBe('app-shell app-shell--full')
     expect(container.querySelector('[data-scroll-root]')!.className).toBe('app-scroll app-scroll--panes')
-    expect(container.querySelector('main')!.className).toBe('app-main app-main--wide app-main--full')
+    expect(container.querySelector('main')!.className).toBe('app-main app-main--work')
   })
 
-  test('el plan va en paneles con el ancho amplio y márgenes normales', async () => {
+  test('el plan es la misma pantalla de trabajo que el ejercicio', async () => {
     const client = new FakeClient()
     await client.saveProfile(makeProfileInput({ knownLanguages: [{ name: 'Rust', level: 'advanced' }] }))
     const { container } = await renderWithApp(
@@ -99,9 +99,39 @@ describe('Layout: ancho del contenido', () => {
       </MemoryRouter>,
       client,
     )
-    expect(container.querySelector('.app-shell')!.className).toBe('app-shell')
     expect(container.querySelector('[data-scroll-root]')!.className).toBe('app-scroll app-scroll--panes')
-    expect(container.querySelector('main')!.className).toBe('app-main app-main--wide')
+    expect(container.querySelector('main')!.className).toBe('app-main app-main--work')
+  })
+})
+
+describe('Layout: migas', () => {
+  function Crumbs() {
+    useBreadcrumbs([{ label: 'React', to: '/learnings/l1' }, { label: 'Componentes' }])
+    return <p>con migas</p>
+  }
+
+  test('la página pone sus tramos tras LIA; el último es la página actual y al salir se quitan', async () => {
+    const client = new FakeClient()
+    await client.saveProfile(makeProfileInput())
+    const utils = await renderWithApp(
+      <MemoryRouter initialEntries={['/c']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/c" element={<><Crumbs /><Link to="/b">ir a otra página</Link></>} />
+            <Route path="/b" element={<p>sin migas</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+      client,
+    )
+    const crumbs = utils.getByRole('navigation', { name: 'Dónde estás' })
+    expect(within(crumbs).getByRole('link', { name: 'LIA' }).getAttribute('href')).toBe('/')
+    expect(within(crumbs).getByRole('link', { name: 'React' }).getAttribute('href')).toBe('/learnings/l1')
+    expect(within(crumbs).getByText('Componentes').getAttribute('aria-current')).toBe('page')
+
+    await act(async () => user.click(utils.getByRole('link', { name: 'ir a otra página' })))
+    expect(within(crumbs).queryByText('React')).toBeNull()
+    expect(within(crumbs).getAllByRole('listitem')).toHaveLength(1)
   })
 })
 

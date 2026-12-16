@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Concept } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
 import ProgressBar from '../components/ProgressBar'
 import ReviewCard from '../components/ReviewCard'
@@ -21,6 +22,7 @@ type Load =
  */
 export default function ReviewPage() {
   const { t } = useTranslation()
+  useBreadcrumbs([{ label: t('nav.review') }])
   const api = useApi()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [index, setIndex] = useState(0)

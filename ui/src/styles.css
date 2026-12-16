@@ -76,10 +76,12 @@
   --progress-height: 8px;
   /* Ancho del panel "Tu progreso" de la práctica. */
   --practice-panel-width: 22rem;
-  /* Margen lateral de la página; baja a 1.5rem en ventanas estrechas (ver abajo). */
-  --page-margin: 64px;
-  /* Aire sobre la cabecera y entre ella y el contenido (como en las capturas). */
-  --page-top: var(--space-12);
+  /* Margen lateral único: cabecera, barras laterales y columnas lo comparten. */
+  --page-margin: var(--space-6);
+  /* Aire entre la cabecera y el contenido de una página de documento. */
+  --page-top: var(--space-8);
+  /* Barra lateral de las pantallas de trabajo (índice del plan, árbol de archivos). */
+  --sidebar-width: 18rem;
   /* Texto de entrada bajo un título de página, y texto de lectura de la lección. */
   --font-size-lead: 1.125rem;
   --font-size-reading: 1.0625rem;
@@ -233,8 +235,9 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--page-top) var(--page-margin) 0;
-  font-size: var(--font-size-lead);
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--page-margin);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .app-header__name {
@@ -261,6 +264,53 @@ code {
 
 .brand-mark__cursor {
   fill: var(--color-green);
+}
+
+/* Migas: "LIA › React › Componentes › Práctica"; el último tramo es la página actual. */
+.breadcrumbs {
+  min-width: 0;
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breadcrumbs li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.breadcrumbs li + li::before {
+  content: '›';
+  color: var(--color-text-muted);
+}
+
+.breadcrumbs li > :is(a, span):not(.app-header__name) {
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.breadcrumbs a:not(.app-header__name) {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.breadcrumbs a:not(.app-header__name):hover {
+  color: var(--color-link);
+}
+
+.breadcrumbs span[aria-current='page'] {
+  color: var(--color-text);
 }
 
 .app-header__nav {
@@ -295,7 +345,7 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-/* Margen lateral de 64 px (24 px en ventanas estrechas); el ancho útil lo pone el max-width. */
+/* Página de documento: columna centrada; el ancho útil lo pone el max-width. */
 .app-main {
   flex: 1;
   width: 100%;
@@ -306,7 +356,6 @@ code {
 
 @media (max-width: 800px) {
   :root {
-    --page-margin: 1.5rem;
     --page-top: var(--space-6);
   }
 }
@@ -1354,9 +1403,10 @@ details[open] > summary {
 
 /* --- Página del plan --- */
 
-/* Índice y contenido en dos columnas: más ancho que el resto de páginas. */
-.app-main--wide {
-  max-width: calc(var(--content-width-wide) + 2 * var(--page-margin));
+/* Pantallas de trabajo (plan, práctica, ejercicio): toda la ventana, con el
+   mismo margen que la cabecera. */
+.app-main--work {
+  max-width: none;
 }
 
 /* Página del plan en ventana ancha: dos paneles con desplazamiento propio
@@ -1366,14 +1416,14 @@ details[open] > summary {
     overflow: hidden;
   }
 
-  .app-scroll--panes > .app-main--wide {
+  .app-scroll--panes > .app-main--work {
     height: 100%;
-    padding-block: var(--page-top) 0;
+    padding: var(--space-6) var(--page-margin) var(--page-margin);
   }
 
   .learning-page {
     display: grid;
-    grid-template-columns: var(--practice-panel-width) minmax(0, 1fr);
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     /* Una fila que ocupa el alto disponible y no crece con el contenido. */
     grid-template-rows: minmax(0, 1fr);
     gap: clamp(var(--space-8), 5vw, var(--space-16));
@@ -1383,19 +1433,24 @@ details[open] > summary {
 
   .learning-page .section-list {
     align-self: start;
-    max-height: calc(100% - var(--space-6));
+    max-height: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  /* La barra de desplazamiento cae en el margen de la página: el contenido llega
-     hasta el mismo borde que "Ajustes" en la cabecera. */
+  /* La lectura va centrada en el hueco junto al índice; la barra de
+     desplazamiento queda en el borde de la ventana. */
   .learning-page__pane {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    margin-right: calc(-1 * var(--space-4));
-    padding: 0 var(--space-4) var(--space-8) 0;
+    margin-right: calc(-1 * var(--page-margin));
+    padding: 0 var(--page-margin) var(--space-8) 0;
+  }
+
+  .learning-page__pane > * {
+    max-width: var(--lesson-column-max-width);
+    margin-inline: auto;
   }
 }
 
@@ -2165,9 +2220,16 @@ textarea.code-editor--fallback {
 /* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
    derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
 
-/* La lección se queda en una columna de lectura; la práctica, sin índice, usa todo el ancho. */
+/* La lección se queda en una columna de lectura; la práctica, sin índice, en
+   una más ancha, centrada como Inicio. */
 .learning-page--practice .learning-page__main {
   max-width: none;
+}
+
+@media (min-width: 801px) {
+  .learning-page--practice .learning-page__pane > * {
+    max-width: var(--content-width-wide);
+  }
 }
 
 @media (min-width: 801px) {
@@ -2187,10 +2249,6 @@ textarea.code-editor--fallback {
   margin: 0 0 var(--space-3);
   color: var(--color-text-muted);
   font-size: var(--font-size-lead);
-}
-
-.practice-view__back {
-  font-size: 0.875rem;
 }
 
 /* Franja de progreso arriba y, debajo, el contenido a todo el ancho. */
@@ -2439,17 +2497,6 @@ textarea.code-editor--fallback {
   border: 0;
 }
 
-/* A todo el ancho de la ventana, con márgenes estrechos también en la cabecera: el
-   editor necesita el sitio más que el aire de las páginas de lectura. */
-.app-shell--full {
-  --page-margin: var(--space-6);
-  --page-top: var(--space-5);
-}
-
-.app-main--full {
-  max-width: none;
-}
-
 .exercise-page {
   display: flex;
   flex-direction: column;
@@ -2460,11 +2507,6 @@ textarea.code-editor--fallback {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.exercise-page__back {
-  align-self: flex-start;
-  font-size: 0.875rem;
 }
 
 .exercise-page__title {
@@ -3143,10 +3185,6 @@ textarea.code-editor--fallback {
 /* Ventana ancha: la página ocupa el alto disponible y cada zona se desplaza
    por su cuenta; la zona común no se mueve. */
 @media (min-width: 801px) {
-  .app-scroll--panes > .app-main--full {
-    padding: var(--space-4) var(--page-margin) var(--page-margin);
-  }
-
   .exercise-page {
     height: 100%;
     min-height: 0;
@@ -3162,7 +3200,7 @@ textarea.code-editor--fallback {
   .exercise-workbench {
     display: grid;
     flex: 1;
-    grid-template-columns: 15rem minmax(0, 1fr) 24rem;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 24rem;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
     gap: var(--space-4);

@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useMatch, useParams, useSearchParams } from 
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
 import OperationProgress from '../components/OperationProgress'
 import PlanActions from '../components/PlanActions'
@@ -148,6 +149,12 @@ function LoadedLearning({
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0
   }, [selectedSectionId, pathname])
+
+  useBreadcrumbs([
+    { label: detail.technology, to: `/learnings/${id}` },
+    ...(selected ? [{ label: selected.title, to: `/learnings/${id}?s=${selected.id}` }] : []),
+    ...(practicing ? [{ label: t('nav.practice') }] : []),
+  ])
   // Sustituye la entrada del historial (no una por cada clic en el índice) y
   // solo cambia `?s=`: se queda en la vista actual.
   const select = useCallback(

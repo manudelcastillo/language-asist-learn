@@ -35,7 +35,7 @@ export default function PracticeView() {
 function Practice({ section }: { section: Section }) {
   const { t } = useTranslation()
   const api = useApi()
-  const { detail, setDetail } = usePlan()
+  const { setDetail } = usePlan()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const code = section.codeExercises
@@ -59,10 +59,6 @@ function Practice({ section }: { section: Section }) {
         <h1>{t('practice.pageTitle', { section: section.title })}</h1>
         <p className="practice-view__subtitle">{t(code ? 'practice.pageSubtitle' : 'quiz.pageSubtitle')}</p>
         <div className="practice-view__bar">
-          <Link to={`/learnings/${detail.id}?s=${section.id}`} className="practice-view__back">
-            <span aria-hidden="true">← </span>
-            {t('practice.backToLesson')}
-          </Link>
           <button
             type="button"
             role="switch"

@@ -5,12 +5,14 @@ import { toast } from 'sonner'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { Repo } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
 import PermissionPanel from '../components/PermissionPanel'
 
 /** Alta de un aprendizaje: desde una carpeta local (con permiso) o desde una palabra clave. */
 export default function NewLearning() {
   const { t } = useTranslation()
+  useBreadcrumbs([{ label: t('newLearning.title') }])
   const api = useApi()
   const navigate = useNavigate()
   const keywordId = useId()

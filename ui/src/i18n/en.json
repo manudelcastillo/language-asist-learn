@@ -5,6 +5,10 @@
     "scrollToTop": "Back to top"
   },
   "nav": {
+    "breadcrumbs": "You are here",
+    "main": "Main",
+    "practice": "Practice",
+    "exercise": "Exercise {{position}}",
     "settings": "Settings",
     "review": "Review",
     "reviewDue_one": "Review, {{count}} due",
@@ -408,7 +412,6 @@
       "title": "Your progress",
       "count": "{{done}} of {{total}}"
     },
-    "backToLesson": "Back to the lesson",
     "difficulty": {
       "easy": "Easy",
       "medium": "Medium",
@@ -437,8 +440,6 @@
     "title": "Exercise",
     "heading": "Exercise {{position}} · {{title}}",
     "notFound": "Exercise not found",
-    "backToPlan": "Back to the plan",
-    "backToPractice": "Back to practice",
     "backHome": "Back to Home",
     "goal": "Goal",
     "failedNote": "Reason: {{note}}",

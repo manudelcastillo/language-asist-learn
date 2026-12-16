@@ -111,7 +111,10 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 - **Espaciado:** solo la escala `--space-1` … `--space-16` (0.25rem a 4rem). Entre bloques de una página, `--space-6`/`--space-8`; dentro de una tarjeta, `--space-3`/`--space-4`.
 - **Radios:** `--radius` (10px) para controles; `--radius-card` (12px) para tarjetas y paneles; 6px para cajitas pequeñas (etiqueta de lenguaje, código en línea); `--radius-pill` para píldoras y barras.
 - **Alturas:** `--control-height` (2.5rem) campos y botones normales; `--button-height-lg` (3.25rem) botones de acción de página; 1.5rem botones de icono en paneles densos.
-- **Página:** margen lateral `--page-margin` (64px; 1.5rem por debajo de 800px de ancho). Formularios a `--content-width` (48rem); Inicio y Práctica a `--content-width-wide` (72rem); la lección y el ejercicio en paneles.
+- **Cabecera:** fina (3.5rem) con una línea debajo; a la izquierda las migas (`Breadcrumbs`: "LIA › React › Componentes › Práctica"), a la derecha Repaso y Ajustes. Cada página pone sus tramos con `useBreadcrumbs`; no hay enlaces "← Volver a…" sueltos.
+- **Página:** un solo margen lateral, `--page-margin` (1.5rem), para la cabecera y todo lo demás. Dos marcos:
+  - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): toda la ventana, barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan, árbol de archivos) y paneles con desplazamiento propio. La lección se centra a `--lesson-column-max-width` en el hueco junto al índice; la práctica, sin índice, a `--content-width-wide`.
+  - **Documento** (Inicio, repaso, conceptos, ajustes, repo): columna centrada a `--content-width` (48rem), Inicio a `--content-width-wide` (72rem).
 - **Sombras:** solo para lo que flota (menús, avisos flotantes, botón de subir): `--shadow-float`. Las tarjetas no llevan sombra.
 
 ---
@@ -139,6 +142,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Calificación | `ReviewGradeButtons` (`.review-grade__button`) | Otra vez / Bien / Fácil, cada uno con cuándo vuelve; "Bien" es el principal |
 | Tarjeta de repaso | `ReviewCard` (`.review-card`) | un concepto del repaso: antetítulo con el plan, pregunta, respuesta hundida al descubrirla y calificación |
 | Tarjeta de pregunta | `QuizRoundPlayer` (`.quiz-card`, `.quiz-option`) | una pregunta de decisión de la práctica, con su resultado (`QuizResultView`) |
+| Migas | `Breadcrumbs` + `useBreadcrumbs` (`.breadcrumbs`, `nav` "Dónde estás") | dónde estás, en la cabecera; el último tramo con `aria-current="page"` |
 | Contador en la cabecera | `.chip.chip--recommended.app-header__count` con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
 | Aviso | `.warning-message` (`role="note"`) | algo a saber antes de seguir |

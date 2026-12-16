@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { AppError } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { FileRead, Repo, Technology } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ConfirmButton from '../components/ConfirmButton'
 import ErrorMessage from '../components/ErrorMessage'
 import FileReads from '../components/FileReads'
@@ -106,6 +107,7 @@ function LoadedRepo({
   const navigate = useNavigate()
   const techTitleId = useId()
   const { repo, technologies, reads, plans } = data
+  useBreadcrumbs([{ label: repo.name }])
   const granted = repo.permissionGrantedAt !== null
   const detection = useOperation({ kind: 'detect', repoId: repo.id })
   const detecting = detection?.status === 'running'

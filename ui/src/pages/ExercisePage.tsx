@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import { AppError } from '../api/client'
-import type { ExerciseDetail } from '../api/types'
+import type { ExerciseDetail, LearningDetail } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
 import ExerciseStatusChip, { DifficultyChip } from '../components/ExerciseStatusChip'
 import PracticeReviewBanner from '../components/PracticeReviewBanner'
@@ -80,7 +81,8 @@ function LoadedExercise({
   const { t } = useTranslation()
   const api = useApi()
   const [reloadError, setReloadError] = useState<unknown>(null)
-  const planGone = usePlanGone(exercise.learningId)
+  const plan = usePlan(exercise.learningId)
+  const planGone = plan === 'gone'
   const prepared = exercise.status === 'ready' || exercise.status === 'passed'
   // Modo repaso: viene de "Rehacer ejercicio" en "Repaso de hoy".
   const [searchParams] = useSearchParams()
@@ -110,16 +112,22 @@ function LoadedExercise({
 
   const exitPath = planGone ? '/' : planPath
 
+  // Plan › sección › Práctica › Ejercicio N (lo que se sepa del plan).
+  const known = plan !== 'gone' && plan !== null ? plan : null
+  const section = known?.sections.find((s) => s.id === exercise.sectionId)
+  useBreadcrumbs([
+    ...(known ? [{ label: known.technology, to: `/learnings/${known.id}` }] : []),
+    ...(known && section
+      ? [
+          { label: section.title, to: `/learnings/${known.id}?s=${section.id}` },
+          { label: t('nav.practice'), to: planPath },
+        ]
+      : []),
+    { label: t('nav.exercise', { position: exercise.position }) },
+  ])
+
   const header = (menu?: ReactNode) => (
     <header className="exercise-page__header">
-      <Link to={exitPath} className="exercise-page__back">
-        <span aria-hidden="true">← </span>
-        {planGone
-          ? t('exercise.backHome')
-          : exercise.sectionId === null
-            ? t('exercise.backToPlan')
-            : t('exercise.backToPractice')}
-      </Link>
       <div className="exercise-page__title">
         <h1>{t('exercise.heading', { position: exercise.position, title: exercise.title })}</h1>
         <DifficultyChip difficulty={exercise.difficulty} />
@@ -152,23 +160,23 @@ function LoadedExercise({
 }
 
 /** El plan del ejercicio ya no existe (la vuelta lleva entonces a Inicio). */
-function usePlanGone(learningId: string): boolean {
+function usePlan(learningId: string): LearningDetail | 'gone' | null {
   const api = useApi()
-  const [gone, setGone] = useState(false)
+  const [plan, setPlan] = useState<LearningDetail | 'gone' | null>(null)
   useEffect(() => {
     let active = true
     api.getLearning(learningId).then(
-      () => {
-        if (active) setGone(false)
+      (detail) => {
+        if (active) setPlan(detail)
       },
       (error: unknown) => {
-        // Con otro error el enlace al plan sigue valiendo.
-        if (active) setGone(AppError.from(error).kind === 'notFound')
+        // Con otro error el enlace al plan sigue valiendo (sin nombres en las migas).
+        if (active) setPlan(AppError.from(error).kind === 'notFound' ? 'gone' : null)
       },
     )
     return () => {
       active = false
     }
   }, [api, learningId])
-  return gone
+  return plan
 }

@@ -5,6 +5,10 @@
     "scrollToTop": "Volver arriba"
   },
   "nav": {
+    "breadcrumbs": "Dónde estás",
+    "main": "Principal",
+    "practice": "Práctica",
+    "exercise": "Ejercicio {{position}}",
     "settings": "Ajustes",
     "review": "Repaso",
     "reviewDue_one": "Repaso, {{count}} pendiente",
@@ -408,7 +412,6 @@
       "title": "Tu progreso",
       "count": "{{done}} de {{total}}"
     },
-    "backToLesson": "Volver a la lección",
     "difficulty": {
       "easy": "Fácil",
       "medium": "Media",
@@ -437,8 +440,6 @@
     "title": "Ejercicio",
     "heading": "Ejercicio {{position}} · {{title}}",
     "notFound": "Ejercicio no encontrado",
-    "backToPlan": "Volver al plan",
-    "backToPractice": "Volver a la práctica",
     "backHome": "Volver a Inicio",
     "goal": "Objetivo",
     "failedNote": "Motivo: {{note}}",

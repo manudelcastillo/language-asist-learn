@@ -6,6 +6,7 @@ import { useApi } from '../api/ApiContext'
 import type { AppSettings, UiLanguage } from '../api/types'
 import { useAppState } from '../appState'
 import AiSetupForm from '../components/AiSetupForm'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
 import ExercisesSettings from '../components/ExercisesSettings'
 import ProfileForm from '../components/ProfileForm'
@@ -19,6 +20,7 @@ const EXERCISES_SECTION = 'settings-exercises'
 export default function Settings() {
   const { t, i18n } = useTranslation()
   const { profile } = useAppState()
+  useBreadcrumbs([{ label: t('nav.settings') }])
 
   return (
     <section>

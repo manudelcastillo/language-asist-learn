@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useApi } from '../api/ApiContext'
 import type { Concept } from '../api/types'
+import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ConceptEditor from '../components/ConceptEditor'
 import ConfirmButton from '../components/ConfirmButton'
 import ErrorMessage from '../components/ErrorMessage'
@@ -30,6 +31,7 @@ type Load =
  */
 export default function ConceptsPage() {
   const { t } = useTranslation()
+  useBreadcrumbs([{ label: t('nav.review'), to: '/repaso' }, { label: t('review.concepts.title') }])
   const api = useApi()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [actionError, setActionError] = useState<unknown>(null)

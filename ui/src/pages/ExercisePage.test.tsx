@@ -3,9 +3,10 @@ import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AppError } from '../api/client'
-import { FakeClient, type ExerciseSeed } from '../api/fakeClient'
+import { FakeClient, makeProfileInput, type ExerciseSeed } from '../api/fakeClient'
 import { renderWithApp } from '../test/renderWithApp'
 import { userShim as user } from '../test/userShim'
+import Layout from '../components/Layout'
 import ExercisePage from './ExercisePage'
 import { AUTOSAVE_DELAY_MS } from './useExerciseFiles'
 
@@ -33,12 +34,19 @@ function setup(seed: ExerciseSeed = {}) {
 
 async function renderPage(client: FakeClient, exerciseId: string) {
   // Router de datos, como en la app: la página bloquea la salida con cambios sin guardar.
+  // Dentro del marco, como en la app: las migas de la cabecera llevan de vuelta.
+  if (!(await client.getProfile())) await client.saveProfile(makeProfileInput())
   const router = createMemoryRouter(
     [
-      { path: '/', element: <p>página de inicio</p> },
-      { path: '/learnings/:learningId', element: <p>página del plan</p> },
-      { path: '/learnings/:learningId/practice', element: <p>práctica de la sección</p> },
-      { path: '/exercises/:exerciseId', element: <ExercisePage /> },
+      {
+        element: <Layout />,
+        children: [
+          { path: '/', element: <p>página de inicio</p> },
+          { path: '/learnings/:learningId', element: <p>página del plan</p> },
+          { path: '/learnings/:learningId/practice', element: <p>práctica de la sección</p> },
+          { path: '/exercises/:exerciseId', element: <ExercisePage /> },
+        ],
+      },
     ],
     { initialEntries: [`/exercises/${exerciseId}`] },
   )
@@ -52,6 +60,9 @@ async function renderPage(client: FakeClient, exerciseId: string) {
   return router
 }
 
+/** Las migas de la cabecera ("Dónde estás"). */
+const crumbs = () => screen.getByRole('navigation', { name: 'Dónde estás' })
+const crumb = (name: string | RegExp) => within(crumbs()).getByRole('link', { name })
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const editor = (path: string) => screen.getByRole('textbox', { name: path }) as HTMLTextAreaElement
 const tabs = () => screen.getByRole('tablist', { name: 'Archivos abiertos' })
@@ -69,29 +80,38 @@ async function flushAll() {
 }
 
 describe('ExercisePage: cabecera', () => {
-  test('título con su número, dificultad, estado y vuelta a la práctica de su sección', async () => {
-    const { client, exercise } = setup()
+  test('título con su número, dificultad, estado y migas hasta la práctica de su sección', async () => {
+    const { client, learning, exercise } = setup()
     await renderPage(client, exercise.id)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ejercicio 1 · Sumar')
     expect(screen.getByText('Fácil')).toBeTruthy()
     expect(screen.getByText('Listo')).toBeTruthy()
-    const back = screen.getByRole('link', { name: /Volver a la práctica/ })
-    expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}/practice?s=${exercise.sectionId}`)
+    const section = learning.sections.find((s) => s.id === exercise.sectionId)!
+    expect((await within(crumbs()).findByRole('link', { name: learning.technology })).getAttribute('href')).toBe(
+      `/learnings/${learning.id}`,
+    )
+    expect(crumb(section.title).getAttribute('href')).toBe(`/learnings/${learning.id}?s=${section.id}`)
+    expect(crumb('Práctica').getAttribute('href')).toBe(`/learnings/${learning.id}/practice?s=${section.id}`)
+    expect(within(crumbs()).getByText('Ejercicio 1').getAttribute('aria-current')).toBe('page')
   })
 
-  test('un ejercicio sin sección vuelve "al plan", a su lección, donde se lista', async () => {
-    const { client, exercise } = setup({ sectionId: null })
+  test('un ejercicio sin sección lleva por las migas a su plan, donde se lista', async () => {
+    const { client, learning, exercise } = setup({ sectionId: null })
     await renderPage(client, exercise.id)
-    const back = screen.getByRole('link', { name: /Volver al plan/ })
-    expect(back.getAttribute('href')).toBe(`/learnings/${exercise.learningId}`)
+    expect((await within(crumbs()).findByRole('link', { name: learning.technology })).getAttribute('href')).toBe(
+      `/learnings/${learning.id}`,
+    )
+    expect(within(crumbs()).queryByRole('link', { name: 'Práctica' })).toBeNull()
   })
 
-  test('si el plan ya no existe, la vuelta lleva a Inicio', async () => {
-    const { client, exercise } = setup()
+  test('si el plan ya no existe, las migas solo llevan a Inicio', async () => {
+    const { client, learning, exercise } = setup()
     client.failWith('getLearning', new AppError('notFound', 'no encontrado: plan'))
     await renderPage(client, exercise.id)
-    const back = await screen.findByRole('link', { name: /Volver a Inicio/ })
-    expect(back.getAttribute('href')).toBe('/')
+    await act(async () => {})
+    expect(within(crumbs()).queryByRole('link', { name: learning.technology })).toBeNull()
+    expect(crumb('LIA').getAttribute('href')).toBe('/')
+    expect(within(crumbs()).getByText('Ejercicio 1')).toBeTruthy()
   })
 
   test('un ejercicio que no existe muestra el aviso', async () => {
@@ -343,7 +363,7 @@ describe('ExercisePage: preparado', () => {
   test('salir con cambios pendientes los guarda antes de irse', async () => {
     const { client, exercise } = await ready()
     fireEvent.change(editor('src/main.py'), { target: { value: 'antes de salir' } })
-    await act(async () => user.click(screen.getByRole('link', { name: /Volver a la práctica/ })))
+    await act(async () => user.click(crumb('Práctica')))
     expect(await screen.findByText('práctica de la sección')).toBeTruthy()
     expect((await client.readExerciseFile(exercise.id, 'src/main.py')).text).toBe('antes de salir')
   })
@@ -352,7 +372,7 @@ describe('ExercisePage: preparado', () => {
     const { client } = await ready()
     client.failWith('writeExerciseFile', new AppError('io', 'disco lleno'))
     fireEvent.change(editor('src/main.py'), { target: { value: 'no se guarda' } })
-    const back = () => screen.getByRole('link', { name: /Volver a la práctica/ })
+    const back = () => crumb('Práctica')
     await act(async () => user.click(back()))
     const dialog = await screen.findByRole('alertdialog', { name: 'Cambios sin guardar' })
     expect(dialog.textContent).toContain('src/main.py')

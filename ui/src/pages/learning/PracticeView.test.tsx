@@ -3,10 +3,11 @@ import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, test, vi } from 'vitest'
 import { AppError } from '../../api/client'
-import { FakeClient, type LearningSeed } from '../../api/fakeClient'
+import { FakeClient, makeProfileInput, type LearningSeed } from '../../api/fakeClient'
 import type { Exercise, LearningDetail } from '../../api/types'
 import { renderWithApp } from '../../test/renderWithApp'
 import { userShim as user } from '../../test/userShim'
+import Layout from '../../components/Layout'
 import LearningPage from '../LearningPage'
 import LessonView from './LessonView'
 import PracticeView from './PracticeView'
@@ -23,23 +24,26 @@ function LocationProbe() {
   return <p data-testid="location">{pathname + search}</p>
 }
 
-/** Como en la app: la página del plan con sus dos vistas. */
+/** Como en la app: la página del plan con sus dos vistas, dentro del marco (con las migas). */
 async function renderPage(client: FakeClient, path: string) {
+  if (!(await client.getProfile())) await client.saveProfile(makeProfileInput())
   await renderWithApp(
     <StrictMode>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route
-            path="/learnings/:learningId"
-            element={
-              <>
-                <LearningPage />
-                <LocationProbe />
-              </>
-            }
-          >
-            <Route index element={<LessonView />} />
-            <Route path="practice" element={<PracticeView />} />
+          <Route element={<Layout />}>
+            <Route
+              path="/learnings/:learningId"
+              element={
+                <>
+                  <LearningPage />
+                  <LocationProbe />
+                </>
+              }
+            >
+              <Route index element={<LessonView />} />
+              <Route path="practice" element={<PracticeView />} />
+            </Route>
           </Route>
         </Routes>
       </MemoryRouter>
@@ -61,6 +65,9 @@ function setup(seed: LearningSeed = {}) {
 }
 
 const nav = () => screen.getByRole('navigation', { name: 'Secciones' })
+/** El tramo de las migas que lleva a la lección de la sección. */
+const crumb = (name: string) =>
+  within(screen.getByRole('navigation', { name: 'Dónde estás' })).getByRole('link', { name })
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 const location = () => screen.getByTestId('location').textContent
 const progressPanel = () => screen.getByRole('complementary', { name: 'Tu progreso' })
@@ -75,14 +82,15 @@ function deferred<T>() {
 }
 
 describe('PracticeView', () => {
-  test('título con la sección, subtítulo y enlace de vuelta a la lección', async () => {
+  test('título con la sección, subtítulo y migas de vuelta a la lección', async () => {
     const { client, learning, section, practicePath } = setup()
     await renderPage(client, practicePath())
     expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Ownership' })).toBeTruthy()
     // El título de la sección no se repite como otro h1.
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Elige un ejercicio. Empieza por el recomendado.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Volver a la lección/ }).getAttribute('href')).toBe(
+    const crumbs = screen.getByRole('navigation', { name: 'Dónde estás' })
+    expect((await within(crumbs).findByRole('link', { name: 'Ownership' })).getAttribute('href')).toBe(
       `/learnings/${learning.id}?s=${section.id}`,
     )
     // Como en la captura, la práctica va sin el índice de secciones.
@@ -210,7 +218,7 @@ describe('PracticeView', () => {
       )
       await renderPage(client, practicePath())
       user.click(button('Practicar'))
-      user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
+      user.click(crumb('Ownership'))
       expect(screen.queryByRole('heading', { level: 1, name: /^Práctica/ })).toBeNull()
 
       await act(async () => fail(new AppError('ai.network', 'sin red')))
@@ -269,7 +277,7 @@ describe('PracticeView', () => {
       user.click(button('Practicar'))
       expect(button(/Preparando ejercicios/).disabled).toBe(true)
 
-      user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
+      user.click(crumb('Ownership'))
       expect(screen.queryByRole('heading', { level: 1, name: /^Práctica/ })).toBeNull()
       // En la lección vuelve el índice.
       expect(screen.getByRole('navigation', { name: 'Secciones' })).toBeTruthy()
@@ -298,7 +306,7 @@ describe('PracticeView', () => {
       user.click(screen.getByRole('link', { name: 'Ir a la práctica' }))
       expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Préstamos' })).toBeTruthy()
       expect(button('Practicar').disabled).toBe(false)
-      user.click(screen.getByRole('link', { name: /Volver a la lección/ }))
+      user.click(crumb('Préstamos'))
       user.click(within(nav()).getByRole('button', { name: /Ownership/ }))
       user.click(screen.getByRole('link', { name: 'Ir a la práctica' }))
       expect(screen.getByRole('heading', { level: 1, name: 'Práctica · Ownership' })).toBeTruthy()
