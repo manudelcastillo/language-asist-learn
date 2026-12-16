@@ -18,7 +18,7 @@ App de escritorio (Tauri 2 + React) para aprender una tecnología con ayuda de l
 
 ## Cuidado
 
-- Nunca `git push` (no hay remoto).
+- Remoto `origin` en GitHub (privado). Solo `git push` cuando el usuario lo pida; nunca `--force` sin que lo pida.
 - Las pruebas y lanzamientos no tocan los datos reales del usuario (`~/.local/share/language-asist-learn`, `~/language-asist-learn`, el llavero del sistema): usa un `XDG_DATA_HOME` temporal.
 - En Docker solo se tocan objetos con la etiqueta `lal=1`.
 - El trabajo de IA de pago (explorar, generar, proponer, preparar) nunca se lanza dos veces ni se lanza solo sin que el usuario lo pida.
