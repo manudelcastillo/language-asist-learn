@@ -3,17 +3,16 @@
 //! Sirve también para endpoints compatibles: la URL base es configurable.
 
 use async_trait::async_trait;
-use futures::future;
-use futures::stream::{self, BoxStream, StreamExt};
+use futures::stream::BoxStream;
 use reqwest::{Method, RequestBuilder, Response};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::sse::{SseEvent, SseParser};
 use super::{
     AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
-    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, chat_tools_parts, check_status,
+    map_status, parse_json, tool_result_text,
 };
 use crate::settings::ProviderKind;
 
@@ -198,25 +197,11 @@ impl<'a> ToolsBody<'a> {
     /// `req.system` va como primer mensaje con rol `system`; `raw` del
     /// asistente se ignora. Un resultado con error lleva el prefijo `ERROR: `.
     fn new(req: &'a ToolRequest) -> Self {
-        let system = req
-            .system
-            .iter()
-            .map(|content| json!({"role": "system", "content": content}));
-        let rest = req.messages.iter().flat_map(wire_messages);
-        let tools = req.tools.iter().map(|tool| {
-            json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.input_schema,
-                }
-            })
-        });
+        let (messages, tools) = chat_tools_parts(req, wire_messages);
         Self {
             model: &req.model,
-            messages: system.chain(rest).collect(),
-            tools: tools.collect(),
+            messages,
+            tools,
             max_completion_tokens: req.max_tokens,
         }
     }
@@ -250,11 +235,7 @@ fn wire_messages(message: &AgentMessage) -> Vec<serde_json::Value> {
         AgentMessage::ToolResults(results) => results
             .iter()
             .map(|result| {
-                let content = if result.is_error {
-                    format!("ERROR: {}", result.content)
-                } else {
-                    result.content.clone()
-                };
+                let content = tool_result_text(result);
                 json!({"role": "tool", "tool_call_id": result.call_id, "content": content})
             })
             .collect(),
@@ -411,43 +392,14 @@ struct WireModel {
     id: String,
 }
 
-async fn parse_json<T: DeserializeOwned>(response: Response) -> Result<T, AiError> {
-    Ok(check_status(response).await?.json().await?)
-}
-
 // --- Streaming ---
 
-/// Convierte el cuerpo SSE en eventos. El stream termina tras el primer
-/// `Done` o el primer error; si el cuerpo acaba antes de `data: [DONE]`,
-/// emite un error.
+/// Convierte el cuerpo SSE en eventos; acaba con `[DONE]`.
 fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, AiError>> {
     let mut decoder = EventDecoder::default();
-    response
-        .bytes_stream()
-        .map(Some)
-        .chain(stream::once(future::ready(None)))
-        .map(move |chunk| match chunk {
-            Some(Ok(chunk)) => decoder.push(&chunk),
-            Some(Err(err)) => vec![Err(err.into())],
-            // Fin del cuerpo: último evento sin línea en blanco y, si no hubo
-            // `Done` (el `scan` corta tras él), el stream estaba truncado.
-            None => {
-                let mut tail = decoder.finish();
-                tail.push(Err(AiError::InvalidResponse(
-                    "el stream terminó sin [DONE]".into(),
-                )));
-                tail
-            }
-        })
-        .flat_map(stream::iter)
-        .scan(false, |finished, item| {
-            if *finished {
-                return future::ready(None);
-            }
-            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
-            future::ready(Some(item))
-        })
-        .boxed()
+    super::stream_events(response, "el stream terminó sin [DONE]", move |chunk| {
+        decoder.push(chunk)
+    })
 }
 
 /// Traduce los chunks SSE de Chat Completions a [`StreamEvent`].
@@ -463,17 +415,13 @@ struct EventDecoder {
 }
 
 impl EventDecoder {
-    fn push(&mut self, chunk: &[u8]) -> Vec<Result<StreamEvent, AiError>> {
-        self.parser
-            .push(chunk)
-            .into_iter()
-            .filter_map(|event| self.decode(event).transpose())
-            .collect()
-    }
-
-    fn finish(&mut self) -> Vec<Result<StreamEvent, AiError>> {
-        self.parser
-            .finish()
+    /// Los eventos de un trozo del cuerpo; `None` al acabar el cuerpo.
+    fn push(&mut self, chunk: Option<&[u8]>) -> Vec<Result<StreamEvent, AiError>> {
+        let events = match chunk {
+            Some(chunk) => self.parser.push(chunk),
+            None => self.parser.finish(),
+        };
+        events
             .into_iter()
             .filter_map(|event| self.decode(event).transpose())
             .collect()

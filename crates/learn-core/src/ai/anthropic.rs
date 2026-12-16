@@ -1,8 +1,7 @@
 //! Proveedor Anthropic (API Messages) sobre HTTP con `reqwest`.
 
 use async_trait::async_trait;
-use futures::future;
-use futures::stream::{self, BoxStream, StreamExt};
+use futures::stream::BoxStream;
 use reqwest::{Method, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -10,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::sse::{SseEvent, SseParser};
 use super::{
     AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
-    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, parse_json,
 };
 use crate::settings::ProviderKind;
 
@@ -408,43 +407,16 @@ struct WireModel {
     display_name: Option<String>,
 }
 
-async fn parse_json<T: DeserializeOwned>(response: Response) -> Result<T, AiError> {
-    Ok(check_status(response).await?.json().await?)
-}
-
 // --- Streaming ---
 
-/// Convierte el cuerpo SSE en eventos. El stream termina tras el primer
-/// `Done` o el primer error; si el cuerpo acaba antes de `message_stop`,
-/// emite un error.
+/// Convierte el cuerpo SSE en eventos; acaba con `message_stop`.
 fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, AiError>> {
     let mut decoder = EventDecoder::default();
-    response
-        .bytes_stream()
-        .map(Some)
-        .chain(stream::once(future::ready(None)))
-        .map(move |chunk| match chunk {
-            Some(Ok(chunk)) => decoder.push(&chunk),
-            Some(Err(err)) => vec![Err(err.into())],
-            // Fin del cuerpo: último evento sin línea en blanco y, si no hubo
-            // `Done` (el `scan` corta tras él), el stream estaba truncado.
-            None => {
-                let mut tail = decoder.finish();
-                tail.push(Err(AiError::InvalidResponse(
-                    "el stream terminó sin message_stop".into(),
-                )));
-                tail
-            }
-        })
-        .flat_map(stream::iter)
-        .scan(false, |finished, item| {
-            if *finished {
-                return future::ready(None);
-            }
-            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
-            future::ready(Some(item))
-        })
-        .boxed()
+    super::stream_events(
+        response,
+        "el stream terminó sin message_stop",
+        move |chunk| decoder.push(chunk),
+    )
 }
 
 /// Traduce los eventos SSE de Anthropic a [`StreamEvent`] acumulando el uso.
@@ -457,17 +429,13 @@ struct EventDecoder {
 }
 
 impl EventDecoder {
-    fn push(&mut self, chunk: &[u8]) -> Vec<Result<StreamEvent, AiError>> {
-        self.parser
-            .push(chunk)
-            .into_iter()
-            .filter_map(|event| self.decode(event).transpose())
-            .collect()
-    }
-
-    fn finish(&mut self) -> Vec<Result<StreamEvent, AiError>> {
-        self.parser
-            .finish()
+    /// Los eventos de un trozo del cuerpo; `None` al acabar el cuerpo.
+    fn push(&mut self, chunk: Option<&[u8]>) -> Vec<Result<StreamEvent, AiError>> {
+        let events = match chunk {
+            Some(chunk) => self.parser.push(chunk),
+            None => self.parser.finish(),
+        };
+        events
             .into_iter()
             .filter_map(|event| self.decode(event).transpose())
             .collect()

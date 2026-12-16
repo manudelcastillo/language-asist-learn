@@ -3,16 +3,15 @@
 //! Ollama no usa API key ni cabeceras de autenticación.
 
 use async_trait::async_trait;
-use futures::future;
-use futures::stream::{self, BoxStream, StreamExt};
+use futures::stream::BoxStream;
 use reqwest::{Method, RequestBuilder, Response};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{
     AgentMessage, AiError, AiProvider, Call, ChatRequest, ChatResponse, HttpClients, ModelInfo,
-    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, check_status, map_status,
+    Role, StreamEvent, ToolCall, ToolRequest, ToolResponse, Usage, chat_tools_parts, check_status,
+    map_status, parse_json, tool_result_text,
 };
 use crate::settings::ProviderKind;
 
@@ -198,25 +197,11 @@ impl<'a> ToolsBody<'a> {
     /// `req.system` va como primer mensaje con rol `system`; `raw` del
     /// asistente se ignora. Un resultado con error lleva el prefijo `ERROR: `.
     fn new(req: &'a ToolRequest) -> Self {
-        let system = req
-            .system
-            .iter()
-            .map(|content| json!({"role": "system", "content": content}));
-        let rest = req.messages.iter().flat_map(wire_messages);
-        let tools = req.tools.iter().map(|tool| {
-            json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.input_schema,
-                }
-            })
-        });
+        let (messages, tools) = chat_tools_parts(req, wire_messages);
         Self {
             model: &req.model,
-            messages: system.chain(rest).collect(),
-            tools: tools.collect(),
+            messages,
+            tools,
             stream: false,
             options: Options::new(req.context_tokens, req.max_tokens),
         }
@@ -241,11 +226,7 @@ fn wire_messages(message: &AgentMessage) -> Vec<serde_json::Value> {
         AgentMessage::ToolResults(results) => results
             .iter()
             .map(|result| {
-                let content = if result.is_error {
-                    format!("ERROR: {}", result.content)
-                } else {
-                    result.content.clone()
-                };
+                let content = tool_result_text(result);
                 json!({"role": "tool", "tool_name": result.name, "content": content})
             })
             .collect(),
@@ -344,51 +325,18 @@ struct WireModel {
     name: String,
 }
 
-async fn parse_json<T: DeserializeOwned>(response: Response) -> Result<T, AiError> {
-    Ok(check_status(response).await?.json().await?)
-}
-
 // --- Streaming ---
 
-/// Convierte el cuerpo NDJSON en eventos. El stream termina tras el primer
-/// `Done` o el primer error; si el cuerpo acaba antes de la línea con
-/// `done: true`, emite un error.
+/// Convierte el cuerpo NDJSON en eventos; acaba con la línea `done: true`.
 fn stream_events(response: Response) -> BoxStream<'static, Result<StreamEvent, AiError>> {
     let mut lines = LineBuffer::default();
-    response
-        .bytes_stream()
-        .map(Some)
-        .chain(stream::once(future::ready(None)))
-        .map(move |chunk| match chunk {
-            Some(Ok(chunk)) => lines
-                .push(&chunk)
-                .iter()
-                .filter_map(|l| decode_line(l))
-                .collect(),
-            Some(Err(err)) => vec![Err(err.into())],
-            // Fin del cuerpo: última línea sin salto y, si no hubo `Done`
-            // (el `scan` corta tras él), el stream estaba truncado.
-            None => {
-                let mut tail: Vec<_> = lines
-                    .finish()
-                    .iter()
-                    .filter_map(|l| decode_line(l))
-                    .collect();
-                tail.push(Err(AiError::InvalidResponse(
-                    "el stream terminó sin done: true".into(),
-                )));
-                tail
-            }
-        })
-        .flat_map(stream::iter)
-        .scan(false, |finished, item| {
-            if *finished {
-                return future::ready(None);
-            }
-            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
-            future::ready(Some(item))
-        })
-        .boxed()
+    super::stream_events(response, "el stream terminó sin done: true", move |chunk| {
+        let lines = match chunk {
+            Some(chunk) => lines.push(chunk),
+            None => lines.finish(),
+        };
+        lines.iter().filter_map(|l| decode_line(l)).collect()
+    })
 }
 
 fn decode_line(line: &str) -> Option<Result<StreamEvent, AiError>> {

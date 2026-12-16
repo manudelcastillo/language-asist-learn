@@ -244,6 +244,87 @@ pub(crate) async fn check_status(resp: reqwest::Response) -> Result<reqwest::Res
     Err(map_status(status.as_u16(), body, retry_after))
 }
 
+/// Lee como JSON una respuesta 2xx; si no lo es, el error de [`check_status`].
+pub(crate) async fn parse_json<T: serde::de::DeserializeOwned>(
+    resp: reqwest::Response,
+) -> Result<T, AiError> {
+    Ok(check_status(resp).await?.json().await?)
+}
+
+/// Convierte el cuerpo de una respuesta en eventos. `decode` recibe cada
+/// trozo de bytes y, al acabar el cuerpo, `None` para lo que quedó a medias.
+/// El stream termina tras el primer `Done` o el primer error; si el cuerpo
+/// acaba antes del `Done`, emite `InvalidResponse(missing_end)`.
+pub(crate) fn stream_events(
+    resp: reqwest::Response,
+    missing_end: &'static str,
+    mut decode: impl FnMut(Option<&[u8]>) -> Vec<Result<StreamEvent, AiError>> + Send + 'static,
+) -> BoxStream<'static, Result<StreamEvent, AiError>> {
+    use futures::{StreamExt, future, stream};
+    resp.bytes_stream()
+        .map(Some)
+        .chain(stream::once(future::ready(None)))
+        .map(move |chunk| match chunk {
+            Some(Ok(chunk)) => decode(Some(&chunk)),
+            Some(Err(err)) => vec![Err(err.into())],
+            // Fin del cuerpo: lo último sin terminar y, si no hubo `Done`
+            // (el `scan` corta tras él), el stream estaba truncado.
+            None => {
+                let mut tail = decode(None);
+                tail.push(Err(AiError::InvalidResponse(missing_end.into())));
+                tail
+            }
+        })
+        .flat_map(stream::iter)
+        .scan(false, |finished, item| {
+            if *finished {
+                return future::ready(None);
+            }
+            *finished = matches!(item, Ok(StreamEvent::Done { .. }) | Err(_));
+            future::ready(Some(item))
+        })
+        .boxed()
+}
+
+/// Mensajes y herramientas al estilo de Chat Completions (OpenAI y Ollama):
+/// `req.system` va como primer mensaje con rol `system`, y cada mensaje del
+/// agente pasa por `wire`, que es lo propio de cada API.
+pub(crate) fn chat_tools_parts(
+    req: &ToolRequest,
+    wire: fn(&AgentMessage) -> Vec<serde_json::Value>,
+) -> (Vec<serde_json::Value>, Vec<serde_json::Value>) {
+    use serde_json::json;
+    let system = req
+        .system
+        .iter()
+        .map(|content| json!({"role": "system", "content": content}));
+    let messages = system.chain(req.messages.iter().flat_map(wire)).collect();
+    let tools = req
+        .tools
+        .iter()
+        .map(|tool| {
+            json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_schema,
+                }
+            })
+        })
+        .collect();
+    (messages, tools)
+}
+
+/// El contenido de un resultado de herramienta; con error, `ERROR: ` delante.
+pub(crate) fn tool_result_text(result: &ToolResult) -> String {
+    if result.is_error {
+        format!("ERROR: {}", result.content)
+    } else {
+        result.content.clone()
+    }
+}
+
 /// Si `err` es el rechazo de una petición porque pide más tokens de salida
 /// de los que admite el modelo: un 400 cuyo cuerpo nombra el parámetro del
 /// tope (`max_tokens`, `max_completion_tokens`, `num_predict`) o el límite
