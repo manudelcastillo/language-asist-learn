@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { AppError } from '../api/client'
+import type { ApiClient } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { FileRead, Repo, Technology } from '../api/types'
 import { useBreadcrumbs } from '../components/breadcrumbsContext'
@@ -14,6 +14,7 @@ import PermissionPanel from '../components/PermissionPanel'
 import RepoPermission from '../components/RepoPermission'
 import TechnologyList from '../components/TechnologyList'
 import { useOperation, useOperationDone } from '../operations'
+import { useKeyedLoad } from './useKeyedLoad'
 
 /** Lo que muestra la página, cargado al entrar. */
 interface RepoData {
@@ -24,11 +25,17 @@ interface RepoData {
   plans: Record<string, string>
 }
 
-type Load =
-  | { status: 'loading' }
-  | { status: 'notFound' }
-  | { status: 'error'; error: unknown }
-  | { status: 'ready'; data: RepoData }
+async function fetchRepo(api: ApiClient, repoId: string): Promise<RepoData> {
+  const [repo, technologies, reads, learnings] = await Promise.all([
+    api.getRepo(repoId),
+    api.listTechnologies(repoId),
+    api.repoReads(repoId),
+    api.listLearnings(),
+  ])
+  const plans: Record<string, string> = {}
+  for (const l of learnings) if (l.technologyId !== null) plans[l.technologyId] = l.id
+  return { repo, technologies, reads, plans }
+}
 
 /**
  * Página de un repo: permiso, detección de tecnologías (con su progreso),
@@ -37,46 +44,8 @@ type Load =
  */
 export default function RepoPage() {
   const { t } = useTranslation()
-  const api = useApi()
   const { repoId = '' } = useParams()
-  // Con el repo al que corresponde: al cambiar de repo vuelve a "cargando".
-  const [loaded, setLoaded] = useState<{ repoId: string; load: Load } | null>(null)
-  const load: Load = loaded?.repoId === repoId ? loaded.load : { status: 'loading' }
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([
-      api.getRepo(repoId),
-      api.listTechnologies(repoId),
-      api.repoReads(repoId),
-      api.listLearnings(),
-    ]).then(
-      ([repo, technologies, reads, learnings]) => {
-        const plans: Record<string, string> = {}
-        for (const l of learnings) if (l.technologyId !== null) plans[l.technologyId] = l.id
-        const data = { repo, technologies, reads, plans }
-        if (!cancelled) setLoaded({ repoId, load: { status: 'ready', data } })
-      },
-      (error: unknown) => {
-        if (cancelled) return
-        const notFound = AppError.from(error).kind === 'notFound'
-        setLoaded({ repoId, load: notFound ? { status: 'notFound' } : { status: 'error', error } })
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [api, repoId])
-
-  // Solo cambia los datos si siguen siendo del repo que pidió el cambio: una
-  // respuesta tardía de otro repo se descarta.
-  const update = useCallback((forRepoId: string, change: (data: RepoData) => RepoData) => {
-    setLoaded((current) =>
-      current?.repoId === forRepoId && current.load.status === 'ready'
-        ? { ...current, load: { status: 'ready', data: change(current.load.data) } }
-        : current,
-    )
-  }, [])
+  const [load, update] = useKeyedLoad(repoId, fetchRepo)
 
   switch (load.status) {
     case 'loading':

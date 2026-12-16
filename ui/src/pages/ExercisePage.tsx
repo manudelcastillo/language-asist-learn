@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useApi } from '../api/ApiContext'
-import { AppError } from '../api/client'
+import { AppError, type ApiClient } from '../api/client'
 import type { ExerciseDetail, LearningDetail } from '../api/types'
 import { useBreadcrumbs } from '../components/breadcrumbsContext'
 import ErrorMessage from '../components/ErrorMessage'
@@ -10,12 +10,9 @@ import ExerciseStatusChip, { DifficultyChip } from '../components/ExerciseStatus
 import PracticeReviewBanner from '../components/PracticeReviewBanner'
 import ExercisePreparation from './ExercisePreparation'
 import ExerciseWorkbench from './ExerciseWorkbench'
+import { useKeyedLoad } from './useKeyedLoad'
 
-type Load =
-  | { status: 'loading' }
-  | { status: 'notFound' }
-  | { status: 'error'; error: unknown }
-  | { status: 'ready'; exercise: ExerciseDetail }
+const fetchExercise = (api: ApiClient, id: string) => api.getExercise(id)
 
 /**
  * Página de un ejercicio (`/exercises/:exerciseId`), a todo el ancho y alto
@@ -24,35 +21,12 @@ type Load =
  */
 export default function ExercisePage() {
   const { t } = useTranslation()
-  const api = useApi()
   const { exerciseId = '' } = useParams()
-  // Con el ejercicio al que corresponde: al cambiar de ejercicio vuelve a "cargando".
-  const [loaded, setLoaded] = useState<{ exerciseId: string; load: Load } | null>(null)
-  const load: Load = loaded?.exerciseId === exerciseId ? loaded.load : { status: 'loading' }
-
-  useEffect(() => {
-    let cancelled = false
-    api.getExercise(exerciseId).then(
-      (exercise) => {
-        if (!cancelled) setLoaded({ exerciseId, load: { status: 'ready', exercise } })
-      },
-      (error: unknown) => {
-        if (cancelled) return
-        const notFound = AppError.from(error).kind === 'notFound'
-        setLoaded({ exerciseId, load: notFound ? { status: 'notFound' } : { status: 'error', error } })
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [api, exerciseId])
-
-  // Una respuesta tardía de otro ejercicio se descarta.
-  const setExercise = useCallback((exercise: ExerciseDetail) => {
-    setLoaded((current) =>
-      current?.exerciseId === exercise.id ? { ...current, load: { status: 'ready', exercise } } : current,
-    )
-  }, [])
+  const [load, update] = useKeyedLoad(exerciseId, fetchExercise)
+  const setExercise = useCallback(
+    (exercise: ExerciseDetail) => update(exercise.id, () => exercise),
+    [update],
+  )
 
   switch (load.status) {
     case 'loading':
@@ -67,7 +41,7 @@ export default function ExercisePage() {
         </section>
       )
     case 'ready':
-      return <LoadedExercise key={load.exercise.id} exercise={load.exercise} setExercise={setExercise} />
+      return <LoadedExercise key={load.data.id} exercise={load.data} setExercise={setExercise} />
   }
 }
 

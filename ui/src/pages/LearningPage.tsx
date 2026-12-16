@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useMatch, useParams, useSearchParams } from 'react-router'
-import { AppError } from '../api/client'
+import type { ApiClient } from '../api/client'
 import { useApi } from '../api/ApiContext'
 import type { LearningDetail, Usage } from '../api/types'
 import { useBreadcrumbs } from '../components/breadcrumbsContext'
@@ -11,16 +11,13 @@ import PlanActions from '../components/PlanActions'
 import SectionList from '../components/SectionList'
 import { useOperation } from '../operations'
 import { PlanContext, type PlanContextValue } from './learning/PlanContext'
+import { useKeyedLoad } from './useKeyedLoad'
 import { useIsFromThisVisit, useSectionGeneration } from './useSectionGeneration'
 
 /** Cada cuánto se vuelve a leer el plan mientras espera una propuesta que no empezó esta visita. */
 export const PROPOSING_POLL_MS = 2000
 
-type Load =
-  | { status: 'loading' }
-  | { status: 'notFound' }
-  | { status: 'error'; error: unknown }
-  | { status: 'ready'; detail: LearningDetail }
+const fetchLearning = (api: ApiClient, id: string) => api.getLearning(id)
 
 /**
  * Página de un plan (`/learnings/:learningId?s=<sectionId>`): el índice de
@@ -31,35 +28,9 @@ type Load =
  */
 export default function LearningPage() {
   const { t } = useTranslation()
-  const api = useApi()
   const { learningId = '' } = useParams()
-  // Con el plan al que corresponde: al cambiar de plan vuelve a "cargando".
-  const [loaded, setLoaded] = useState<{ learningId: string; load: Load } | null>(null)
-  const load: Load = loaded?.learningId === learningId ? loaded.load : { status: 'loading' }
-
-  useEffect(() => {
-    let cancelled = false
-    api.getLearning(learningId).then(
-      (detail) => {
-        if (!cancelled) setLoaded({ learningId, load: { status: 'ready', detail } })
-      },
-      (error: unknown) => {
-        if (cancelled) return
-        const notFound = AppError.from(error).kind === 'notFound'
-        setLoaded({ learningId, load: notFound ? { status: 'notFound' } : { status: 'error', error } })
-      },
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [api, learningId])
-
-  // Una respuesta tardía de otro plan se descarta.
-  const setDetail = useCallback((detail: LearningDetail) => {
-    setLoaded((current) =>
-      current?.learningId === detail.id ? { ...current, load: { status: 'ready', detail } } : current,
-    )
-  }, [])
+  const [load, update] = useKeyedLoad(learningId, fetchLearning)
+  const setDetail = useCallback((detail: LearningDetail) => update(detail.id, () => detail), [update])
 
   switch (load.status) {
     case 'loading':
@@ -75,7 +46,7 @@ export default function LearningPage() {
       )
     case 'ready':
       // Otro plan empieza de cero (también su sección por defecto).
-      return <LoadedLearning key={load.detail.id} detail={load.detail} setDetail={setDetail} />
+      return <LoadedLearning key={load.data.id} detail={load.data} setDetail={setDetail} />
   }
 }
 
