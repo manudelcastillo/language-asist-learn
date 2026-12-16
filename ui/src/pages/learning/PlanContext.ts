@@ -28,6 +28,8 @@ export interface PlanContextValue {
   /** Lo mismo para las rondas de preguntas. */
   isProposingQuiz(sectionId: string): boolean
   setProposingQuiz(sectionId: string, active: boolean): void
+  /** Hueco de la barra lateral en la práctica (donde va "Tu progreso"); `null` en la lección. */
+  sideSlot: HTMLElement | null
 }
 
 export const PlanContext = createContext<PlanContextValue | null>(null)

@@ -1442,7 +1442,7 @@ details[open] > summary {
     min-height: 0;
   }
 
-  .learning-page .section-list {
+  .learning-page :is(.section-list, .learning-page__side) {
     align-self: start;
     max-height: 100%;
     overflow-y: auto;
@@ -2225,12 +2225,6 @@ textarea.code-editor--fallback {
 /* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
    derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
 
-/* La práctica, sin índice, usa todo el ancho. */
-@media (min-width: 801px) {
-  .learning-page--practice {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 .practice-view__header > h1 {
   margin: 0 0 var(--space-3);
@@ -2356,13 +2350,12 @@ textarea.code-editor--fallback {
 /* Panel "Tu progreso" */
 /* Franja "Tu progreso": título, cuenta y barra a la izquierda; acciones a la
    derecha en una fila. En estrecho, las acciones bajan debajo. */
+/* Panel lateral de la práctica, en el sitio del índice de la lección. */
 .practice-progress {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
+  flex-direction: column;
+  gap: var(--space-5);
   min-width: 0;
-  padding: var(--space-4) var(--space-6);
 }
 
 .practice-progress__summary {
@@ -2370,7 +2363,6 @@ textarea.code-editor--fallback {
   grid-template-columns: auto 1fr;
   align-items: baseline;
   gap: var(--space-2) var(--space-3);
-  flex: 1 1 14rem;
   min-width: 0;
 }
 
@@ -2390,18 +2382,15 @@ textarea.code-editor--fallback {
   grid-column: 1 / -1;
 }
 
-.practice-progress > .error-message {
-  flex-basis: 100%;
-}
-
+/* Acciones apiladas a todo el ancho del panel, a tamaño normal. */
 .practice-progress__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-/* En la franja los botones van a tamaño normal aunque fuera sean grandes. */
-.practice-progress__actions > :is(button, .button) {
+.practice-progress__actions :is(button, .button) {
+  width: 100%;
   height: var(--control-height);
   padding-inline: var(--space-4);
   font-size: 1rem;

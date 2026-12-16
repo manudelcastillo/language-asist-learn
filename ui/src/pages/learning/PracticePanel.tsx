@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Section } from '../../api/types'
@@ -8,7 +9,8 @@ import { usePlan } from './PlanContext'
 import { useToggleDone } from './useToggleDone'
 
 /**
- * Franja "Tu progreso" de la práctica (código o preguntas), encima del contenido. `children` es la
+ * Panel "Tu progreso" de la práctica (código o preguntas), en la barra lateral
+ * del plan, donde en la lección va el índice. `children` es la
  * acción propia de cada modo ("Pedir más ejercicios", "Nueva ronda") y `error`
  * su fallo, si lo hay.
  */
@@ -22,14 +24,14 @@ export default function PracticePanel({
   children?: ReactNode
 }) {
   const { t } = useTranslation()
-  const { detail, setDetail, next, regenerating } = usePlan()
+  const { detail, setDetail, next, regenerating, sideSlot } = usePlan()
   const progressId = useId()
   const toggleDone = useToggleDone(section, setDetail)
   const sections = detail.sections
   const done = sections.filter((s) => s.done).length
 
-  return (
-    <aside className="card card--compact practice-progress" aria-labelledby={progressId}>
+  const panel = (
+    <aside className="card practice-progress" aria-labelledby={progressId}>
       <div className="practice-progress__summary">
         <h2 id={progressId}>{t('practice.progress.title')}</h2>
         <p className="practice-progress__count">{t('practice.progress.count', { done, total: sections.length })}</p>
@@ -59,4 +61,6 @@ export default function PracticePanel({
       </div>
     </aside>
   )
+  // Sin hueco (aún sin montar, o fuera de la página del plan) se pinta en su sitio.
+  return sideSlot ? createPortal(panel, sideSlot) : panel
 }

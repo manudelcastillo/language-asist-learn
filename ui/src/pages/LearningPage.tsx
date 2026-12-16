@@ -146,6 +146,8 @@ function LoadedLearning({
   const { pathname } = useLocation()
   // La práctica va sin índice y a todo el ancho; el estado sigue aquí igual.
   const practicing = useMatch('/learnings/:learningId/practice') !== null
+  // En la práctica, la barra lateral lleva "Tu progreso" (lo pinta la vista con un portal).
+  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0
   }, [selectedSectionId, pathname])
@@ -238,6 +240,7 @@ function LoadedLearning({
     setProposing,
     isProposingQuiz,
     setProposingQuiz,
+    sideSlot: practicing ? sideSlot : null,
   }
 
   function onListChange(changed: LearningDetail, removedId?: string) {
@@ -251,6 +254,7 @@ function LoadedLearning({
 
   return (
     <div className={practicing ? 'learning-page learning-page--practice' : 'learning-page'}>
+      {practicing && <div className="learning-page__side" ref={setSideSlot} />}
       {!practicing && (
         <SectionList
           sections={sections}

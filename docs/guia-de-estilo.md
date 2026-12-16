@@ -113,7 +113,7 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 - **Alturas:** `--control-height` (2.5rem) campos y botones normales; `--button-height-lg` (3.25rem) botones de acción de página; 1.5rem botones de icono en paneles densos.
 - **Cabecera:** fina (3.5rem) con una línea debajo; a la izquierda las migas (`Breadcrumbs`: "LIA › React › Componentes › Práctica"), a la derecha Repaso y Ajustes. Cada página pone sus tramos con `useBreadcrumbs`; no hay enlaces "← Volver a…" sueltos.
 - **Página:** el contenido ocupa todo el ancho de la ventana, dentro de un único margen lateral `--page-margin` (de 1.5rem a 3rem según el ancho) que comparten la cabecera y todo lo demás. Dos marcos:
-  - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): paneles con desplazamiento propio; barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan, árbol de archivos) y el contenido en el resto.
+  - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): paneles con desplazamiento propio; barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan en la lección, "Tu progreso" en la práctica, árbol de archivos en el ejercicio) y el contenido en el resto.
   - **Documento** (Inicio, repaso, conceptos, ajustes, repo; `.app-main`): una columna a todo el ancho.
   - Las rejillas de tarjetas (`auto-fill`) ganan columnas con el ancho.
   - El texto corrido del Markdown (párrafos, listas, títulos) se queda en `--prose-width` (90ch) para leerse bien; código y tablas van a todo el ancho.
