@@ -288,6 +288,24 @@ fn tree_is_capped() {
     assert_eq!(f.files.tree().unwrap().len(), 2_000);
 }
 
+#[test]
+fn tree_cap_keeps_shallow_entries() {
+    let f = fixture();
+    for i in 0..2_100 {
+        put(&f.workspace, &format!("data/f{i:04}.csv"), "");
+    }
+    put(&f.workspace, "main.py", "");
+    let tree = f.files.tree().unwrap();
+    assert_eq!(tree.len(), 2_000);
+    let listed: Vec<&str> = tree.iter().map(|n| n.path.as_str()).collect();
+    // Sigue en orden de recorrido: la carpeta, lo que cupo de ella y la raíz.
+    assert_eq!(listed[..2], ["data", "data/f0000.csv"]);
+    assert_eq!(
+        listed[1_997..],
+        ["data/f1996.csv", "data/f1997.csv", "main.py"]
+    );
+}
+
 // ---------------------------------------------------------- leer y escribir
 
 #[test]

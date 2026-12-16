@@ -25,7 +25,7 @@
 //! trabajo del usuario salvo sus propias ediciones: "Restablecer" mueve antes
 //! todo a una copia `_copia-…/` y nunca la borra.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs::{self, File, FileType, Metadata, OpenOptions, Permissions};
@@ -629,42 +629,65 @@ fn is_app_dir(name: &OsStr, file_type: &FileType) -> bool {
             .is_some_and(|n| n == SOLUTION_DIR || n.starts_with(BACKUP_PREFIX))
 }
 
-fn tree_level(dir: &Path, rel: &str, out: &mut Vec<FileNode>) -> io::Result<()> {
-    for child in sorted_children(dir)? {
-        if out.len() >= MAX_TREE_NODES {
-            break;
-        }
-        if is_leftover_temp(&child) {
-            continue;
-        }
-        let path = join(rel, &child.name);
-        if child.file_type.is_dir() {
-            let skipped = is_heavy_dir(&path);
-            out.push(FileNode {
-                path: path.clone(),
-                kind: NodeKind::Dir,
-                size: None,
-                skipped,
-            });
-            // Una subcarpeta ilegible se muestra vacía; una pesada no se abre.
-            if !skipped {
-                let _ = tree_level(&child.path, &path, out);
+/// El árbol a lo ancho: con el tope, entra antes lo menos profundo (que la
+/// raíz no se pierda tras una carpeta con miles de archivos). Al final se
+/// pone en orden de recorrido.
+fn tree_nodes(root: &Path) -> io::Result<Vec<FileNode>> {
+    let mut out = Vec::new();
+    let mut pending = VecDeque::from([(root.to_path_buf(), String::new())]);
+    'walk: while let Some((dir, rel)) = pending.pop_front() {
+        // La raíz ilegible es un error; una subcarpeta ilegible se muestra vacía.
+        let children = match sorted_children(&dir) {
+            Ok(children) => children,
+            Err(e) if rel.is_empty() => return Err(e),
+            Err(_) => continue,
+        };
+        for child in children {
+            if out.len() >= MAX_TREE_NODES {
+                break 'walk;
             }
-        } else {
-            let size = if child.file_type.is_file() {
-                fs::symlink_metadata(&child.path).ok().map(|m| m.len())
+            if is_leftover_temp(&child) {
+                continue;
+            }
+            let path = join(&rel, &child.name);
+            if child.file_type.is_dir() {
+                // Una carpeta pesada se muestra, pero no se abre.
+                let skipped = is_heavy_dir(&path);
+                if !skipped {
+                    pending.push_back((child.path, path.clone()));
+                }
+                out.push(FileNode {
+                    path,
+                    kind: NodeKind::Dir,
+                    size: None,
+                    skipped,
+                });
             } else {
-                None
-            };
-            out.push(FileNode {
-                path,
-                kind: NodeKind::File,
-                size,
-                skipped: false,
-            });
+                let size = if child.file_type.is_file() {
+                    fs::symlink_metadata(&child.path).ok().map(|m| m.len())
+                } else {
+                    None
+                };
+                out.push(FileNode {
+                    path,
+                    kind: NodeKind::File,
+                    size,
+                    skipped: false,
+                });
+            }
         }
     }
-    Ok(())
+    out.sort_by(|a, b| walk_key(a).cmp(&walk_key(b)));
+    Ok(out)
+}
+
+/// El orden de `sorted_children` en cada tramo: carpetas antes, luego nombre.
+fn walk_key(node: &FileNode) -> Vec<(bool, &str)> {
+    let mut key: Vec<(bool, &str)> = node.path.split('/').map(|p| (false, p)).collect();
+    if let (NodeKind::File, Some(last)) = (node.kind, key.last_mut()) {
+        last.0 = true;
+    }
+    key
 }
 
 /// Archivos por ruta, en orden de ruta.
@@ -893,9 +916,7 @@ impl ExerciseFiles {
     /// enlaces, sin temporales de escritura y con como mucho
     /// [`MAX_TREE_NODES`] nodos.
     pub fn tree(&self) -> Result<Vec<FileNode>> {
-        let mut out = Vec::new();
-        tree_level(&self.workspace, "", &mut out)?;
-        Ok(out)
+        Ok(tree_nodes(&self.workspace)?)
     }
 
     pub fn read(&self, rel: &str) -> FsResult<FileContent> {
