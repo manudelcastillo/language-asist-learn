@@ -47,7 +47,8 @@
   --font-display: var(--font-mono);
 
   /* Medidas de maquetación. */
-  --lesson-column-max-width: 44rem;
+  /* Columna de contenido única: lección, práctica, ajustes y demás páginas de documento. */
+  --lesson-column-max-width: var(--content-width);
   --card-min-width: 16rem;
   /* Ancho mínimo de una etiqueta corta de control (botones de calificar, página actual). */
   --label-min-width: 8rem;
@@ -1418,15 +1419,18 @@ details[open] > summary {
 
   .app-scroll--panes > .app-main--work {
     height: 100%;
-    padding: var(--space-6) var(--page-margin) var(--page-margin);
+    padding: var(--page-top) var(--page-margin) var(--page-margin);
   }
 
   .learning-page {
+    --pane-gap: clamp(var(--space-8), 5vw, var(--space-16));
+    /* Dónde empieza el panel de lectura en la ventana (tras el índice). */
+    --pane-left: calc(var(--page-margin) + var(--sidebar-width) + var(--pane-gap));
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     /* Una fila que ocupa el alto disponible y no crece con el contenido. */
     grid-template-rows: minmax(0, 1fr);
-    gap: clamp(var(--space-8), 5vw, var(--space-16));
+    gap: var(--pane-gap);
     height: 100%;
     min-height: 0;
   }
@@ -1438,8 +1442,9 @@ details[open] > summary {
     overscroll-behavior: contain;
   }
 
-  /* La lectura va centrada en el hueco junto al índice; la barra de
-     desplazamiento queda en el borde de la ventana. */
+  /* La columna va centrada en la ventana, como Ajustes y la práctica (mismo
+     ancho y mismo borde); si el índice no deja sitio, se pega a él. La barra
+     de desplazamiento queda en el borde de la ventana. */
   .learning-page__pane {
     min-height: 0;
     overflow-y: auto;
@@ -1450,7 +1455,8 @@ details[open] > summary {
 
   .learning-page__pane > * {
     max-width: var(--lesson-column-max-width);
-    margin-inline: auto;
+    margin-left: max(0px, calc((100vw - var(--lesson-column-max-width)) / 2 - var(--pane-left)));
+    margin-right: auto;
   }
 }
 
@@ -2220,20 +2226,10 @@ textarea.code-editor--fallback {
 /* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
    derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
 
-/* La lección se queda en una columna de lectura; la práctica, sin índice, en
-   una más ancha, centrada como Inicio. */
-.learning-page--practice .learning-page__main {
-  max-width: none;
-}
-
-@media (min-width: 801px) {
-  .learning-page--practice .learning-page__pane > * {
-    max-width: var(--content-width-wide);
-  }
-}
-
+/* La práctica, sin índice, usa la misma columna que la lección y Ajustes. */
 @media (min-width: 801px) {
   .learning-page--practice {
+    --pane-left: var(--page-margin);
     grid-template-columns: minmax(0, 1fr);
   }
 }
