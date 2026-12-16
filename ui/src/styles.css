@@ -47,8 +47,6 @@
   --font-display: var(--font-mono);
 
   /* Medidas de maquetación. */
-  /* Columna de contenido única: lección, práctica, ajustes y demás páginas de documento. */
-  --lesson-column-max-width: var(--content-width);
   --card-min-width: 16rem;
   /* Ancho mínimo de una etiqueta corta de control (botones de calificar, página actual). */
   --label-min-width: 8rem;
@@ -71,13 +69,13 @@
   /* Alto común de campos de una línea, desplegables y botones. */
   --control-height: 2.5rem;
   --button-height-lg: 3.25rem;
-  --content-width: 48rem;
   --radius-pill: 999px;
   --progress-height: 8px;
   /* Ancho del panel "Tu progreso" de la práctica. */
   --practice-panel-width: 22rem;
-  /* Margen lateral único: cabecera, barras laterales y columnas lo comparten. */
-  --page-margin: var(--space-6);
+  /* Margen lateral único: cabecera, barras laterales y contenido lo comparten.
+     El contenido ocupa todo el ancho que queda; el margen crece algo con la ventana. */
+  --page-margin: clamp(var(--space-6), 3vw, var(--space-12));
   /* Aire entre la cabecera y el contenido de una página de documento. */
   --page-top: var(--space-8);
   /* Barra lateral de las pantallas de trabajo (índice del plan, árbol de archivos). */
@@ -345,12 +343,10 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-/* Página de documento: columna centrada; el ancho útil lo pone el max-width. */
+/* Página de documento: todo el ancho, dentro del margen de la página. */
 .app-main {
   flex: 1;
   width: 100%;
-  max-width: calc(var(--content-width) + 2 * var(--page-margin));
-  margin: 0 auto;
   padding: var(--page-top) var(--page-margin);
 }
 
@@ -1417,14 +1413,11 @@ details[open] > summary {
   }
 
   .learning-page {
-    --pane-gap: clamp(var(--space-8), 5vw, var(--space-16));
-    /* Dónde empieza el panel de lectura en la ventana (tras el índice). */
-    --pane-left: calc(var(--page-margin) + var(--sidebar-width) + var(--pane-gap));
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     /* Una fila que ocupa el alto disponible y no crece con el contenido. */
     grid-template-rows: minmax(0, 1fr);
-    gap: var(--pane-gap);
+    gap: var(--space-8);
     height: 100%;
     min-height: 0;
   }
@@ -1436,21 +1429,14 @@ details[open] > summary {
     overscroll-behavior: contain;
   }
 
-  /* La columna va centrada en la ventana, como Ajustes y la práctica (mismo
-     ancho y mismo borde); si el índice no deja sitio, se pega a él. La barra
-     de desplazamiento queda en el borde de la ventana. */
+  /* El contenido ocupa todo el hueco junto al índice; la barra de
+     desplazamiento queda en el borde de la ventana. */
   .learning-page__pane {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     margin-right: calc(-1 * var(--page-margin));
     padding: 0 var(--page-margin) var(--space-8) 0;
-  }
-
-  .learning-page__pane > * {
-    max-width: var(--lesson-column-max-width);
-    margin-left: max(0px, calc((100vw - var(--lesson-column-max-width)) / 2 - var(--pane-left)));
-    margin-right: auto;
   }
 }
 
@@ -1478,7 +1464,6 @@ details[open] > summary {
   flex-direction: column;
   gap: var(--space-6);
   min-width: 0;
-  max-width: var(--lesson-column-max-width);
 }
 
 /* Pie: uso de IA a la izquierda y acciones del plan a la derecha, en línea tenue. */
@@ -2220,10 +2205,9 @@ textarea.code-editor--fallback {
 /* Pantalla de práctica: los ejercicios a la izquierda y "Tu progreso" a la
    derecha; si no caben los dos, el panel baja debajo de los ejercicios. */
 
-/* La práctica, sin índice, usa la misma columna que la lección y Ajustes. */
+/* La práctica, sin índice, usa todo el ancho. */
 @media (min-width: 801px) {
   .learning-page--practice {
-    --pane-left: var(--page-margin);
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2545,10 +2529,6 @@ textarea.code-editor--fallback {
   margin: 0;
   font-size: 1.375rem;
   overflow-wrap: anywhere;
-}
-
-.exercise-prep {
-  max-width: 46rem;
 }
 
 .exercise-prep__progress {
@@ -3307,7 +3287,6 @@ textarea.code-editor--fallback {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-width: var(--content-width);
 }
 
 .concepts-page > h1,
