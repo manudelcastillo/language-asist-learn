@@ -59,6 +59,9 @@ struct AppInner {
     operations: Operations,
     /// Planes con una regeneración esperando a la IA.
     regenerations: Regenerations,
+    /// Tecnologías con un plan directo esperando a la IA (un segundo inicio
+    /// pagaría otra petición para descartarla).
+    direct_plans: Regenerations,
     /// Secciones con una propuesta de ejercicios esperando a la IA.
     proposals: learn::Proposals,
     /// Secciones con una propuesta de ronda de preguntas esperando a la IA.
@@ -133,6 +136,7 @@ impl App {
                 http: http_clients(),
                 operations: Operations::new(sink),
                 regenerations: Regenerations::default(),
+                direct_plans: Regenerations::default(),
                 proposals: learn::Proposals::exercises(),
                 quiz_proposals: learn::Proposals::quiz(),
                 runtime,
@@ -417,7 +421,9 @@ impl App {
         match start {
             PlanStart::Ready(started) => Ok(started),
             PlanStart::Direct(job) => Ok(StartedLearning {
-                learning_id: Some(learn::create_direct_plan(&inner.store, job).await?),
+                learning_id: Some(
+                    learn::create_direct_plan(&inner.store, &inner.direct_plans, job).await?,
+                ),
                 operation_id: None,
             }),
             PlanStart::Focused(job) => {

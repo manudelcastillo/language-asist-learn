@@ -598,9 +598,8 @@ async fn revoked_permission_falls_back_to_direct_plan() {
     assert!(requests[0].get("tools").is_none());
 }
 
-/// Dos inicios directos a la vez de la misma tecnología: los dos esperan a
-/// la IA, pero solo se guarda un plan y ambos reciben su id. El uso de las
-/// dos peticiones se registra en ese plan.
+/// Dos inicios directos a la vez de la misma tecnología: solo el primero
+/// pide el plan a la IA; el segundo se niega sin gastar nada.
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_direct_starts_create_one_plan() {
     let h = harness().await;
@@ -608,30 +607,32 @@ async fn concurrent_direct_starts_create_one_plan() {
     h.app.revoke_repo_permission(h.repo.id).unwrap();
     script(
         &h.server,
-        vec![
-            plan_turn(5).set_delay(Duration::from_millis(200)),
-            plan_turn(6).set_delay(Duration::from_millis(200)),
-        ],
+        vec![plan_turn(5).set_delay(Duration::from_millis(200))],
     )
     .await;
 
-    let (first, second) = tokio::join!(
-        h.app.start_learning(technology(tech.id)),
-        h.app.start_learning(technology(tech.id)),
-    );
-    let (first, second) = (first.unwrap(), second.unwrap());
+    let (first, second) = tokio::join!(h.app.start_learning(technology(tech.id)), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        h.app.start_learning(technology(tech.id)).await
+    },);
 
-    assert_eq!(h.requests().await.len(), 2);
-    let id = first.learning_id.unwrap();
-    assert_eq!(second.learning_id, Some(id));
+    assert!(matches!(second, Err(Error::InvalidInput(_))), "{second:?}");
+    assert_eq!(h.requests().await.len(), 1);
+    let id = first.unwrap().learning_id.unwrap();
     assert_eq!(h.app.learnings().unwrap().len(), 1);
+    // Terminado el primero, otro inicio devuelve el plan sin pedir nada.
+    let again = h.app.start_learning(technology(tech.id)).await.unwrap();
+    assert_eq!(again.learning_id, Some(id));
+    assert_eq!(h.requests().await.len(), 1);
     let store = h.store();
-    let plan_usage = (
-        "plan".to_owned(),
-        Some(id.to_string()),
-        Some(h.repo.id.to_string()),
+    assert_eq!(
+        usage_rows(&store),
+        [(
+            "plan".to_owned(),
+            Some(id.to_string()),
+            Some(h.repo.id.to_string())
+        )]
     );
-    assert_eq!(usage_rows(&store), [plan_usage.clone(), plan_usage]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

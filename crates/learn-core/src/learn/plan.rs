@@ -259,8 +259,29 @@ fn save_new_plan(store: &Store, cancel: Option<&CancellationToken>, plan: NewPla
 }
 
 /// Crea un plan directo: espera a la IA y lo guarda. Si la IA falla no se
-/// guarda nada.
-pub(crate) async fn create_direct_plan(store: &Store, job: DirectPlan) -> Result<Uuid> {
+/// guarda nada. Una tecnología con otro plan directo esperando a la IA es
+/// `InvalidInput` (no se paga una segunda petición), y una que ya tiene plan
+/// lo devuelve sin pedir nada.
+pub(crate) async fn create_direct_plan(
+    store: &Store,
+    direct_plans: &Regenerations,
+    job: DirectPlan,
+) -> Result<Uuid> {
+    let _guard = match job.technology_id {
+        Some(technology_id) => {
+            let guard = direct_plans.begin(technology_id).map_err(|_| {
+                Error::InvalidInput(
+                    "ya se está creando el plan de esta tecnología: espera a que termine".into(),
+                )
+            })?;
+            // Otro inicio pudo guardarlo tras la comprobación de `prepare_learning`.
+            if let Some(learning) = LearningRepo::find_by_technology(store, technology_id)? {
+                return Ok(learning.id);
+            }
+            Some(guard)
+        }
+        None => None,
+    };
     let scope = UsageScope {
         repo_id: job.repo_id,
         learning_id: None,
@@ -519,7 +540,7 @@ impl Regenerations {
     /// Marca el plan como en regeneración hasta que se suelte la guarda
     /// (también si la regeneración falla, vuelve antes o entra en pánico).
     /// `InvalidInput` si ya había otra en curso para el plan.
-    fn begin(&self, learning_id: Uuid) -> Result<RegenerationGuard<'_>> {
+    pub(crate) fn begin(&self, learning_id: Uuid) -> Result<RegenerationGuard<'_>> {
         if !self.lock().insert(learning_id) {
             return Err(busy_learning());
         }
@@ -546,7 +567,7 @@ impl Regenerations {
 }
 
 /// Suelta la marca de [`Regenerations::begin`] al destruirse.
-struct RegenerationGuard<'a> {
+pub(crate) struct RegenerationGuard<'a> {
     regenerations: &'a Regenerations,
     learning_id: Uuid,
 }
