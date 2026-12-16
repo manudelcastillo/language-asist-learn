@@ -1,5 +1,7 @@
 //! Persistencia de los conceptos de repaso, sus tarjetas y su historial.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -99,35 +101,41 @@ fn not_found(id: Uuid) -> Error {
     Error::NotFound(format!("concepto {id}"))
 }
 
-/// Ejecuta la consulta y rellena las tarjetas de cada concepto.
+/// Ejecuta la consulta y rellena las tarjetas de cada concepto, todas con
+/// una sola consulta más.
 fn query_concepts(conn: &Connection, sql: &str, args: Vec<Value>) -> Result<Vec<Concept>> {
     let mut stmt = conn.prepare(sql)?;
     let mut concepts = stmt
         .query_map(params_from_iter(args), concept_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if concepts.is_empty() {
+        return Ok(concepts);
+    }
+    // shortcut: un parámetro por concepto (SQLite admite 32766); si alguien
+    // llega a tantos conceptos, pasar a una tabla temporal.
+    let marks = vec!["?"; concepts.len()].join(", ");
+    let mut stmt = conn.prepare(&format!(
+        "SELECT concept_id, id, position, question, answer FROM concept_cards
+         WHERE concept_id IN ({marks}) ORDER BY position"
+    ))?;
+    let ids = concepts.iter().map(|c| c.id.to_string());
+    let mut cards: HashMap<Uuid, Vec<Card>> = HashMap::new();
+    for card in stmt.query_map(params_from_iter(ids), |r| {
+        Ok(Card {
+            concept_id: uuid_at(r, 0)?,
+            id: uuid_at(r, 1)?,
+            position: count_at(r, 2)?,
+            question: r.get(3)?,
+            answer: r.get(4)?,
+        })
+    })? {
+        let card = card?;
+        cards.entry(card.concept_id).or_default().push(card);
+    }
     for concept in &mut concepts {
-        concept.cards = cards_in(conn, concept.id)?;
+        concept.cards = cards.remove(&concept.id).unwrap_or_default();
     }
     Ok(concepts)
-}
-
-fn cards_in(conn: &Connection, concept_id: Uuid) -> Result<Vec<Card>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, position, question, answer FROM concept_cards
-         WHERE concept_id = ?1 ORDER BY position",
-    )?;
-    let cards = stmt
-        .query_map([concept_id.to_string()], |r| {
-            Ok(Card {
-                id: uuid_at(r, 0)?,
-                concept_id,
-                position: count_at(r, 1)?,
-                question: r.get(2)?,
-                answer: r.get(3)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(cards)
 }
 
 pub struct ConceptRepo;
@@ -457,6 +465,27 @@ mod tests {
                 answer: format!("**{t}**"),
             })
             .collect()
+    }
+
+    #[test]
+    fn list_gives_each_concept_its_own_cards_in_order() {
+        let f = fixture();
+        let a = insert(&f, "A", ConceptStatus::Active, TODAY);
+        let b = insert(&f, "B", ConceptStatus::Active, TODAY);
+        insert(&f, "C", ConceptStatus::Active, TODAY);
+        f.store
+            .with_tx(|c| {
+                ConceptRepo::replace_cards_in(c, a, &cards(&["a1", "a2"]))?;
+                ConceptRepo::replace_cards_in(c, b, &cards(&["b1"]))
+            })
+            .unwrap();
+        let list = f.store.with_tx(ConceptRepo::list_in).unwrap();
+        let questions: Vec<Vec<&str>> = list
+            .iter()
+            .map(|c| c.cards.iter().map(|k| k.question.as_str()).collect())
+            .collect();
+        assert_eq!(questions, [vec!["¿a1?", "¿a2?"], vec!["¿b1?"], vec![]]);
+        assert!(list[0].cards.iter().all(|k| k.concept_id == a));
     }
 
     #[test]
