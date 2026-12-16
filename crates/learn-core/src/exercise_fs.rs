@@ -870,7 +870,9 @@ impl ExerciseFiles {
     /// el enunciado (que manda sobre un `README.md` de partida) y los
     /// archivos de partida; en la interna, `statement.md`, `starter/`,
     /// `tests/` y `solution/`. Todas las rutas se validan antes de escribir
-    /// nada, y una carpeta de trabajo con contenido se rechaza.
+    /// nada, y una carpeta de trabajo con contenido se rechaza. La app usa
+    /// `StagedExercise`; esto es para montar ejercicios en los tests.
+    #[cfg(any(test, feature = "test-util"))]
     pub fn init(
         &self,
         statement: &str,

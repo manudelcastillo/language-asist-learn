@@ -157,7 +157,7 @@ fn read_rejects_symlink_pointing_outside() {
         fs.read_file("dangling.txt", None, None).unwrap_err(),
         FsToolError::OutsideRoot
     );
-    assert!(!fs.is_readable("leak.txt"));
+    assert!(fs.read_file("leak.txt", None, None).is_err());
 }
 
 #[cfg(unix)]
@@ -452,8 +452,7 @@ fn binary_file_is_rejected() {
         fs.read_file("img.bin", None, None).unwrap_err(),
         FsToolError::Binary
     );
-    assert!(!fs.is_readable("img.bin"));
-    assert!(fs.is_readable("README.md"));
+    assert!(fs.read_file("README.md", None, None).is_ok());
 }
 
 #[test]

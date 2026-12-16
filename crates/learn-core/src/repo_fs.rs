@@ -299,13 +299,6 @@ impl RepoFs {
         Ok(hits)
     }
 
-    /// Si `read_file` podría leer la ruta entera.
-    pub fn is_readable(&self, rel: &str) -> bool {
-        self.resolve(rel)
-            .and_then(|file| read_text(&file.real))
-            .is_ok()
-    }
-
     /// Confina una ruta pedida: primero por su forma, luego por dónde lleva
     /// de verdad (resolviendo enlaces), y aplica las exclusiones a ambas.
     fn resolve(&self, rel: &str) -> std::result::Result<Resolved, FsToolError> {
