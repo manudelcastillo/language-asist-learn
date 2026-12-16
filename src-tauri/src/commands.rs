@@ -1,6 +1,6 @@
 //! Comandos de Tauri: cada uno delega en la fachada `learn_core::App`.
 
-use learn_core::exercises::{Exercise, ExerciseDetail, ExerciseStatus};
+use learn_core::exercises::{Exercise, ExerciseDetail};
 use learn_core::learnings::{Direction, Learning, LearningDetail, StartLearning, StartedLearning};
 use learn_core::ops::Operation;
 use learn_core::profile::{LearnerProfile, LearnerProfileInput};
@@ -494,26 +494,6 @@ pub async fn remove_env_images(app: State<'_, App>) -> Result<u32, Error> {
     app.remove_env_images().await
 }
 
-/// La carpeta de trabajo de un ejercicio preparado, tal como la guarda su
-/// fila. `InvalidInput` si no está preparado; `NotFound` (con la ruta) si el
-/// usuario la movió o la borró: nunca se vuelve a crear.
-fn workspace_to_open(exercise: &Exercise) -> Result<std::path::PathBuf, Error> {
-    let prepared = matches!(
-        exercise.status,
-        ExerciseStatus::Ready | ExerciseStatus::Passed
-    );
-    let workspace = exercise
-        .workspace_path
-        .as_deref()
-        .filter(|_| prepared)
-        .ok_or_else(|| Error::InvalidInput("El ejercicio aún no está preparado.".into()))?;
-    let path = std::path::PathBuf::from(workspace);
-    if !path.is_dir() {
-        return Err(Error::NotFound(workspace.to_owned()));
-    }
-    Ok(path)
-}
-
 /// Abre la carpeta de trabajo en el gestor de archivos del sistema. La ruta
 /// sale siempre de la fila del ejercicio; la webview no tiene permiso para
 /// abrir nada por sí misma.
@@ -523,7 +503,7 @@ pub async fn open_exercise_folder(
     handle: tauri::AppHandle,
     exercise_id: Uuid,
 ) -> Result<(), Error> {
-    let path = workspace_to_open(&app.exercise(exercise_id)?.exercise)?;
+    let path = app.exercise_workspace(exercise_id)?;
     handle
         .opener()
         .open_path(path.to_string_lossy(), None::<&str>)
@@ -721,57 +701,6 @@ mod tests {
                 "start_concept_cards",
             ]
         );
-    }
-
-    fn exercise_row(status: ExerciseStatus, workspace: Option<String>) -> Exercise {
-        use learn_core::exercises::Difficulty;
-        Exercise {
-            id: Uuid::new_v4(),
-            learning_id: Uuid::new_v4(),
-            section_id: None,
-            position: 1,
-            title: "t".into(),
-            goal: "g".into(),
-            difficulty: Difficulty::Easy,
-            status,
-            kind: None,
-            note: None,
-            statement: None,
-            can_run: false,
-            workspace_path: workspace,
-            env_ready: false,
-            solution_revealed: false,
-            updated_at: "2026-01-01T00:00:00Z".into(),
-        }
-    }
-
-    #[test]
-    fn open_folder_rejects_unprepared_exercises() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = Some(dir.path().to_string_lossy().into_owned());
-        for status in [ExerciseStatus::Outlined, ExerciseStatus::Failed] {
-            let err = workspace_to_open(&exercise_row(status, path.clone())).unwrap_err();
-            assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
-        }
-        let err = workspace_to_open(&exercise_row(ExerciseStatus::Ready, None)).unwrap_err();
-        assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
-    }
-
-    #[test]
-    fn open_folder_needs_the_folder_to_exist() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("movida");
-        let row = exercise_row(
-            ExerciseStatus::Ready,
-            Some(missing.to_string_lossy().into_owned()),
-        );
-        assert!(matches!(workspace_to_open(&row), Err(Error::NotFound(p)) if p.contains("movida")));
-
-        let row = exercise_row(
-            ExerciseStatus::Passed,
-            Some(dir.path().to_string_lossy().into_owned()),
-        );
-        assert_eq!(workspace_to_open(&row).unwrap(), dir.path());
     }
 
     #[test]
