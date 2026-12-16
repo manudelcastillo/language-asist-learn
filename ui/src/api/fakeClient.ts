@@ -127,6 +127,11 @@ const DEFAULT_EXCLUSIONS = [
   '.netrc',
   '.npmrc',
   '.pypirc',
+  'credentials',
+  '.git-credentials',
+  '*.tfstate',
+  '*.tfvars',
+  '.dockercfg',
 ]
 
 /** Secciones de un plan nuevo, como las que generaría la IA. */
