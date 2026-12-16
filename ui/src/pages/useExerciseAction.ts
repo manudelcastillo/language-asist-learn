@@ -18,6 +18,11 @@ interface Options {
    * terminado: bien, mal o cancelada. Normalmente, recargar el ejercicio.
    */
   onFinished?: (operation: Operation) => void
+  /**
+   * Muestra también el error de la última operación aunque ya hubiera
+   * fallado al entrar (la preparación: sin él no se sabe por qué falló).
+   */
+  pastFailure?: boolean
 }
 
 export interface ExerciseAction {
@@ -52,7 +57,13 @@ export interface ExerciseAction {
  * ("guardar → lanzar una vez → seguir la operación → recargar al
  * terminar"). Nunca lanza nada sola: solo con `start`.
  */
-export function useExerciseAction({ exerciseId, kind, save, onFinished }: Options): ExerciseAction {
+export function useExerciseAction({
+  exerciseId,
+  kind,
+  save,
+  onFinished,
+  pastFailure = false,
+}: Options): ExerciseAction {
   const api = useApi()
   const loaded = useOperationsLoaded()
   const operation = useOperation({ kind, exerciseId })
@@ -95,7 +106,7 @@ export function useExerciseAction({ exerciseId, kind, save, onFinished }: Option
   }, [operation, visit])
   // Al lanzar otra deja de verse (la nueva pasa a ser la última).
   const failure =
-    starting === null && operation?.status === 'failed' && visit.has(operation.id)
+    starting === null && operation?.status === 'failed' && (pastFailure || visit.has(operation.id))
       ? new AppError(operation.error?.kind ?? 'internal', operation.error?.message ?? '')
       : null
 

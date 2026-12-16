@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
-import { AppError } from '../api/client'
 import type { ExerciseDetail, Operation } from '../api/types'
 import DockerGate from '../components/DockerGate'
 import ErrorMessage from '../components/ErrorMessage'
 import { DockerStatusProvider } from '../components/dockerStatus'
-import { useOperation, useOperationDone, useOperationsLoaded } from '../operations'
+import { useExerciseAction, type ExerciseAction } from './useExerciseAction'
 
 interface Props {
   /** Un ejercicio sin preparar (`outlined` o `failed`). */
@@ -26,54 +25,22 @@ interface Props {
 export default function ExercisePreparation({ exercise, onPrepared, reloadError }: Props) {
   const { t } = useTranslation()
   const api = useApi()
-  const loaded = useOperationsLoaded()
-  const operation = useOperation({ kind: 'prepare', exerciseId: exercise.id })
-  // Pedido y aún sin ver su operación en el almacén (o sin respuesta).
-  const [starting, setStarting] = useState<{ operationId?: string } | null>(null)
-  // Lo mismo, sin esperar al render: dos clics seguidos.
-  const startingRef = useRef(false)
-  const [startError, setStartError] = useState<unknown>(null)
-  const mounted = useRef(true)
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
-  if (starting?.operationId !== undefined && operation?.id === starting.operationId) setStarting(null)
-  useEffect(() => {
-    if (starting === null) startingRef.current = false
-  }, [starting])
-
   // La preparación que ha terminado bien en esta visita: se espera a la recarga.
   const [preparedId, setPreparedId] = useState<string | null>(null)
-  useOperationDone(operation, (done) => {
-    setPreparedId(done.id)
-    onPrepared()
+  const action = useExerciseAction({
+    exerciseId: exercise.id,
+    kind: 'prepare',
+    pastFailure: true,
+    onFinished: (done) => {
+      if (done.status !== 'done') return
+      setPreparedId(done.id)
+      onPrepared()
+    },
   })
+  const { operation, loaded, starting } = action
+  const running = operation?.status === 'running'
   const reloading = operation !== undefined && operation.id === preparedId
 
-  function start() {
-    if (startingRef.current) return
-    startingRef.current = true
-    setStarting({})
-    setStartError(null)
-    api.startExercise(exercise.id).then(
-      (operationId) => {
-        if (mounted.current) setStarting({ operationId })
-      },
-      (error: unknown) => {
-        startingRef.current = false
-        if (!mounted.current) return
-        setStarting(null)
-        setStartError(error)
-      },
-    )
-  }
-
-  const running = operation?.status === 'running'
   const failed = operation ? operation.status === 'failed' : exercise.status === 'failed'
 
   // El estado de Docker se comprueba una vez y se mantiene mientras se prepara.
@@ -83,7 +50,7 @@ export default function ExercisePreparation({ exercise, onPrepared, reloadError 
         <h2>{t('exercise.goal')}</h2>
         <p>{exercise.goal}</p>
         {running ? (
-          <PreparationProgress key={operation.id} operation={operation} />
+          <PreparationProgress operation={operation} action={action} />
         ) : reloading ? (
           reloadError !== null ? (
             <>
@@ -104,13 +71,8 @@ export default function ExercisePreparation({ exercise, onPrepared, reloadError 
             {!operation && exercise.status === 'failed' && exercise.note && (
               <p className="exercise-prep__note">{t('exercise.failedNote', { note: exercise.note })}</p>
             )}
-            {operation?.status === 'failed' && (
-              <ErrorMessage
-                error={new AppError(operation.error?.kind ?? 'internal', operation.error?.message ?? '')}
-              />
-            )}
             {operation?.status === 'cancelled' && <p className="hint">{t('exercise.prepareCancelled')}</p>}
-            {startError !== null && <ErrorMessage error={startError} />}
+            {action.error !== null && <ErrorMessage error={action.error} />}
             {!failed && <p className="hint">{t('exercise.prepareIntro')}</p>}
             <DockerGate inline>
               {(docker) => (
@@ -118,11 +80,11 @@ export default function ExercisePreparation({ exercise, onPrepared, reloadError 
                   <button
                     type="button"
                     className="button--primary"
-                    disabled={!docker.ready || !loaded || starting !== null}
-                    aria-busy={starting !== null}
-                    onClick={start}
+                    disabled={!docker.ready || !loaded || starting}
+                    aria-busy={starting}
+                    onClick={() => void action.start(() => api.startExercise(exercise.id))}
                   >
-                    {starting !== null && <span className="spinner" aria-hidden="true" />}
+                    {starting && <span className="spinner" aria-hidden="true" />}
                     {failed ? t('exercise.retry') : t('exercise.prepare')}
                   </button>
                 </div>
@@ -136,11 +98,8 @@ export default function ExercisePreparation({ exercise, onPrepared, reloadError 
 }
 
 /** La etapa de la preparación en curso y Cancelar (con su error, si falla). */
-function PreparationProgress({ operation }: { operation: Operation }) {
+function PreparationProgress({ operation, action }: { operation: Operation; action: ExerciseAction }) {
   const { t } = useTranslation()
-  const api = useApi()
-  const [cancelling, setCancelling] = useState(false)
-  const [cancelError, setCancelError] = useState<unknown>(null)
 
   const stage =
     operation.stage === null
@@ -149,14 +108,6 @@ function PreparationProgress({ operation }: { operation: Operation }) {
         ? t('exercise.stage.pullingImagePercent', { percent: Math.round(operation.percent) })
         : t(`exercise.stage.${operation.stage}`)
 
-  function cancel() {
-    setCancelling(true)
-    setCancelError(null)
-    api.cancelOperation(operation.id).catch((error: unknown) => {
-      setCancelling(false)
-      setCancelError(error)
-    })
-  }
 
   return (
     <div className="exercise-prep__progress">
@@ -165,11 +116,11 @@ function PreparationProgress({ operation }: { operation: Operation }) {
       </p>
       <div className="operation-progress__bar" aria-hidden="true" />
       <div className="actions">
-        <button type="button" disabled={cancelling} onClick={cancel}>
+        <button type="button" disabled={action.cancelling} onClick={action.cancel}>
           {t('operation.cancel')}
         </button>
       </div>
-      {cancelError !== null && <ErrorMessage error={cancelError} />}
+      {action.error !== null && <ErrorMessage error={action.error} />}
     </div>
   )
 }
