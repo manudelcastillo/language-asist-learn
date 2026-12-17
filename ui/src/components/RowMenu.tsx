@@ -1,6 +1,7 @@
 import {
   autoUpdate,
   flip,
+  FloatingPortal,
   offset,
   shift,
   useClick,
@@ -22,7 +23,8 @@ interface Props {
 /**
  * Menú flotante de una fila: el botón "⋯" abre un panel que se pinta por
  * encima de la página (posición fija, así no lo recorta el índice ni mueve
- * las filas) y se cierra con Escape o al pulsar fuera.
+ * las filas) y se cierra con Escape o al pulsar fuera. Va en un portal: un
+ * `filter` o `transform` en la fila desplazaría la posición fija.
  */
 export default function RowMenu({ label, disabled = false, children }: Props) {
   const [openState, setOpen] = useState(false)
@@ -56,6 +58,7 @@ export default function RowMenu({ label, disabled = false, children }: Props) {
         ⋯
       </button>
       {open && (
+        <FloatingPortal>
         <div
           ref={refs.setFloating}
           className="row-menu"
@@ -64,6 +67,7 @@ export default function RowMenu({ label, disabled = false, children }: Props) {
         >
           {children(() => setOpen(false))}
         </div>
+        </FloatingPortal>
       )}
     </>
   )

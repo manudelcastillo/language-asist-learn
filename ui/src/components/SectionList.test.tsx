@@ -48,11 +48,12 @@ async function setup({
 const items = () =>
   within(screen.getByRole('navigation', { name: 'Secciones' })).getAllByRole('listitem')
 
-/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve la fila. */
+/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve el menú. */
 function openMenu(row: HTMLElement) {
   const trigger = within(row).getByRole('button', { name: /^Opciones de la sección/ })
   if (trigger.getAttribute('aria-expanded') !== 'true') user.click(trigger)
-  return row
+  // El menú se pinta en un portal, fuera de la fila; el último abierto va al final.
+  return [...document.body.querySelectorAll<HTMLElement>('.row-menu')].at(-1)!
 }
 
 describe('SectionList', () => {
@@ -96,14 +97,14 @@ describe('SectionList', () => {
   test('el menú "⋯" está cerrado hasta pulsarlo y se cierra con Escape', async () => {
     await setup()
     const row = items()[2]
-    expect(within(row).queryByRole('button', { name: 'Subir' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Subir' })).toBeNull()
 
     openMenu(row)
-    expect(within(row).getByRole('button', { name: 'Subir' })).toBeTruthy()
-    expect(within(row).getByRole('button', { name: 'Quitar' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Subir' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Quitar' })).toBeTruthy()
 
     fireEvent.keyDown(document, { key: 'Escape' })
-    await vi.waitFor(() => expect(within(row).queryByRole('button', { name: 'Subir' })).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Subir' })).toBeNull())
   })
 
   test('"Subir" llama a moveSection y entrega el detalle nuevo', async () => {
@@ -130,7 +131,7 @@ describe('SectionList', () => {
     const row = items()[3]
     user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
     expect(remove).not.toHaveBeenCalled()
-    const group = within(row).getByRole('group', { name: 'Quitar' })
+    const group = screen.getByRole('group', { name: 'Quitar' })
     expect(group.textContent).toContain('Cuatro')
     user.click(within(group).getByRole('button', { name: 'Confirmar' }))
     expect(remove).toHaveBeenCalledWith(detail.sections[3].id)
@@ -177,7 +178,7 @@ describe('SectionList', () => {
     })
     const row = items()[1]
     user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
-    expect(within(row).getByRole('group', { name: 'Quitar' }).textContent).toContain(
+    expect(screen.getByRole('group', { name: 'Quitar' }).textContent).toContain(
       '1 ejercicio se quedará sin sección',
     )
   })

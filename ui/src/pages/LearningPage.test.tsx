@@ -91,11 +91,12 @@ async function lastSectionOp(spy: { mock: { results: { value: unknown }[] } }) {
   return (await spy.mock.results.at(-1)!.value) as string
 }
 
-/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve la fila. */
+/** Abre el menú "⋯" de una fila del índice (si no lo está ya) y devuelve el menú. */
 function openMenu(row: HTMLElement) {
   const trigger = within(row).getByRole('button', { name: /^Opciones de la sección/ })
   if (trigger.getAttribute('aria-expanded') !== 'true') user.click(trigger)
-  return row
+  // El menú se pinta en un portal, fuera de la fila; el último abierto va al final.
+  return [...document.body.querySelectorAll<HTMLElement>('.row-menu')].at(-1)!
 }
 
 describe('LearningPage', () => {
@@ -132,7 +133,7 @@ describe('LearningPage', () => {
     await renderPage(client, `/learnings/${learning.id}`)
     const row = within(nav()).getAllByRole('listitem')[0]
     user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
-    user.click(within(row).getByRole('button', { name: 'Confirmar' }))
+    user.click(screen.getByRole('button', { name: 'Confirmar' }))
     await vi.waitFor(() => expect(current().textContent).toContain('Préstamos'))
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
   })
@@ -315,7 +316,7 @@ describe('LearningPage', () => {
     await renderPage(client, `/learnings/${learning.id}?s=${learning.sections[1].id}`)
     const row = within(nav()).getAllByRole('listitem')[1]
     user.click(within(openMenu(row)).getByRole('button', { name: 'Quitar' }))
-    user.click(within(row).getByRole('button', { name: 'Confirmar' }))
+    user.click(screen.getByRole('button', { name: 'Confirmar' }))
     await vi.waitFor(() => expect(current().textContent).toContain('Traits'))
     expect(within(nav()).getAllByRole('listitem')).toHaveLength(2)
   })
