@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -36,7 +37,7 @@ export default function ExclusionsEditor({ exclusions, onChange, disabled = fals
               disabled={disabled}
               onClick={() => onChange(exclusions.filter((e) => e !== pattern))}
             >
-              ×
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           </li>
         ))}

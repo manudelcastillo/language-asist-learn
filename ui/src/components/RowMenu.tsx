@@ -1,3 +1,4 @@
+import { Ellipsis } from 'lucide-react'
 import {
   autoUpdate,
   flip,
@@ -55,7 +56,7 @@ export default function RowMenu({ label, disabled = false, children }: Props) {
         disabled={disabled}
         {...getReferenceProps()}
       >
-        ⋯
+        <Ellipsis size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
       {open && (
         <FloatingPortal>

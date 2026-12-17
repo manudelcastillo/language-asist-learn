@@ -68,7 +68,7 @@
   --radius-card: 12px;
   /* Alto común de campos de una línea, desplegables y botones. */
   --control-height: 2.5rem;
-  --button-height-lg: 3.25rem;
+  --button-height-lg: 3rem;
   --radius-pill: 999px;
   --progress-height: 8px;
   /* Ancho del panel "Tu progreso" de la práctica. */
@@ -129,8 +129,8 @@
     --color-success: #2fc95f;
     --color-warning: #ffdd55;
 
-    --color-code-bg: #03003a;
-    /* Rosa y amarillo sobre el azul del código, como en la captura de la lección. */
+    /* Grafito más hundido que la página: el color lo pone solo la sintaxis. */
+    --color-code-bg: #121212;
     --color-syntax-keyword: #f2559b;
     --color-syntax-string: #f1e389;
     --color-syntax-number: #79c0ff;
@@ -170,6 +170,7 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
+  font-weight: 600;
   line-height: 1.25;
   margin: 0 0 var(--space-4);
 }
@@ -199,10 +200,10 @@ a {
 /* Etiqueta de sección sobre un título */
 .eyebrow {
   margin: 0 0 var(--space-2);
-  color: var(--color-link);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 code {
@@ -246,7 +247,7 @@ code {
   gap: var(--space-2);
   color: var(--color-text);
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -490,11 +491,12 @@ button,
   font: inherit;
   font-family: var(--font-mono);
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   height: var(--control-height);
   padding-inline: var(--space-4);
   white-space: nowrap;
@@ -552,8 +554,7 @@ button:disabled {
 /* Botón grande de llamada a la acción */
 .button--large {
   height: var(--button-height-lg);
-  padding-inline: var(--space-10);
-  font-size: var(--font-size-lead);
+  padding-inline: var(--space-6);
 }
 
 /* Fila de botones al pie de un formulario */
@@ -594,9 +595,8 @@ button:disabled {
   margin-bottom: var(--space-6);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
-  /* Tinte del color de aviso sobre la superficie y banda a la izquierda: se distingue
-     también dentro de una tarjeta. El texto sigue en --color-text (AA en ambos temas). */
-  background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
+  /* Superficie neutra con banda de aviso a la izquierda: el color solo marca, no tiñe. */
+  background: var(--color-surface);
   box-shadow: inset var(--accent-band-width) 0 0 var(--color-warning);
   color: var(--color-text);
 }
@@ -873,7 +873,7 @@ details[open] > summary {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.5;
   user-select: none;
 }
@@ -907,14 +907,6 @@ details[open] > summary {
   transition:
     opacity 0.15s,
     color 0.15s;
-}
-
-.markdown__copy svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .markdown__copy:hover:not(:disabled),
@@ -1092,7 +1084,6 @@ details[open] > summary {
 }
 
 .home-card__meta--muted {
-  font-style: italic;
 }
 
 .home-card__progress {
@@ -1105,18 +1096,33 @@ details[open] > summary {
 
 .home-card__action {
   margin-top: auto;
-  padding-inline: var(--space-6);
-  font-size: var(--font-size-lead);
 }
 
+/* "Mis aprendizajes" con "Nuevo aprendizaje" a su altura, a la derecha. */
+.home__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-8) 0 var(--space-4);
+}
+
+.home__heading > h2 {
+  margin: 0;
+}
+
+/* Repos: una lista en una sola tarjeta, filas separadas por una línea fina. */
 .home-repos {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  width: 100%;
   margin: 0;
-  padding: 0;
+  padding: var(--space-2) var(--space-6);
   list-style: none;
+}
+
+.home-repos > li + li {
+  border-top: 1px solid var(--color-border);
 }
 
 .home-repos__link {
@@ -1125,6 +1131,7 @@ details[open] > summary {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -1366,7 +1373,6 @@ details[open] > summary {
 }
 
 .tech-row__question {
-  font-style: italic;
 }
 
 /* Añadir palabra clave: separada de la lista por una línea. */
@@ -1536,9 +1542,10 @@ details[open] > summary {
 }
 
 .section-list {
-  /* Tarjeta lateral: el relleno y el fondo vienen de .card. */
+  /* Tarjeta lateral: el fondo viene de .card; panel estrecho, relleno de 24 px. */
   display: flex;
   flex-direction: column;
+  padding: var(--space-6);
 }
 
 .section-list__title {
@@ -1573,7 +1580,8 @@ details[open] > summary {
   list-style: none;
 }
 
-/* Fila-píldora: sin fondo y en texto secundario; hecha, verde; elegida, acento. */
+/* Fila sin fondo en texto secundario; hecha, check verde; elegida, un paso de superficie
+   con una barra de acento a la izquierda. */
 .section-list__item {
   display: flex;
   align-items: center;
@@ -1587,25 +1595,18 @@ details[open] > summary {
 }
 
 .section-list__item--done {
-  background: var(--color-green);
-  color: var(--color-on-status);
+  color: var(--color-text);
+}
+
+.section-list__item--done:not(.section-list__item--selected):hover {
+  background: var(--color-hover);
 }
 
 .section-list__item--selected {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight: 700;
-}
-
-.section-list__item--done:hover,
-.section-list__item--selected:hover {
-  filter: brightness(1.08);
-}
-
-/* La actual, si además está hecha, conserva el acento. */
-.section-list__item--selected.section-list__item--done {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  background: var(--color-sunken);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+  color: var(--color-text);
+  font-weight: 500;
 }
 
 .section-list__select {
@@ -1615,7 +1616,7 @@ details[open] > summary {
   min-height: var(--control-height);
   justify-content: flex-start;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   background: transparent;
   color: inherit;
   font-family: inherit;
@@ -1632,11 +1633,22 @@ details[open] > summary {
 
 .section-list__number {
   flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-list__check {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-success);
 }
 
 .section-list__name {
   flex: 1;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  /* Parte entre palabras; solo una palabra sin hueco se corta por dentro. */
+  overflow-wrap: break-word;
 }
 
 /* --- Menú flotante de fila --- */
@@ -2057,7 +2069,7 @@ details[open] > summary {
 
 .review-banner__title {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -2346,6 +2358,7 @@ textarea.code-editor--fallback {
    derecha en una fila. En estrecho, las acciones bajan debajo. */
 /* Panel lateral de la práctica, en el sitio del índice de la lección. */
 .practice-progress {
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -2369,7 +2382,8 @@ textarea.code-editor--fallback {
   margin: 0;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .practice-progress__summary > .progress {
@@ -2399,14 +2413,14 @@ textarea.code-editor--fallback {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--button-bg, var(--color-surface));
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.75rem;
   white-space: nowrap;
 }
@@ -2485,14 +2499,11 @@ textarea.code-editor--fallback {
 .section-list__exercises {
   flex: none;
   color: var(--color-text-muted);
+  font-family: var(--font-mono);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* Sobre el verde o el acento, el texto secundario no se lee: toma el de la fila. */
-:is(.section-list__item--done, .section-list__item--selected) .section-list__exercises {
-  color: inherit;
-}
 
 /* --- Pantalla del ejercicio --- */
 
@@ -2600,7 +2611,7 @@ textarea.code-editor--fallback {
   overflow: hidden;
   font-family: var(--font-sans);
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2628,11 +2639,6 @@ textarea.code-editor--fallback {
 
 .file-tree__icon {
   flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* El aviso, el campo de nombre y los mensajes van con el margen del panel. */
@@ -2923,8 +2929,7 @@ textarea.code-editor--fallback {
 }
 
 .output-panel__toggle {
-  /* El triángulo es un hijo flexible: su espacio final no cuenta, lo pone el hueco. */
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin-right: auto;
   background: transparent;
   font-weight: 600;
@@ -2978,8 +2983,16 @@ textarea.code-editor--fallback {
 }
 
 .attempt__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.attempt__mark {
+  flex: none;
 }
 
 .attempt__verdict--passed {
@@ -3011,6 +3024,7 @@ textarea.code-editor--fallback {
 }
 
 .output-panel__history > button {
+  gap: var(--space-1);
   height: 2rem;
   background: transparent;
   font-size: 0.875rem;
@@ -3328,6 +3342,13 @@ textarea.code-editor--fallback {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+/* Nivel de repaso (caja 0–5): una barra corta junto a la etiqueta, no a todo el ancho. */
+.concept-row__level {
+  flex: none;
+  width: 6rem;
 }
 
 .concept-row__top {
@@ -3346,7 +3367,7 @@ textarea.code-editor--fallback {
 }
 
 .concept-row__name {
-  font-family: var(--font-mono);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -3612,7 +3633,7 @@ textarea.code-editor--fallback {
 .quiz-result__score {
   font-family: var(--font-display);
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .quiz-result__failed {
@@ -3654,7 +3675,7 @@ textarea.code-editor--fallback {
 
 .quiz-rounds__name {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .quiz-rounds__meta {

@@ -61,7 +61,7 @@ describe('SectionList', () => {
     await setup()
     const rows = items()
     expect(rows).toHaveLength(8)
-    expect(within(rows[0]).getByRole('button', { name: /1 · Uno/ })).toBeTruthy()
+    expect(within(rows[0]).getByRole('button', { name: /01 Uno/ })).toBeTruthy()
     expect(rows[0].className).toContain('section-list__item--done')
     expect(rows[2].className).not.toContain('section-list__item--done')
     expect(within(rows[0]).getByRole('img', { name: 'Hecha' })).toBeTruthy()

@@ -283,7 +283,14 @@ function ActiveRow({
                   </p>
           <p className="hint">{[where, dueText(t, concept.dueOn)].filter(Boolean).join(' · ')}</p>
         </div>
-        <span className={`chip chip--neutral`}>
+        <div className="concept-row__level">
+          <ProgressBar
+            done={concept.level}
+            total={MAX_LEVEL}
+            label={t('review.concepts.box', { level: concept.level, max: MAX_LEVEL })}
+          />
+        </div>
+        <span className="chip chip--neutral">
           {t(`review.concepts.${concept.kind}`)}
         </span>
         <RowMenu label={t('review.concepts.menu', { name: concept.name })}>
@@ -318,11 +325,6 @@ function ActiveRow({
           )}
         </RowMenu>
       </div>
-      <ProgressBar
-        done={concept.level}
-        total={MAX_LEVEL}
-        label={t('review.concepts.box', { level: concept.level, max: MAX_LEVEL })}
-      />
       {noCards && operation && operation.status !== 'done' && (
         <OperationProgress operation={operation} onCancel={() => void api.cancelOperation(operation.id)} />
       )}

@@ -15,7 +15,7 @@
     "reviewDue_other": "Review, {{count}} due"
   },
   "onboarding": {
-    "title": "Tell us about yourself",
+    "title": "Your profile",
     "profileIntro": "We use it to tailor explanations to what you already know.",
     "aiTitle": "Set up the AI",
     "aiIntro": "Choose the AI provider that will generate the content. You can change it any time in Settings.",
@@ -97,10 +97,6 @@
       "title": "Connected repos",
       "granted": "Permission granted",
       "notGranted": "No permission"
-    },
-    "greeting": {
-      "continue": "Shall we continue?",
-      "start": "Let's get started"
     },
     "subtitle": "Pick up where you left off or start something new."
   },

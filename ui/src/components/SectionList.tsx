@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
 import type { Direction, Exercise, LearningDetail, Section } from '../api/types'
+import { Check } from 'lucide-react'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import { withLosingSection } from './losingSection'
@@ -96,7 +97,7 @@ export default function SectionList({
                 aria-current={selected ? 'true' : undefined}
                 onClick={() => onSelect(section.id)}
               >
-                <span className="section-list__number">{section.position} ·</span>{' '}
+                <span className="section-list__number">{String(section.position).padStart(2, '0')}</span>{' '}
                 <span className="section-list__name">{section.title}</span>
                 {sectionExercises.length > 0 && (
                   <span
@@ -111,11 +112,9 @@ export default function SectionList({
                   </span>
                 )}
                 {section.done && (
-                  <span
-                    className="visually-hidden"
-                    role="img"
-                    aria-label={t('learning.sections.done')}
-                  />
+                  <span className="section-list__check" role="img" aria-label={t('learning.sections.done')}>
+                    <Check size={16} strokeWidth={2} aria-hidden="true" />
+                  </span>
                 )}
               </button>
               <RowMenu label={t('learning.sections.options', { position: section.position })}>

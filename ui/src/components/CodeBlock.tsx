@@ -1,3 +1,4 @@
+import { Check, Copy } from 'lucide-react'
 import { isValidElement, useEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { codeLanguage, languageColors } from './codeLanguage'
@@ -65,16 +66,7 @@ export default function CodeBlock(props: ComponentPropsWithoutRef<'pre'>) {
         title={copied ? t('code.copied') : t('code.copy')}
         onClick={() => void copy()}
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          {copied ? (
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          ) : (
-            <>
-              <rect x="9" y="9" width="11" height="11" rx="2" />
-              <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
-            </>
-          )}
-        </svg>
+        {copied ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <Copy size={16} strokeWidth={1.5} aria-hidden="true" />}
       </button>
       {/* Para lectores de pantalla: el cambio de icono no se anuncia solo. */}
       <span className="visually-hidden" role="status">

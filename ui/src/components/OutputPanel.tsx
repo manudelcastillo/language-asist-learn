@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -8,6 +9,8 @@ import AttemptView from './AttemptView'
 import DockerGate from './DockerGate'
 import ErrorMessage from './ErrorMessage'
 import { formatSeconds, formatTime, verdictOf } from './attemptText'
+
+const CHEVRON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const
 
 interface Props {
   exercise: ExerciseDetail
@@ -88,7 +91,7 @@ export default function OutputPanel({
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >
-          <span aria-hidden="true">{expanded ? '▾ ' : '▸ '}</span>
+          {expanded ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
           {t('exercise.output.label')}
         </button>
         {tested && (
@@ -191,7 +194,7 @@ function History({
   return (
     <div className="output-panel__history">
       <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
-        <span aria-hidden="true">{open ? '▾ ' : '▸ '}</span>
+        {open ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
         {label}
       </button>
       {open && (

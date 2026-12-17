@@ -22,20 +22,20 @@ async function clientWithProfile(settings?: ConstructorParameters<typeof FakeCli
 describe('App', () => {
   test('sin perfil renderiza el onboarding', async () => {
     renderApp(new FakeClient())
-    expect(await screen.findByRole('heading', { name: 'Cuéntanos sobre ti' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Tu perfil' })).toBeTruthy()
     expect(window.location.hash).toBe('#/onboarding')
   })
 
   test('con perfil renderiza Home', async () => {
     renderApp(await clientWithProfile())
-    expect(await screen.findByRole('heading', { level: 1, name: 'Empecemos' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ajustes' })).toBeTruthy()
   })
 
   test('sin perfil, otras rutas también llevan al onboarding', async () => {
     window.location.hash = '#/settings'
     renderApp(new FakeClient())
-    expect(await screen.findByRole('heading', { name: 'Cuéntanos sobre ti' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Tu perfil' })).toBeTruthy()
   })
 
   test('con perfil, /settings renderiza Ajustes', async () => {
@@ -46,7 +46,7 @@ describe('App', () => {
 
   test('si uiLanguage es en, los textos salen en inglés', async () => {
     renderApp(await clientWithProfile({ settings: { uiLanguage: 'en' } }))
-    expect(await screen.findByRole('heading', { level: 1, name: "Let's get started" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
     expect(document.documentElement.lang).toBe('en')
   })
@@ -54,7 +54,7 @@ describe('App', () => {
   test('muestra el estado de carga mientras carga', async () => {
     renderApp(new FakeClient())
     expect(screen.getByText('Cargando…')).toBeTruthy()
-    await screen.findByRole('heading', { name: 'Cuéntanos sobre ti' })
+    await screen.findByRole('heading', { name: 'Tu perfil' })
   })
 
   test('si falla la carga muestra el error', async () => {

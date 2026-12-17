@@ -12,7 +12,7 @@ async function completeProfileStep(client: FakeClient) {
       <App />
     </ApiProvider>,
   )
-  await screen.findByRole('heading', { name: 'Cuéntanos sobre ti' })
+  await screen.findByRole('heading', { name: 'Tu perfil' })
   expect(screen.getByText('Paso 1 de 2')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Lenguaje 1'), { target: { value: 'Python' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }))

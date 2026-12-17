@@ -32,7 +32,7 @@ Las capturas de las que salió el diseño están en `docs/superpowers/specs/asse
 
 1. **Oscuro y tranquilo.** El tema oscuro es el de referencia; el claro es su equivalente (la app sigue al sistema). Poco color: el color significa algo.
 2. **Superficies, no líneas.** Las zonas se separan por el contraste de fondo (página → tarjeta → hundido), no por bordes. Las líneas solo para estructura que lo pide: tablas, guías del árbol de archivos, divisores del editor.
-3. **Mono para la estructura, sans para leer.** Títulos, botones, píldoras, antetítulos y código en Roboto Mono; el texto corrido en Noto Sans.
+3. **Mono para la estructura, sans para leer; pesos contenidos.** Títulos a 600, botones y píldoras a 500: la jerarquía la dan el tamaño y el color, no la negrita. Títulos, botones, píldoras, antetítulos y código en Roboto Mono; el texto corrido en Noto Sans.
 4. **Una acción principal por zona.** Un solo botón azul por tarjeta o panel; el resto, secundario o tenue.
 5. **Nada se mueve sin motivo.** La ventana no se desplaza; solo transiciones cortas de color, opacidad o giro.
 
@@ -49,7 +49,7 @@ Los componentes nunca llevan un color escrito a mano: siempre `var(--…)`. La �
 | `--color-bg` | `#1b1b1b` | `#f4f4f2` | fondo de la página |
 | `--color-surface` | `#2f2f2f` | `#ffffff` | tarjetas y paneles |
 | `--color-sunken` | `#1b1b1b` | `#ececea` | campos, pista de las barras, botones secundarios dentro de tarjeta |
-| `--color-code-bg` | `#03003a` | `#e8e8e5` | bloques de código, salida de terminal, editor |
+| `--color-code-bg` | `#121212` | `#e8e8e5` | bloques de código, salida de terminal, editor |
 | `--color-border` | `#3d3d3d` | `#dcdcd8` | solo divisores estructurales |
 
 En oscuro, `--color-sunken` es igual que `--color-bg`: **lo hundido va siempre dentro de una tarjeta**. Si un bloque hundido lleva botones dentro, ponle `--button-bg: var(--color-surface)` para que no desaparezcan.
@@ -93,14 +93,14 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 
 | Nivel | Tamaño | Familia | Ejemplo |
 |---|---|---|---|
-| Título de página (`h1`) | 2rem | mono, negrita | "¿Seguimos?" |
+| Título de página (`h1`) | 2rem | mono 600 | "Inicio" |
 | Título de bloque (`h2`) | 1.375rem | mono | "Mis aprendizajes" |
 | Título de tarjeta (`h3`) | 1.25rem | mono | nombre de un plan |
 | Entrada (`.lead`) | 1.125rem (`--font-size-lead`) | sans, secundario | subtítulo de Inicio |
 | Lectura | 1.0625rem (`--font-size-reading`) | sans, secundario | contenido de la lección |
 | Normal | 1rem | sans | — |
 | Meta | 0.875rem | sans | "2 de 9 secciones · 22%" |
-| Antetítulo (`.eyebrow`) | 0.875rem | mono, negrita, acento | "Sección 3 de 9 · 10 min" |
+| Antetítulo (`.eyebrow`) | 0.875rem | mono 500, secundario | "Sección 3 de 9 · 10 min" |
 | Pequeño | 0.8125rem | sans o mono | árbol de archivos, píldoras |
 | Rótulo | 0.8125rem | sans 500, tenue, en minúsculas como el resto | "Archivos" |
 
@@ -110,7 +110,7 @@ Dos familias, empaquetadas dentro de la app (nunca de internet), solo el subconj
 
 - **Espaciado:** solo la escala `--space-1` … `--space-16` (0.25rem a 4rem). Entre bloques de una página, `--space-6`/`--space-8`; dentro de una tarjeta, `--space-3`/`--space-4`.
 - **Radios:** `--radius` (10px) para controles; `--radius-card` (12px) para tarjetas y paneles; 6px para cajitas pequeñas (etiqueta de lenguaje, código en línea); `--radius-pill` para píldoras y barras.
-- **Alturas:** `--control-height` (2.5rem) campos y botones normales; `--button-height-lg` (3.25rem) botones de acción de página; 1.5rem botones de icono en paneles densos.
+- **Alturas:** `--control-height` (2.5rem) campos y botones normales; `--button-height-lg` (3rem) botones de acción de página; 1.5rem botones de icono en paneles densos.
 - **Cabecera:** fina (3.5rem) con una línea debajo; a la izquierda las migas (`Breadcrumbs`: "LIA › React › Componentes › Práctica"), a la derecha Repaso y Ajustes. Cada página pone sus tramos con `useBreadcrumbs`; no hay enlaces "← Volver a…" sueltos.
 - **Página:** el contenido ocupa todo el ancho de la ventana, dentro de un único margen lateral `--page-margin` (de 1.5rem a 3rem según el ancho) que comparten la cabecera y todo lo demás. Dos marcos:
   - **Trabajo** (plan, práctica, ejercicio; `.app-main--work`): paneles con desplazamiento propio; barra lateral de `--sidebar-width` (18rem) pegada al margen (índice del plan en la lección, "Tu progreso" en la práctica, árbol de archivos en el ejercicio) y el contenido en el resto.
@@ -148,7 +148,8 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Migas | `Breadcrumbs` + `useBreadcrumbs` (`.breadcrumbs`, `nav` "Dónde estás") | dónde estás, en la cabecera; el último tramo con `aria-current="page"` |
 | Contador en la cabecera | `.chip.chip--recommended.app-header__count` (este sí relleno de azul) con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
-| Aviso | `.warning-message` (`role="note"`) | algo a saber antes de seguir |
+| Aviso | `.warning-message` (`role="note"`): superficie neutra con banda amarilla a la izquierda, sin tinte de fondo | algo a saber antes de seguir |
+| Índice del plan | `SectionList`: número en mono `01`, check verde de Lucide en las hechas; la elegida, un paso de fondo (`--color-sunken`) con una barra de acento de 3 px a la izquierda, nunca rellena | barra lateral de la lección y la práctica |
 | Error | `ErrorMessage` | un fallo, con título y detalle |
 | Confirmación | `ConfirmButton` | nunca `window.confirm` |
 | Notificación | `toast` de sonner | resultado de una acción que no deja rastro en pantalla |
@@ -183,8 +184,8 @@ Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "
 
 ## 7. Iconos
 
-- SVG en línea dentro del componente, sin librerías ni fuentes de iconos.
-- Rejilla de 16×16 (`viewBox="0 0 16 16"`), trazo `currentColor` de 1.1–2, extremos redondeados, sin relleno.
+- Un solo juego: **Lucide** (`lucide-react`). Nada de caracteres sueltos como icono (`⋯`, `×`, `▸`, `✓`).
+- 16 px y trazo 1,5 (18 px en el botón flotante de subir; trazo 2 solo en marcas de estado pequeñas como el check del índice).
 - Siempre `aria-hidden="true"`: el nombre lo lleva el botón (`aria-label`) o el texto de al lado.
 - Llevan el color del texto que los rodea; solo llevan color propio cuando es un dato (el color del lenguaje de un archivo).
 

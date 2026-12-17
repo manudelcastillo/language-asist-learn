@@ -1,3 +1,4 @@
+import { ArrowUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useScrolledFar } from './useScrolledFar'
 
@@ -18,16 +19,7 @@ export default function ScrollToTop() {
       title={t('app.scrollToTop')}
       onClick={scrollToTop}
     >
-      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-        <path
-          d="M8 13V3.5M3.5 8 8 3.5 12.5 8"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ArrowUp size={18} strokeWidth={1.5} aria-hidden="true" />
     </button>
   )
 }

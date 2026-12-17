@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenFile } from '../pages/openFile'
@@ -86,7 +87,7 @@ export default function EditorTabs({ files, activePath, tabId, panelId, onSelect
               aria-label={t('exercise.editor.close', { name })}
               onClick={() => onClose(file.path)}
             >
-              ×
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
         )

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { Plus } from 'lucide-react'
 import { useApi } from '../api/ApiContext'
 import type { Learning, Repo } from '../api/types'
 import { useAppState } from '../appState'
@@ -40,7 +41,7 @@ function LearningCard({ learning }: { learning: Learning }) {
       <Link
         to={`/learnings/${id}`}
         aria-describedby={titleId}
-        className={action === 'continue' ? 'button button--primary home-card__action' : 'button home-card__action'}
+        className="button home-card__action"
       >
         {t(`home.learnings.${action}`)}
       </Link>
@@ -95,23 +96,11 @@ export default function Home() {
   }, [api, provider])
 
   const learnings = lists?.learnings ?? []
-  // Hasta que cargan las listas se muestra el título neutro de la página.
-  const heading = !lists
-    ? t('home.title')
-    : learnings.length > 0
-      ? t('home.greeting.continue')
-      : t('home.greeting.start')
 
   return (
     <section className="home">
-      <h1>{heading}</h1>
+      <h1>{t('home.title')}</h1>
       <p className="lead">{t('home.subtitle')}</p>
-      <p>
-        <Link to="/new" className="button button--primary button--large">
-          <span aria-hidden="true">{'+\u00A0'}</span>
-          {t('home.newLearning')}
-        </Link>
-      </p>
       {check.status === 'missing' && (
         <div role="note" className="warning-message">
           <p>
@@ -123,38 +112,40 @@ export default function Home() {
       {check.status === 'error' && <ErrorMessage error={check.error} />}
       {listsError !== null && <ErrorMessage error={listsError} />}
       <ReviewHomeCard />
-      <h2>{t('home.learnings.title')}</h2>
+      <div className="home__heading">
+        <h2>{t('home.learnings.title')}</h2>
+        <Link to="/new" className="button button--primary">
+          <Plus size={16} strokeWidth={2} aria-hidden="true" />
+          {t('home.newLearning')}
+        </Link>
+      </div>
       {lists && (
         <ul className="card-grid home-grid">
           {learnings.length === 0 ? (
             <li className="card home-card">
               <p>{t('home.learnings.empty')}</p>
-              <Link to="/new" className="button button--primary home-card__action">
-                <span aria-hidden="true">{'+\u00A0'}</span>
-                {t('home.newLearning')}
-              </Link>
             </li>
           ) : (
             learnings.map((learning) => <LearningCard key={learning.id} learning={learning} />)
           )}
-          {lists.repos.length > 0 && (
-            <li className="card home-card">
-              <h3>{t('home.repos.title')}</h3>
-              <ul className="home-repos">
-                {lists.repos.map((repo) => (
-                  <li key={repo.id}>
-                    <Link to={`/repos/${repo.id}`} className="home-repos__link">
-                      <span className="home-repos__name">{repo.name}</span>
-                      <span className={repo.permissionGrantedAt !== null ? 'chip chip--granted' : 'chip chip--neutral'}>
-                        {repo.permissionGrantedAt !== null ? t('home.repos.granted') : t('home.repos.notGranted')}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          )}
         </ul>
+      )}
+      {lists && lists.repos.length > 0 && (
+        <>
+          <h2>{t('home.repos.title')}</h2>
+          <ul className="card home-repos">
+            {lists.repos.map((repo) => (
+              <li key={repo.id}>
+                <Link to={`/repos/${repo.id}`} className="home-repos__link">
+                  <span className="home-repos__name">{repo.name}</span>
+                  <span className={repo.permissionGrantedAt !== null ? 'chip chip--granted' : 'chip chip--neutral'}>
+                    {repo.permissionGrantedAt !== null ? t('home.repos.granted') : t('home.repos.notGranted')}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   )

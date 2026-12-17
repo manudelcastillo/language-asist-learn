@@ -1,3 +1,4 @@
+import { ChevronRight, ChevronsDownUp, File, FilePlus, Folder, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileNode } from '../api/types'
@@ -8,65 +9,25 @@ import NameInput, { type NameProblem } from './NameInput'
 import RowMenu from './RowMenu'
 import { baseName, isAppEntry, joinPath, nameProblem, newPathProblem, parentOf } from './workspacePaths'
 
-/** Iconos del explorador: trazo fino de 16 px, del color del texto que los rodea. */
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg className="file-tree__icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      {children}
-    </svg>
-  )
-}
-
-const ChevronIcon = () => (
-  <Icon>
-    <path d="M6 4l4 4-4 4" />
-  </Icon>
-)
-const FolderIcon = ({ open }: { open: boolean }) => (
-  <Icon>
-    {open ? (
-      <path d="M1.5 12.5v-9h4l1.5 1.5h6v2M1.5 12.5l2-5.5h11l-2 5.5z" />
-    ) : (
-      <path d="M1.5 12.5v-9h4l1.5 1.5h7.5v7.5z" />
-    )}
-  </Icon>
-)
+/** Iconos del explorador: Lucide a 16 px, del color del texto que los rodea. */
+const ICON = { size: 16, strokeWidth: 1.5, className: 'file-tree__icon', 'aria-hidden': true } as const
+const ChevronIcon = () => <ChevronRight {...ICON} />
+const FolderIcon = ({ open }: { open: boolean }) => (open ? <FolderOpen {...ICON} /> : <Folder {...ICON} />)
 /** Con lenguaje conocido, el icono del archivo va de su color (el de la etiqueta de los bloques de código). */
 const FileIcon = ({ name }: { name: string }) => {
   const color = fileColor(name)
   return (
-    <svg
+    <File
+      {...ICON}
       className={`file-tree__icon${color ? ' file-tree__icon--colored' : ''}`}
       style={color ? ({ '--file-color': color } as CSSProperties) : undefined}
-      viewBox="0 0 16 16"
-      width="16"
-      height="16"
-      aria-hidden="true"
-    >
-      <path d="M9.5 1.5h-6v13h9v-10zM9.5 1.5v3h3" />
-    </svg>
+    />
   )
 }
-const CollapseAllIcon = () => (
-  <Icon>
-    <path d="M4.5 4.5v-2h9v9h-2M2.5 4.5h9v9h-9zM5 9h4" />
-  </Icon>
-)
-const NewFileIcon = () => (
-  <Icon>
-    <path d="M8.5 1.5h-5v13h4M8.5 1.5l3 3v2.5M8.5 1.5v3h3M12 9.5v5M9.5 12h5" />
-  </Icon>
-)
-const NewFolderIcon = () => (
-  <Icon>
-    <path d="M7.5 12.5h-6v-9h4l1.5 1.5h7.5v3M12 9.5v5M9.5 12h5" />
-  </Icon>
-)
-const RefreshIcon = () => (
-  <Icon>
-    <path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3" />
-  </Icon>
-)
+const CollapseAllIcon = () => <ChevronsDownUp {...ICON} />
+const NewFileIcon = () => <FilePlus {...ICON} />
+const NewFolderIcon = () => <FolderPlus {...ICON} />
+const RefreshIcon = () => <RefreshCw {...ICON} />
 
 interface Props {
   /** El árbol tal como lo da el core (carpetas antes que archivos); `null` mientras carga. */
