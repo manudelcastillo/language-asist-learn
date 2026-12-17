@@ -1,3 +1,5 @@
+import { ICON } from '../components/icon'
+import { FolderOpen } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -86,6 +88,7 @@ export default function NewLearning() {
         {repoError !== null && <ErrorMessage error={repoError} />}
         <div className="actions">
           <button type="button" disabled={picking || pending !== null} onClick={() => void pickFolder()}>
+            <FolderOpen {...ICON} />
             {t('newLearning.fromRepo.pick')}
           </button>
         </div>

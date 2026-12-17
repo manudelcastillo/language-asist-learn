@@ -186,6 +186,11 @@ Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "
 
 - Un solo juego: **Lucide** (`lucide-react`). Nada de caracteres sueltos como icono (`⋯`, `×`, `▸`, `✓`).
 - 16 px y trazo 1,5 (18 px en el botón flotante de subir; trazo 2 solo en marcas de estado pequeñas como el check del índice).
+- **En botones**, con `ICON` de `ui/src/components/icon.ts`:
+  - Icono y texto en las acciones de verbo claro que se repiten: Ejecutar (`Play`), Comprobar (`FlaskConical`), Pedir revisión (`MessageSquareText`), Marcar como hecha (`Check` / `Undo2`), añadir (`Plus`), regenerar (`RefreshCw`), borrar (`Trash2`), elegir carpeta (`FolderOpen`). En las de avanzar (Siguiente, Continuar, Practicar) la flecha (`ArrowRight`) va detrás del texto.
+  - Solo icono, con `aria-label` y `title`, cuando es una convención universal: el engranaje de Ajustes en la cabecera y quitar una fila (`X`, clase `.button--icon`).
+  - Sin icono: guardar, confirmar, los menús y los textos largos.
+- Los desplegables (`<summary>`) llevan el chevron de Lucide como máscara CSS, que gira al abrir.
 - Siempre `aria-hidden="true"`: el nombre lo lleva el botón (`aria-label`) o el texto de al lado.
 - Llevan el color del texto que los rodea; solo llevan color propio cuando es un dato (el color del lenguaje de un archivo).
 

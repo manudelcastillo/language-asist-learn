@@ -1,3 +1,5 @@
+import { ICON } from './icon'
+import { ArrowRight, Check, RefreshCw, Undo2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -150,6 +152,7 @@ export default function SectionContent({
         {hasContent && !generating && (
           <Link to={practicePath} className="button button--primary button--large">
             {t('learning.section.goPractice')}
+            <ArrowRight {...ICON} />
           </Link>
         )}
         {/* Sin contenido no hay nada que dar por hecho; desmarcar sí se puede siempre. */}
@@ -160,7 +163,7 @@ export default function SectionContent({
           aria-busy={generating}
           onClick={toggleDone.toggle}
         >
-          {generating && <span className="spinner" aria-hidden="true" />}
+          {generating ? <span className="spinner" aria-hidden="true" /> : section.done ? <Undo2 {...ICON} /> : <Check {...ICON} />}
           {generating
             ? t('learning.section.generating')
             : section.done
@@ -170,6 +173,7 @@ export default function SectionContent({
         {hasContent && (
           <ConfirmButton
             className="button--quiet"
+            icon={<RefreshCw {...ICON} />}
             label={t('learning.section.regenerate')}
             message={t('learning.section.regenerateConfirm')}
             disabled={generationLocked || running || starting}
@@ -180,6 +184,7 @@ export default function SectionContent({
         {onNext && (
           <button type="button" onClick={onNext}>
             {t('learning.section.next')}
+            <ArrowRight {...ICON} />
           </button>
         )}
       </div>

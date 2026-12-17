@@ -1,3 +1,5 @@
+import { ICON } from './icon'
+import { RefreshCw, ScanSearch, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
@@ -124,6 +126,7 @@ export default function PlanActions({
       )}
       <div className="actions">
         <ConfirmButton
+          icon={<RefreshCw {...ICON} />}
           label={t('learning.plan.regenerate')}
           message={withLosingSection(t('learning.plan.regenerateConfirm'), exercisesLosingSection, t)}
           disabled={busy || exploring || exerciseRunning}
@@ -131,6 +134,7 @@ export default function PlanActions({
         />
         {repoId !== null && (
           <ConfirmButton
+            icon={<ScanSearch {...ICON} />}
             label={t('learning.plan.reexplore')}
             message={withLosingSection(t('learning.plan.reexploreConfirm'), exercisesLosingSection, t)}
             disabled={busy || exploring || exerciseRunning || starting || !granted}
@@ -138,6 +142,7 @@ export default function PlanActions({
           />
         )}
         <ConfirmButton
+          icon={<Trash2 {...ICON} />}
           label={t('learning.plan.delete')}
           message={t('learning.plan.deleteConfirm')}
           disabled={busy}

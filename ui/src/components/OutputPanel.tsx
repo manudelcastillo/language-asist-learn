@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { ICON } from './icon'
+import { ChevronDown, ChevronRight, FlaskConical, Hammer, MessageSquareText, Play } from 'lucide-react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useApi } from '../api/ApiContext'
@@ -9,8 +10,6 @@ import AttemptView from './AttemptView'
 import DockerGate from './DockerGate'
 import ErrorMessage from './ErrorMessage'
 import { formatSeconds, formatTime, verdictOf } from './attemptText'
-
-const CHEVRON = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const
 
 interface Props {
   exercise: ExerciseDetail
@@ -68,7 +67,7 @@ export default function OutputPanel({
   const unsaved = run.unsaved.length > 0 ? run.unsaved : check.unsaved
   const shown = exercise.attempts.find((a) => a.id === selectedId) ?? exercise.attempts[0]
 
-  function actionButton(action: ExerciseAction, label: string, call: () => Promise<string>, ready: boolean) {
+  function actionButton(action: ExerciseAction, label: string, icon: ReactNode, call: () => Promise<string>, ready: boolean) {
     return (
       <button
         type="button"
@@ -76,7 +75,7 @@ export default function OutputPanel({
         aria-busy={action.busy}
         onClick={() => void action.start(call)}
       >
-        {action.busy && <span className="spinner" aria-hidden="true" />}
+        {action.busy ? <span className="spinner" aria-hidden="true" /> : icon}
         {label}
       </button>
     )
@@ -91,7 +90,7 @@ export default function OutputPanel({
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >
-          {expanded ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
+          {expanded ? <ChevronDown {...ICON} /> : <ChevronRight {...ICON} />}
           {t('exercise.output.label')}
         </button>
         {tested && (
@@ -101,13 +100,13 @@ export default function OutputPanel({
                 !exercise.envReady ? (
                   <>
                     <span className="output-panel__note">{t('exercise.output.envMissing')}</span>
-                    {actionButton(rebuild, t('exercise.output.rebuild'), () => api.startRebuild(exercise.id), docker.ready)}
+                    {actionButton(rebuild, t('exercise.output.rebuild'), <Hammer {...ICON} />, () => api.startRebuild(exercise.id), docker.ready)}
                   </>
                 ) : (
                   <>
                     {exercise.canRun &&
-                      actionButton(run, t('exercise.output.run'), () => api.startRun(exercise.id), docker.ready)}
-                    {actionButton(check, t('exercise.output.check'), () => api.startCheck(exercise.id), docker.ready)}
+                      actionButton(run, t('exercise.output.run'), <Play {...ICON} />, () => api.startRun(exercise.id), docker.ready)}
+                    {actionButton(check, t('exercise.output.check'), <FlaskConical {...ICON} />, () => api.startCheck(exercise.id), docker.ready)}
                   </>
                 )
               }
@@ -125,6 +124,7 @@ export default function OutputPanel({
           disabled={reviewBusy}
           onClick={onRequestReview}
         >
+          <MessageSquareText {...ICON} />
           {t('exercise.output.review')}
         </button>
       </div>
@@ -194,7 +194,7 @@ function History({
   return (
     <div className="output-panel__history">
       <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
-        {open ? <ChevronDown {...CHEVRON} /> : <ChevronRight {...CHEVRON} />}
+        {open ? <ChevronDown {...ICON} /> : <ChevronRight {...ICON} />}
         {label}
       </button>
       {open && (

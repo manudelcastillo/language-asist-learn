@@ -1,3 +1,5 @@
+import { ICON } from './icon'
+import { FolderOpen } from 'lucide-react'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -90,6 +92,7 @@ function WorkspaceForm() {
       {error !== null && <ErrorMessage error={error} />}
       <div className="actions">
         <button type="button" disabled={saving} onClick={() => void pick()}>
+          <FolderOpen {...ICON} />
           {t('settings.exercises.folder.pick')}
         </button>
         <button type="submit" className="button--primary" disabled={saving}>

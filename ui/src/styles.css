@@ -330,6 +330,20 @@ code {
   color: var(--color-link);
 }
 
+/* Ajustes: solo el engranaje, en una caja cuadrada del alto de un control. */
+.app-header__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+}
+
+.app-header__icon:hover {
+  background: var(--color-hover);
+}
+
 /* "Repaso" con la cifra de pendientes de hoy en una píldora pequeña. */
 .app-header__review {
   display: inline-flex;
@@ -557,6 +571,12 @@ button:disabled {
   padding-inline: var(--space-6);
 }
 
+/* Botón de solo icono (quitar una fila): cuadrado, con nombre en aria-label y title. */
+.button--icon {
+  width: var(--control-height);
+  padding-inline: 0;
+}
+
 /* Fila de botones al pie de un formulario */
 .actions {
   display: flex;
@@ -675,9 +695,33 @@ button:disabled {
   flex: 1 1 12rem;
 }
 
+/* Desplegables: el chevron de Lucide (como máscara, del color del texto) en lugar del
+   triángulo del navegador; gira al abrir. */
 summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   cursor: pointer;
   color: var(--color-text-muted);
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.15s ease-out;
+}
+
+details[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 details[open] > summary {

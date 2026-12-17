@@ -1,7 +1,8 @@
+import { ICON } from '../components/icon'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Plus } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { useApi } from '../api/ApiContext'
 import type { Learning, Repo } from '../api/types'
 import { useAppState } from '../appState'
@@ -44,6 +45,7 @@ function LearningCard({ learning }: { learning: Learning }) {
         className="button home-card__action"
       >
         {t(`home.learnings.${action}`)}
+        <ArrowRight {...ICON} />
       </Link>
     </li>
   )

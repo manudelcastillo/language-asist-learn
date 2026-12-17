@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   disabled?: boolean
   /** Clases del botón que abre la confirmación. */
   className?: string
+  /** Icono decorativo delante del texto del botón. */
+  icon?: ReactNode
 }
 
 /**
@@ -18,7 +20,7 @@ interface Props {
  * con el aviso, "Confirmar" (que recibe el foco) y "Cancelar" (que lo
  * devuelve al botón).
  */
-export default function ConfirmButton({ label, message, onConfirm, disabled = false, className }: Props) {
+export default function ConfirmButton({ label, message, onConfirm, disabled = false, className, icon }: Props) {
   const { t } = useTranslation()
   const [asking, setAsking] = useState(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
@@ -44,6 +46,7 @@ export default function ConfirmButton({ label, message, onConfirm, disabled = fa
         disabled={disabled}
         onClick={() => setAsking(true)}
       >
+        {icon}
         {label}
       </button>
     )

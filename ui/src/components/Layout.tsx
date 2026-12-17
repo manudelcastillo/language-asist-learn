@@ -1,3 +1,4 @@
+import { Settings } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
@@ -86,7 +87,9 @@ export default function Layout() {
                   </span>
                 )}
               </NavLink>
-              <NavLink to="/settings">{t('nav.settings')}</NavLink>
+              <NavLink to="/settings" className="app-header__icon" aria-label={t('nav.settings')} title={t('nav.settings')}>
+                <Settings size={18} strokeWidth={1.5} aria-hidden="true" />
+              </NavLink>
             </nav>
           )}
         </header>

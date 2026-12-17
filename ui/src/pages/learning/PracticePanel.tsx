@@ -1,3 +1,5 @@
+import { ICON } from '../../components/icon'
+import { ArrowRight, Check, Undo2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -47,6 +49,7 @@ export default function PracticePanel({
         {next && (
           <Link to={`/learnings/${detail.id}?s=${next.id}`} className="button button--primary button--large">
             {t('learning.section.next')}
+            <ArrowRight {...ICON} />
           </Link>
         )}
         <button
@@ -55,6 +58,7 @@ export default function PracticePanel({
           disabled={regenerating || toggleDone.busy}
           onClick={toggleDone.toggle}
         >
+          {section.done ? <Undo2 {...ICON} /> : <Check {...ICON} />}
           {section.done ? t('learning.section.markPending') : t('learning.section.markDone')}
         </button>
         {children}

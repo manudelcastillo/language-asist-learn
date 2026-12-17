@@ -1,3 +1,5 @@
+import { ICON } from '../../components/icon'
+import { Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate } from 'react-router'
@@ -131,7 +133,7 @@ function CodePractice({ section }: { section: Section }) {
         aria-busy={proposing}
         onClick={() => void propose()}
       >
-        {proposing && <span className="spinner" aria-hidden="true" />}
+        {proposing ? <span className="spinner" aria-hidden="true" /> : !first && <Plus {...ICON} />}
         {proposing ? t('practice.preparing') : first ? t('practice.start') : t('practice.more')}
       </button>
     </DockerGate>

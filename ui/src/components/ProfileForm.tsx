@@ -1,3 +1,5 @@
+import { ICON } from './icon'
+import { Plus, X } from 'lucide-react'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApi } from '../api/ApiContext'
@@ -145,9 +147,11 @@ export default function ProfileForm({ initial, onSaved }: Props) {
               <button
                 type="button"
                 aria-label={t('profile.removeLanguage', { n })}
+                title={t('profile.remove')}
+                className="button--icon"
                 onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))}
               >
-                {t('profile.remove')}
+                <X {...ICON} />
               </button>
             </div>
           )
@@ -157,6 +161,7 @@ export default function ProfileForm({ initial, onSaved }: Props) {
             type="button"
             onClick={() => setRows(addRow)}
           >
+            <Plus {...ICON} />
             {t('profile.addLanguage')}
           </button>
         </div>

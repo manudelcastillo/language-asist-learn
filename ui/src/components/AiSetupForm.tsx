@@ -1,3 +1,5 @@
+import { ICON } from './icon'
+import { PlugZap, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -269,13 +271,16 @@ export default function AiSetupForm({
 
       <div className="actions">
         <button type="button" disabled={busy} onClick={() => void loadModels()}>
+          <RefreshCw {...ICON} />
           {t('aiSetup.loadModels')}
         </button>
         <button type="button" disabled={busy} onClick={() => void testConnection()}>
+          <PlugZap {...ICON} />
           {t('aiSetup.testConnection')}
         </button>
         {allowDeleteKey && needsApiKey(provider) && hasApiKey === true && (
           <button type="button" disabled={busy} onClick={() => void deleteKey()}>
+            <Trash2 {...ICON} />
             {t('aiSetup.deleteKey')}
           </button>
         )}
