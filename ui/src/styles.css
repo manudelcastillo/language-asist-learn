@@ -1650,7 +1650,6 @@ details[open] > summary {
   background: var(--color-sunken);
   box-shadow: inset 3px 0 0 var(--color-accent);
   color: var(--color-text);
-  font-weight: 500;
 }
 
 .section-list__select {
