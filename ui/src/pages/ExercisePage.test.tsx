@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -69,8 +69,11 @@ const tabs = () => screen.getByRole('tablist', { name: 'Archivos abiertos' })
 
 /** El id de la operación `prepare` en curso del ejercicio. */
 async function preparationId(client: FakeClient, exerciseId: string) {
-  const ops = await client.listOperations()
-  return ops.find((op) => op.exerciseId === exerciseId && op.status === 'running')!.id
+  // El clic arranca la preparación de forma asíncrona: espera a que exista.
+  return waitFor(async () => {
+    const ops = await client.listOperations()
+    return ops.find((op) => op.exerciseId === exerciseId && op.status === 'running')!.id
+  })
 }
 
 async function flushAll() {
