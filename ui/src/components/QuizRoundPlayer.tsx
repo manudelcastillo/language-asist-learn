@@ -8,6 +8,9 @@ import InlineCode from './InlineCode'
 import Markdown from './Markdown'
 import ProgressBar from './ProgressBar'
 import { notifyReviewChanged } from './reviewEvents'
+import { Plus } from 'lucide-react'
+import { ICON } from './icon'
+import StableLabel from './StableLabel'
 
 interface PlayerProps {
   round: QuizRound
@@ -142,7 +145,7 @@ export default function QuizRoundPlayer({ round, onFinished, onNew, proposing = 
                 setIndex(index + 1)
               }}
             >
-              {last ? t('quiz.seeResult') : t('quiz.next')}
+              <StableLabel shown={t(last ? 'quiz.seeResult' : 'quiz.next')} labels={[t('quiz.seeResult'), t('quiz.next')]} />
             </button>
           )}
       </div>
@@ -197,8 +200,9 @@ export function QuizResultView({ ref, round, result, onRepeat, onNew, proposing 
         </button>
         {onNew && (
           <button type="button" className="button--primary" disabled={proposing} aria-busy={proposing} onClick={onNew}>
-            {proposing && <span className="spinner" aria-hidden="true" />}
-            {proposing ? t('quiz.preparing') : t('quiz.more')}
+            {proposing ? <span className="spinner" aria-hidden="true" /> : <Plus {...ICON} />}
+            {t('quiz.more')}
+            {proposing && <span className="visually-hidden">{t('quiz.preparing')}</span>}
           </button>
         )}
       </div>

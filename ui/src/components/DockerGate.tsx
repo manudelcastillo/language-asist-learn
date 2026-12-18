@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import ErrorMessage from './ErrorMessage'
+import { RefreshCw } from 'lucide-react'
+import { ICON } from './icon'
 import {
   DOCKER_SETTINGS_SECTION,
   DockerStatusProvider,
@@ -131,7 +133,7 @@ function DockerPanel({ docker }: { docker: DockerReadiness }) {
       )}
       <div className="actions">
         <button type="button" disabled={docker.checking} onClick={docker.recheck}>
-          {docker.checking && <span className="spinner" aria-hidden="true" />}
+          {docker.checking ? <span className="spinner" aria-hidden="true" /> : <RefreshCw {...ICON} />}
           {t('docker.recheck')}
         </button>
       </div>

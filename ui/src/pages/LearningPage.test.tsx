@@ -198,8 +198,8 @@ describe('LearningPage', () => {
     const opId = await lastSectionOp(startSection)
     // El aviso del contenido y el botón de marcar, que queda deshabilitado mientras genera.
     expect(await within(content()).findByText('Generando…', { selector: 'p' })).toBeTruthy()
-    expect(button('Generando…').disabled).toBe(true)
-    expect(screen.queryByRole('button', { name: 'Marcar como hecha' })).toBeNull()
+    // Conserva su texto (no cambia de ancho); "Generando…" va oculto para lectores de pantalla.
+    expect(button(/Marcar como hecha.*Generando…/).disabled).toBe(true)
     expect(within(content()).getByRole('progressbar', { name: 'Generando la sección…' })).toBeTruthy()
 
     emitDelta(client, opId, section.id, '## Primeros ')
@@ -207,7 +207,7 @@ describe('LearningPage', () => {
     // El texto en streaming se pinta como mucho cada 80 ms: el último llega enseguida.
     expect(await within(content()).findByRole('heading', { name: 'Primeros pasos' })).toBeTruthy()
     expect(within(content()).queryByText('Generando…', { selector: 'p' })).toBeNull()
-    expect(button('Generando…').disabled).toBe(true)
+    expect(button(/Generando…/).disabled).toBe(true)
     expect(startSection).toHaveBeenCalledTimes(1)
 
     const getLearning = vi.spyOn(client, 'getLearning')

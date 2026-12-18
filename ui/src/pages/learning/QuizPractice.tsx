@@ -11,6 +11,8 @@ import { errorTitle } from '../../components/errorText'
 import { formatDateTime } from '../../components/formatDate'
 import { usePlan } from './PlanContext'
 import PracticePanel from './PracticePanel'
+import { ListChecks, Plus } from 'lucide-react'
+import { ICON } from '../../components/icon'
 
 /**
  * Práctica con preguntas de la sección: la ronda más reciente es la activa y
@@ -88,8 +90,9 @@ export default function QuizPractice({ section }: { section: Section }) {
             aria-busy={proposing}
             onClick={() => void propose()}
           >
-            {proposing && <span className="spinner" aria-hidden="true" />}
-            {proposing ? t('quiz.preparing') : t('quiz.another')}
+            {proposing ? <span className="spinner" aria-hidden="true" /> : <Plus {...ICON} />}
+            {t('quiz.another')}
+            {proposing && <span className="visually-hidden">{t('quiz.preparing')}</span>}
           </button>
         )}
       </PracticePanel>
@@ -107,8 +110,9 @@ export default function QuizPractice({ section }: { section: Section }) {
               aria-busy={proposing}
               onClick={() => void propose()}
             >
-              {proposing && <span className="spinner" aria-hidden="true" />}
-              {proposing ? t('quiz.preparing') : t('quiz.start')}
+              {proposing ? <span className="spinner" aria-hidden="true" /> : <ListChecks {...ICON} />}
+              {t('quiz.start')}
+              {proposing && <span className="visually-hidden">{t('quiz.preparing')}</span>}
             </button>
           </div>
         ) : (

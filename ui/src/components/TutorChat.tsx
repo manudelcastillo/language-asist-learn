@@ -9,6 +9,8 @@ import ErrorMessage from './ErrorMessage'
 import Markdown from './Markdown'
 import StreamingMarkdown from './StreamingMarkdown'
 import { useAiNotice } from './aiNotice'
+import { SendHorizontal } from 'lucide-react'
+import { ICON } from './icon'
 
 /** Como mucho, caracteres de un mensaje (lo mismo que exige el core). */
 const MAX_MESSAGE_CHARS = 4000
@@ -114,7 +116,7 @@ export default function TutorChat({ exercise, save, onReload }: Props) {
             </span>
           )}
           <button type="submit" className="button--primary" disabled={blocked}>
-            {hint.starting && <span className="spinner" aria-hidden="true" />}
+            {hint.starting ? <span className="spinner" aria-hidden="true" /> : <SendHorizontal {...ICON} />}
             {t('exercise.chat.send')}
           </button>
         </div>

@@ -15,6 +15,7 @@ import OperationProgress from './OperationProgress'
 import { readingMinutes } from './readingMinutes'
 import StreamingMarkdown from './StreamingMarkdown'
 import StruggleButton from './StruggleButton'
+import StableLabel from './StableLabel'
 
 /** El título de la sección es el h1: un `#` del contenido sale como h2. */
 const CONTENT_HEADING_OFFSET = 1
@@ -164,11 +165,11 @@ export default function SectionContent({
           onClick={toggleDone.toggle}
         >
           {generating ? <span className="spinner" aria-hidden="true" /> : section.done ? <Undo2 {...ICON} /> : <Check {...ICON} />}
-          {generating
-            ? t('learning.section.generating')
-            : section.done
-              ? t('learning.section.markPending')
-              : t('learning.section.markDone')}
+          <StableLabel
+            shown={t(section.done ? 'learning.section.markPending' : 'learning.section.markDone')}
+            labels={[t('learning.section.markPending'), t('learning.section.markDone')]}
+          />
+          {generating && <span className="visually-hidden">{t('learning.section.generating')}</span>}
         </button>
         {hasContent && (
           <ConfirmButton

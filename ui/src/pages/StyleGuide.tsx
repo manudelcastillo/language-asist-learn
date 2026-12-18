@@ -11,6 +11,7 @@ import ProgressBar from '../components/ProgressBar'
 import QuizRoundPlayer from '../components/QuizRoundPlayer'
 import ReviewCard from '../components/ReviewCard'
 import ReviewGradeButtons from '../components/ReviewGradeButtons'
+import StableLabel from '../components/StableLabel'
 import StruggleButton from '../components/StruggleButton'
 
 /*
@@ -191,7 +192,11 @@ export default function StyleGuide() {
           </button>
           <button type="button" aria-busy="true" disabled>
             <span className="spinner" aria-hidden="true" />
-            Generando…
+            Pedir más
+            <span className="visually-hidden">Preparando…</span>
+          </button>
+          <button type="button">
+            <StableLabel shown="Marcar como hecha" labels={['Marcar como hecha', 'Marcar como pendiente']} />
           </button>
           <ConfirmButton label="Con confirmación" message="Se borra algo." onConfirm={() => {}} />
         </div>

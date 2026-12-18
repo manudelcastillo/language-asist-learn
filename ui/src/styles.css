@@ -1840,15 +1840,36 @@ details[open] > summary {
   }
 }
 
-/* Indicador giratorio dentro de un botón o junto a un texto de estado */
+/* Indicador giratorio dentro de un botón o junto a un texto de estado. Mide como un icono
+   de Lucide (16 px) para ocupar su sitio sin mover el texto. */
 .spinner {
-  width: 0.9em;
-  height: 0.9em;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
   margin-right: var(--space-2);
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
   animation: spinner-turn 0.8s linear infinite;
+}
+
+/* En un botón el hueco lo pone su `gap`. */
+:is(button, .button) .spinner {
+  margin-right: 0;
+}
+
+/* Ver `StableLabel`: los textos se apilan en una celda; los que no tocan guardan el ancho. */
+.stable-label {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.stable-label > * {
+  grid-area: 1 / 1;
+}
+
+.stable-label__ghost {
+  visibility: hidden;
 }
 
 @keyframes spinner-turn {

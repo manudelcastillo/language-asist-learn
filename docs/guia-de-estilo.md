@@ -153,7 +153,8 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Error | `ErrorMessage` | un fallo, con título y detalle |
 | Confirmación | `ConfirmButton` | nunca `window.confirm` |
 | Notificación | `toast` de sonner | resultado de una acción que no deja rastro en pantalla |
-| Ocupado | `.spinner` + texto con "…" + `aria-busy` | trabajo en curso ("Generando…") |
+| Ocupado | `.spinner` en el sitio del icono, el mismo texto y `aria-busy`; el "Preparando…" va en `.visually-hidden` | trabajo en curso: el botón no cambia de ancho |
+| Texto que alterna | `StableLabel` (todos los textos en una celda; mide como el más largo) | botones cuyo texto cambia con el estado ("Marcar como hecha" / "pendiente", "Mostrar" / "Ocultar") |
 | Contenido de la IA | `Markdown` / `StreamingMarkdown` | todo texto generado; nunca HTML crudo |
 | Bloque de código | lo pinta `Markdown` (`CodeBlock`) | etiqueta de lenguaje con su color y botón de copiar |
 | Editor | `CodeEditor` (Monaco, carga perezosa) | editar archivos; nunca en la carga inicial |
@@ -190,6 +191,7 @@ Al elegir se bloquean todas, aparece el porqué bajo cada una y el foco pasa a "
   - Icono y texto en las acciones de verbo claro que se repiten: Ejecutar (`Play`), Comprobar (`FlaskConical`), Pedir revisión (`MessageSquareText`), Marcar como hecha (`Check` / `Undo2`), añadir (`Plus`), regenerar (`RefreshCw`), borrar (`Trash2`), elegir carpeta (`FolderOpen`). En las de avanzar (Siguiente, Continuar, Practicar) la flecha (`ArrowRight`) va detrás del texto.
   - Solo icono, con `aria-label` y `title`, cuando es una convención universal: el engranaje de Ajustes en la cabecera y quitar una fila (`X`, clase `.button--icon`).
   - Sin icono: guardar, confirmar, los menús y los textos largos.
+- Un cambio de estado no mueve nada: ni peso de letra, ni borde, ni texto de otro largo en el mismo botón. Un botón que puede quedar ocupado lleva icono, para que el spinner (16 px) ocupe su sitio.
 - Los desplegables (`<summary>`) llevan el chevron de Lucide como máscara CSS, que gira al abrir.
 - Siempre `aria-hidden="true"`: el nombre lo lleva el botón (`aria-label`) o el texto de al lado.
 - Llevan el color del texto que los rodea; solo llevan color propio cuando es un dato (el color del lenguaje de un archivo).

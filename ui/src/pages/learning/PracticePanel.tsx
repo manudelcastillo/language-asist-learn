@@ -9,6 +9,7 @@ import ErrorMessage from '../../components/ErrorMessage'
 import ProgressBar from '../../components/ProgressBar'
 import { usePlan } from './PlanContext'
 import { useToggleDone } from './useToggleDone'
+import StableLabel from '../../components/StableLabel'
 
 /**
  * Panel "Tu progreso" de la práctica (código o preguntas), en la barra lateral
@@ -59,7 +60,10 @@ export default function PracticePanel({
           onClick={toggleDone.toggle}
         >
           {section.done ? <Undo2 {...ICON} /> : <Check {...ICON} />}
-          {section.done ? t('learning.section.markPending') : t('learning.section.markDone')}
+          <StableLabel
+            shown={t(section.done ? 'learning.section.markPending' : 'learning.section.markDone')}
+            labels={[t('learning.section.markPending'), t('learning.section.markDone')]}
+          />
         </button>
         {children}
       </div>

@@ -15,6 +15,7 @@ import RowMenu from '../components/RowMenu'
 import { useOperationDone, useOperationsLoaded } from '../operations'
 import InlineCode from '../components/InlineCode'
 import { useCardsGeneration } from '../components/useCardsGeneration'
+import StableLabel from '../components/StableLabel'
 
 /** Última caja (`review::MAX_LEVEL`). */
 const MAX_LEVEL = 5
@@ -198,7 +199,10 @@ export default function ConceptsPage() {
               aria-expanded={showDismissed}
               onClick={() => setShowDismissed((v) => !v)}
             >
-              {showDismissed ? t('review.concepts.hide') : t('review.concepts.show')}
+              <StableLabel
+                shown={t(showDismissed ? 'review.concepts.hide' : 'review.concepts.show')}
+                labels={[t('review.concepts.hide'), t('review.concepts.show')]}
+              />
             </button>
           </div>
           {showDismissed && (

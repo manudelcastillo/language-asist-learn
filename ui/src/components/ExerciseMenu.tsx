@@ -9,6 +9,7 @@ import ErrorMessage from './ErrorMessage'
 import RowMenu from './RowMenu'
 import { notifyReviewChanged } from './reviewEvents'
 import { useDockerReady } from './dockerStatus'
+import StableLabel from './StableLabel'
 
 interface Props {
   exercise: ExerciseDetail
@@ -197,7 +198,10 @@ function StruggleItem({
 
   return (
     <button type="button" disabled={disabled || state !== 'available'} onClick={onAdd}>
-      {state === 'already' ? t('review.exercise.alreadyAdded') : t('review.exercise.struggle')}
+      <StableLabel
+        shown={t(state === 'already' ? 'review.exercise.alreadyAdded' : 'review.exercise.struggle')}
+        labels={[t('review.exercise.alreadyAdded'), t('review.exercise.struggle')]}
+      />
     </button>
   )
 }

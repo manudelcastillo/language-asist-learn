@@ -48,7 +48,7 @@ describe('QuizPractice', () => {
     const { client, learning, section } = setup()
     client.quizProposingSections.add(section.id)
     await renderPractice(client, learning.id, section.id)
-    const busy = (await screen.findByRole('button', { name: 'Preparando preguntas…' })) as HTMLButtonElement
+    const busy = (await screen.findByRole('button', { name: /Preparando preguntas…/ })) as HTMLButtonElement
     expect(busy.disabled).toBe(true)
     expect(busy.getAttribute('aria-busy')).toBe('true')
   })
