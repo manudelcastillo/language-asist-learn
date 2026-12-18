@@ -149,7 +149,7 @@ Antes de crear algo, busca si ya existe. Todos están en `ui/src/components/` o 
 | Contador en la cabecera | `.chip.chip--recommended.app-header__count` (este sí relleno de azul) con `aria-hidden`, la cifra también en el `aria-label` del enlace | pendientes junto a un enlace de la cabecera ("Repaso 3") |
 | Antetítulo | `.eyebrow` | contexto encima de un título |
 | Aviso | `.warning-message` (`role="note"`): superficie neutra con banda amarilla a la izquierda, sin tinte de fondo | algo a saber antes de seguir |
-| Índice del plan | `SectionList`: número en mono `01`, check verde de Lucide en las hechas; la elegida, un paso de fondo (`--color-sunken`) con una barra de acento de 3 px a la izquierda, nunca rellena ni en otro peso (cambiaría el salto de línea) | barra lateral de la lección y la práctica |
+| Índice del plan | `SectionList`: número en mono `01`, título en 13 px y dos líneas como mucho (el entero en el tooltip), código del título con `InlineCode`, check verde de Lucide en las hechas; la elegida, un paso de fondo (`--color-sunken`) con una barra de acento de 3 px a la izquierda, nunca rellena ni en otro peso (cambiaría el salto de línea) | barra lateral de la lección y la práctica |
 | Error | `ErrorMessage` | un fallo, con título y detalle |
 | Confirmación | `ConfirmButton` | nunca `window.confirm` |
 | Notificación | `toast` de sonner | resultado de una acción que no deja rastro en pantalla |

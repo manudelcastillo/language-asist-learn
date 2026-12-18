@@ -8,6 +8,7 @@ import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
 import { withLosingSection } from './losingSection'
 import ProgressBar from './ProgressBar'
+import InlineCode from './InlineCode'
 import RowMenu from './RowMenu'
 
 interface Props {
@@ -98,7 +99,9 @@ export default function SectionList({
                 onClick={() => onSelect(section.id)}
               >
                 <span className="section-list__number">{String(section.position).padStart(2, '0')}</span>{' '}
-                <span className="section-list__name">{section.title}</span>
+                <span className="section-list__name" title={section.title.replaceAll('`', '')}>
+                  <InlineCode text={section.title} />
+                </span>
                 {sectionExercises.length > 0 && (
                   <span
                     className="section-list__exercises"

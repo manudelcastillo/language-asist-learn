@@ -10,6 +10,7 @@ import { useToggleDone } from '../pages/learning/useToggleDone'
 import type { SectionGeneration } from '../pages/useSectionGeneration'
 import ConfirmButton from './ConfirmButton'
 import ErrorMessage from './ErrorMessage'
+import InlineCode from './InlineCode'
 import Markdown from './Markdown'
 import OperationProgress from './OperationProgress'
 import { readingMinutes } from './readingMinutes'
@@ -96,7 +97,9 @@ export default function SectionContent({
                 minutes: readingMinutes(section.content),
               })}
         </p>
-        <h1 id={titleId}>{section.title}</h1>
+        <h1 id={titleId}>
+          <InlineCode text={section.title} />
+        </h1>
         <p className="section-content__goal">
           {/* La captura no rotula el objetivo: el rótulo queda para lectores de pantalla. */}
           <span className="visually-hidden">{t('learning.section.goal')}: </span>

@@ -1466,6 +1466,13 @@ details[open] > summary {
 
 /* Página del plan en ventana ancha: dos paneles con desplazamiento propio
    (índice y lectura); la zona común no se mueve. */
+/* En pantallas anchas el índice gana algo de ancho y los títulos saltan menos de línea. */
+@media (min-width: 1600px) {
+  :root {
+    --sidebar-width: 20rem;
+  }
+}
+
 @media (min-width: 801px) {
   .app-scroll--panes {
     overflow: hidden;
@@ -1618,7 +1625,7 @@ details[open] > summary {
 .section-list__items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1631,7 +1638,8 @@ details[open] > summary {
   align-items: center;
   border-radius: var(--radius);
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 .section-list__item:not(.section-list__item--done, .section-list__item--selected):hover {
@@ -1656,7 +1664,9 @@ details[open] > summary {
   flex: 1 1 0;
   min-width: 0;
   height: auto;
-  min-height: var(--control-height);
+  min-height: 2.25rem;
+  /* Número, recuento y check en la primera línea del título. */
+  align-items: baseline;
   justify-content: flex-start;
   gap: var(--space-2);
   padding: var(--space-2);
@@ -1678,12 +1688,15 @@ details[open] > summary {
   flex: none;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
 .section-list__check {
   display: inline-flex;
   flex: none;
+  /* Un svg no tiene línea base: arriba, a la altura de la primera línea. */
+  align-self: flex-start;
   color: var(--color-success);
 }
 
@@ -1692,6 +1705,13 @@ details[open] > summary {
   min-width: 0;
   /* Parte entre palabras; solo una palabra sin hueco se corta por dentro. */
   overflow-wrap: break-word;
+  /* Dos líneas como mucho para que el índice quepa sin desplazarse; el título entero
+     está en la cabecera de la sección y en el tooltip. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 /* --- Menú flotante de fila --- */
